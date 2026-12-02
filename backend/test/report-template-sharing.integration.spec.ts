@@ -55,6 +55,22 @@ describe('Report template sharing — integration', () => {
     expect((await service.list(h.tenantB, otherTenantUserId)).map((item) => item.id)).not.toContain(shared.id);
   });
 
+  it('accepts the field inventory form resource', async () => {
+    const created = await service.create(h.tenantA, ownerId, {
+      name: 'Field inventory form',
+      resource: 'inventory-form',
+      format: 'pdf',
+      definition: {
+        ...definition,
+        resource: 'inventory-form',
+        format: 'pdf',
+        columns: [{ field: 'row_no' }, { field: 'asset_name' }, { field: 'expected_location_path' }, { field: 'actual_location_path' }],
+      },
+    });
+    expect(created.resource).toBe('inventory-form');
+    expect((await service.list(h.tenantA, ownerId, 'inventory-form')).map((item) => item.id)).toContain(created.id);
+  });
+
   it('allows only the creator to update or delete a shared template', async () => {
     const shared = (await service.list(h.tenantA, ownerId)).find((item) => item.name === 'Shared asset summary');
     expect(shared).toBeDefined();

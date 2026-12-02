@@ -27,8 +27,43 @@ export class MovementService {
   ) {}
 
   /** Create a movement. Validates the asset/employee, then stores as pending (no asset change). */
-  async create(tenantId: string, input: CreateMovementInput): Promise<AssetMovement> {
+  async create(tenantId: string, movementInput: CreateMovementInput): Promise<AssetMovement> {
     await this.db.setTenant(tenantId);
+    let input = movementInput;
+
+    // Field-inventory proposal: the inventory record is the source of truth for
+    // the expected/observed locations. Replays return the original movement.
+    if (input.inventory_record_id) {
+      const existing = await this.movements.findByInventoryRecord(input.inventory_record_id, tenantId);
+      if (existing) return existing;
+      const record = await this.db.query<{
+        id: string; tenant_id: string; cycle_id: string; asset_id: string;
+        expected_location_id: string | null; actual_location_id: string | null;
+        expected_employee_id: string | null; actual_employee_id: string | null;
+        expected_quantity: number | null; actual_quantity: number | null;
+        actual_status_id: string | null;
+      }>(
+        `SELECT id, tenant_id, cycle_id, asset_id, expected_location_id, actual_location_id,
+                expected_employee_id, actual_employee_id, expected_quantity, actual_quantity, actual_status_id
+         FROM inventory_records WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
+        [input.inventory_record_id, tenantId],
+      );
+      const rec = record.rows[0];
+      if (!rec) throw new Error('INVENTORY_RECORD_NOT_FOUND');
+      if (rec.asset_id !== input.asset_id) throw new Error('ASSET_RECORD_MISMATCH');
+      if (input.inventory_cycle_id && rec.cycle_id !== input.inventory_cycle_id) throw new Error('CYCLE_RECORD_MISMATCH');
+      input = {
+        ...input,
+        inventory_cycle_id: rec.cycle_id,
+        from_location_id: input.from_location_id ?? rec.expected_location_id,
+        to_location_id: input.to_location_id ?? rec.actual_location_id,
+        from_employee_id: input.from_employee_id ?? rec.expected_employee_id,
+        to_employee_id: input.to_employee_id ?? rec.actual_employee_id,
+        to_status_id: input.to_status_id ?? rec.actual_status_id,
+        quantity: input.quantity ?? rec.actual_quantity ?? rec.expected_quantity,
+      };
+    }
+
     const raw = await this.db.query<Asset>(
       `SELECT * FROM assets WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
       [input.asset_id, tenantId],
@@ -53,6 +88,8 @@ export class MovementService {
       tenant_id: tenantId,
       asset_id: input.asset_id,
       movement_type: input.movement_type,
+      inventory_cycle_id: input.inventory_cycle_id ?? null,
+      inventory_record_id: input.inventory_record_id ?? null,
       from_location_id: input.from_location_id ?? asset.location_id,
       to_location_id: input.to_location_id ?? null,
       from_employee_id: input.from_employee_id ?? asset.employee_id,
@@ -134,6 +171,17 @@ export class MovementService {
   async listByAsset(assetId: string, tenantId: string): Promise<AssetMovement[]> {
     await this.db.setTenant(tenantId);
     return this.movements.listByAsset(assetId, tenantId);
+  }
+
+  /** Field-inventory linkage lookups. */
+  async getByInventoryRecord(recordId: string, tenantId: string): Promise<AssetMovement | null> {
+    await this.db.setTenant(tenantId);
+    return this.movements.findByInventoryRecord(recordId, tenantId);
+  }
+
+  async listByInventoryCycle(cycleId: string, tenantId: string): Promise<AssetMovement[]> {
+    await this.db.setTenant(tenantId);
+    return this.movements.listByInventoryCycle(cycleId, tenantId);
   }
 
   async list(tenantId: string, filter?: { status?: MovementStatus; movement_type?: MovementType; limit?: number }): Promise<AssetMovement[]> {

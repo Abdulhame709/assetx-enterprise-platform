@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Post, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { AuthGuard } from '../../common/guards/auth.guard';
@@ -25,14 +25,25 @@ export class AssetImportController {
   @Post('preview')
   @RequirePermission('asset.create')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
-  preview(@UploadedFile() file: ImportUploadFile | undefined, @CurrentUser() user: RequestUser) {
-    return this.importer.preview(file as ImportUploadFile, user.tenant_id);
+  preview(
+    @UploadedFile() file: ImportUploadFile | undefined,
+    @Body() body: { mode?: string },
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.importer.preview(file as ImportUploadFile, user.tenant_id, body?.mode === 'update' ? 'update' : 'create');
   }
 
   @Post('execute')
   @RequirePermission('asset.create')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
-  execute(@UploadedFile() file: ImportUploadFile | undefined, @CurrentUser() user: RequestUser) {
-    return this.importer.importSelected(file as ImportUploadFile, user.tenant_id);
+  execute(
+    @UploadedFile() file: ImportUploadFile | undefined,
+    @Body() body: { mode?: string },
+    @CurrentUser() user: RequestUser,
+  ) {
+    const mode = body?.mode === 'update' ? 'update' : 'create';
+    // The route is guarded by asset.create; overwriting existing rows additionally needs asset.update.
+    if (mode === 'update' && !user.permissions.includes('asset.update')) throw new ForbiddenException('PERMISSION_DENIED');
+    return this.importer.importSelected(file as ImportUploadFile, user.tenant_id, mode, user.sub);
   }
 }

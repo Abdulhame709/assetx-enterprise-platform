@@ -19,7 +19,7 @@ import { cellText, numericValue } from './cell-format';
 import { bandText, isGroupRow } from '../../core/constants/report-groups';
 
 const NAVY = 'FF1F3A5F';
-const BORDER = { style: 'thin' as const, color: { argb: 'FFDBE2EA' } };
+const BORDER = { style: 'thin' as const, color: { argb: 'FF8FA0B5' } };
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?$/;
 
@@ -151,14 +151,15 @@ export class ExcelGenerator implements FileGenerator {
       detailIndex += 1;
       const rowIndex = detailIndex;
       const rec = (raw ?? {}) as Record<string, unknown>;
+      const blank = (rec as { __blank?: boolean }).__blank === true;
       const prepared = keys.map((k) => {
         const c = prepare(k, rec[k]);
-        // A blank text value prints as "-" (the field form keeps empty cells to write in).
-        if (meta && !meta.formMode && c.value === '' && !NUMERIC_KEYS.has(k)) return { ...c, value: '-' };
+        // A blank text value prints as "-" (the field form and extra count lines keep empty cells to write in).
+        if (meta && !meta.formMode && !blank && c.value === '' && !NUMERIC_KEYS.has(k)) return { ...c, value: '-' };
         return c;
       });
       const row = sheet.addRow(prepared.map((c) => c.value));
-      if (meta?.formMode) row.height = 26;
+      if (meta?.formMode || blank) row.height = 26;
       prepared.forEach((c, i) => {
         const cell = row.getCell(i + 1);
         if (c.numFmt) cell.numFmt = c.numFmt;
@@ -201,6 +202,48 @@ export class ExcelGenerator implements FileGenerator {
       }
     }
 
+    // Report designer: signature strip (4 members + committee chair) at the end of the sheet.
+    if (meta?.signatures && columnCount > 0) {
+      sheet.addRow([]);
+      const slots = [1, 2, 3, 4].map((n) => `${ui.member} ${n}`).concat(ui.committeeChair);
+      // Each slot starts at its own group of table columns (the first five columns when narrow).
+      const wide = columnCount >= slots.length;
+      const groups = slots.map((_, i) => {
+        const from = wide ? Math.floor((i * columnCount) / slots.length) + 1 : i + 1;
+        const to = wide ? Math.max(from, Math.floor(((i + 1) * columnCount) / slots.length)) : i + 1;
+        return { from, to };
+      });
+      const width = Math.max(columnCount, slots.length);
+      const slotCells = (value: (i: number) => string | null): Array<string | null> => {
+        const cells: Array<string | null> = new Array(width).fill(null);
+        groups.forEach((group, i) => { cells[group.from - 1] = value(i); });
+        return cells;
+      };
+      const labelsRow = sheet.addRow(slotCells((i) => slots[i]));
+      labelsRow.height = 18;
+      labelsRow.eachCell((cell) => {
+        cell.font = { bold: true, size: 9 };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      const lineRow = sheet.addRow(slotCells(() => null));
+      lineRow.height = 24;
+      lineRow.eachCell({ includeEmpty: true }, (cell) => {
+        cell.border = { bottom: { style: 'thin', color: { argb: 'FF64748B' } } };
+      });
+      const signRow = sheet.addRow(slotCells(() => ui.signature));
+      signRow.eachCell((cell) => {
+        cell.font = { size: 8, color: { argb: 'FF64748B' } };
+        cell.alignment = { horizontal: 'center' };
+      });
+      // Spread the five slots over the table width when it is wide enough.
+      if (wide) {
+        for (const group of groups) {
+          if (group.to <= group.from) continue;
+          for (const row of [labelsRow, lineRow, signRow]) sheet.mergeCells(row.number, group.from, row.number, group.to);
+        }
+      }
+    }
+
     // Report designer: a column with a chosen share of the table keeps it (100% of the table = 160 characters).
     for (let i = 0; i < columnCount; i += 1) {
       const share = meta?.columnWidths?.[keys[i]];
@@ -212,16 +255,25 @@ export class ExcelGenerator implements FileGenerator {
         sheet.views = [{ rightToLeft: rtl, showGridLines: false, state: 'frozen', ySplit: headerRowNumber }];
         sheet.autoFilter = { from: { row: headerRowNumber, column: 1 }, to: { row: headerRowNumber, column: columnCount } };
       }
+      const footStamp = meta.generatedAt ? new Date(meta.generatedAt) : new Date();
+      const p2 = (n: number) => String(n).padStart(2, '0');
+      const footWhen = `${footStamp.getFullYear()}-${p2(footStamp.getMonth() + 1)}-${p2(footStamp.getDate())} ${p2(footStamp.getHours())}:${p2(footStamp.getMinutes())}`;
+      const esc = (value: string) => value.replace(/&/g, '&&');
+      const footUser = meta.userName ? `${ui.generatedBy}: ${esc(meta.userName)}` : '';
       sheet.pageSetup = {
         paperSize: 9,
-        orientation: columnCount > 7 ? 'landscape' : 'portrait',
+        orientation: meta?.orientation === 'landscape'
+          ? 'landscape'
+          : meta?.orientation === 'portrait'
+            ? 'portrait'
+            : (columnCount > 7 ? 'landscape' : 'portrait'),
         fitToPage: true, fitToWidth: 1, fitToHeight: 0,
         horizontalCentered: true,
         margins: { left: 0.4, right: 0.4, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 },
         ...(headerRowNumber > 0 ? { printTitlesRow: `${headerRowNumber}:${headerRowNumber}` } : {}),
       };
       sheet.headerFooter = {
-        oddFooter: `&C${ui.page} &P ${ui.of} &N`,
+        oddFooter: `&L${footUser}&C${ui.generatedAt}: ${footWhen}&R${ui.page} &P ${ui.of} &N`,
       };
     }
 

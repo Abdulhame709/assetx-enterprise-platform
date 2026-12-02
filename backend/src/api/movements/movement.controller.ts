@@ -33,10 +33,14 @@ export class MovementController {
     assertOptionalUuid(dto.from_location_id);
     assertOptionalUuid(dto.from_employee_id);
     assertOptionalUuid(dto.to_status_id);
+    assertOptionalUuid(dto.inventory_cycle_id);
+    assertOptionalUuid(dto.inventory_record_id);
     return this.movements.create(user.tenant_id, {
       tenant_id: user.tenant_id,
       asset_id: assetId,
       movement_type: dto.movement_type,
+      inventory_cycle_id: dto.inventory_cycle_id,
+      inventory_record_id: dto.inventory_record_id,
       to_location_id: dto.to_location_id,
       to_employee_id: dto.to_employee_id,
       from_location_id: dto.from_location_id,

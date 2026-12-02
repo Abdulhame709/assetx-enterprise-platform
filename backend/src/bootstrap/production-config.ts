@@ -4,8 +4,41 @@
  * secrets, a wildcard CORS origin, or no real database. Extracted from main.ts
  * so it can be unit-tested without starting the application.
  */
-const WEAK_MARKERS = ['change-me', 'changeme', 'assetx-local-', 'dev-only', 'replace-me'];
+const WEAK_MARKERS = ['change-me', 'changeme', 'assetx-local-', 'dev-only', 'replace-me', 'replace-with-'];
 const MIN_SECRET_LENGTH = 32;
+
+/** Shared by the HTTP process and one-off production maintenance commands. */
+export function assertProductionDatabaseTls(
+  databaseUrl: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): void {
+  if (environment.NODE_ENV !== 'production') return;
+
+  let connection: URL;
+  try {
+    connection = new URL(databaseUrl);
+  } catch {
+    // URL parser errors include their input; never attach the connection secret.
+    throw new Error('PRODUCTION_CONFIG_INVALID: DATABASE_URL must be a PostgreSQL URL');
+  }
+  if (
+    !['postgres:', 'postgresql:'].includes(connection.protocol) ||
+    !connection.hostname || !connection.username ||
+    !connection.pathname || connection.pathname === '/' || connection.hash
+  ) {
+    throw new Error('PRODUCTION_CONFIG_INVALID: DATABASE_URL must identify a PostgreSQL user, host and database');
+  }
+  const modes = connection.searchParams.getAll('sslmode');
+  if (modes.length !== 1 || modes[0] !== 'verify-full' || connection.searchParams.has('ssl')) {
+    throw new Error('PRODUCTION_CONFIG_INVALID: DATABASE_URL must use verified TLS (sslmode=verify-full) without an ssl override');
+  }
+  if (
+    environment.NODE_TLS_REJECT_UNAUTHORIZED?.trim() === '0' ||
+    (environment.PGSSLMODE?.trim() && environment.PGSSLMODE.trim() !== 'verify-full')
+  ) {
+    throw new Error('PRODUCTION_CONFIG_INVALID: database TLS verification cannot be disabled or overridden');
+  }
+}
 
 export function assertProductionConfig(env: NodeJS.ProcessEnv = process.env): void {
   if (env.NODE_ENV !== 'production') return;
@@ -41,4 +74,5 @@ export function assertProductionConfig(env: NodeJS.ProcessEnv = process.env): vo
   if (!value('DATABASE_URL')) {
     throw new Error('PRODUCTION_CONFIG_INVALID: DATABASE_URL is required in production');
   }
+  assertProductionDatabaseTls(value('DATABASE_URL'), env);
 }

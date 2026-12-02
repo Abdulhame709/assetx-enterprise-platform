@@ -197,6 +197,20 @@ describe('Report designer options — PDF and Excel', () => {
     expect(pageCount(paged)).toBeGreaterThan(pageCount(plain));
   });
 
+  it('repeats the 4+1 signature strip and the user/page footer on every page', async () => {
+    const calls = await drawnTexts(() => collect(pdf.generate(data(12), {
+      columns, meta: { ...arMeta, rowsPerPage: 4 },
+    } as ExportOptions)));
+    const pages = calls.filter((text) => text === 'اللجنة').length;
+    expect(pages).toBeGreaterThanOrEqual(3);
+    // Each page carries the four member slots and the committee chair.
+    expect(calls.filter((text) => text === 'عضو')).toHaveLength(pages * 4);
+    expect(calls.filter((text) => text === 'صفحة')).toHaveLength(pages);
+    expect(calls).toContain('أصدره:');
+    expect(calls).toContain('مدير');
+    expect(calls.some((text) => text.startsWith('تاريخ'))).toBe(true);
+  });
+
   it('prints "-" for an empty cell in a normal report', async () => {
     const calls = await drawnTexts(() => collect(pdf.generate(data(2), { columns, meta: arMeta } as ExportOptions)));
     expect(calls.filter((c) => c === '-').length).toBe(2);
@@ -226,5 +240,25 @@ describe('Report designer options — PDF and Excel', () => {
     sheet.eachRow((row, n) => { if (row.getCell(1).value === 'اسم الأصل') headerRow = n; });
     expect(sheet.getRow(headerRow + 1).getCell(2).value).toBe('-');
     expect(sheet.getRow(headerRow + 3).getCell(1).value).toBeNull();
+  });
+
+  it('Excel: signature strip keeps 4 members + chair spread over the table', async () => {
+    const wide = ['name', 'employee_name', 'purchase_price', 'quantity', 'location_name', 'status_name', 'category_name', 'code'];
+    const wideColumns = wide.map((key) => ({ key, label: key }));
+    const wideRow = Object.fromEntries(wide.map((key) => [key, key === 'purchase_price' || key === 'quantity' ? 1 : 'x']));
+    const buf = await collect(new ExcelGenerator().generate([wideRow], { columns: wideColumns, meta: arMeta } as ExportOptions));
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buf as unknown as ExcelJS.Buffer);
+    const sheet = workbook.worksheets[0];
+    let labelRow = 0;
+    sheet.eachRow((row, n) => { if (row.getCell(1).value === 'عضو 1') labelRow = n; });
+    expect(labelRow).toBeGreaterThan(1);
+    expect([1, 2, 4, 5, 7].map((c) => sheet.getCell(labelRow, c).value))
+      .toEqual(['عضو 1', 'عضو 2', 'عضو 3', 'عضو 4', 'رئيس اللجنة']);
+    expect(sheet.model.merges).toEqual(expect.arrayContaining([
+      `B${labelRow}:C${labelRow}`, `E${labelRow}:F${labelRow}`, `G${labelRow}:H${labelRow}`,
+    ]));
+    expect(String(sheet.headerFooter?.oddFooter)).toContain('أصدره: مدير');
+    expect(String(sheet.headerFooter?.oddFooter)).toContain('صفحة');
   });
 });

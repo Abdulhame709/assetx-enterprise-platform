@@ -12,7 +12,7 @@ export function loadLocalEnvironment(
   environmentPath = resolve(process.cwd(), '.env'),
   environment: Environment = process.env,
 ): boolean {
-  if (!existsSync(environmentPath)) return false;
+  if (environment.NODE_ENV === 'production' || !existsSync(environmentPath)) return false;
 
   for (const line of readFileSync(environmentPath, 'utf8').split(/\r?\n/)) {
     const match = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);

@@ -8,6 +8,8 @@
     "start": "node dist/main.js",
     "start:dev": "ts-node src/main.ts",
     "db:migrate": "node dist/bootstrap/migrate.js",
+    "users:provision-admin": "node dist/bootstrap/provision-admin.js",
+    "deployment:check": "node dist/bootstrap/deployment-check.js",
     "users:reset-local-password": "ts-node src/bootstrap/reset-local-password.ts",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --config test/jest.config.js",
     "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --config test/jest.unit.config.js",

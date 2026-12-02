@@ -38,12 +38,13 @@ export const REPORT_CATALOG: Partial<Record<ExportResource, ReportCatalogEntry>>
   },
   'inventory-form': {
     columns: [
-      'row_no', 'base_asset_code', 'name', 'category_name', 'location_name', 'employee_name', 'expected_quantity',
-      'actual_quantity', 'actual_status', 'checked', 'notes',
+      'row_no', 'base_asset_code', 'name', 'category_name', 'location_name', 'expected_location_name',
+      'expected_employee_name', 'expected_status_name', 'expected_quantity', 'actual_location_name',
+      'actual_employee_name', 'actual_status_name', 'actual_quantity', 'checked', 'notes',
     ],
     defaults: [
-      'row_no', 'base_asset_code', 'name', 'location_name', 'employee_name', 'expected_quantity',
-      'actual_quantity', 'actual_status', 'checked', 'notes',
+      'row_no', 'base_asset_code', 'name', 'expected_location_name', 'expected_status_name',
+      'expected_quantity', 'actual_location_name', 'actual_status_name', 'actual_quantity', 'checked', 'notes',
     ],
   },
   'dq-duplicate-ids': {
@@ -55,10 +56,13 @@ export const REPORT_CATALOG: Partial<Record<ExportResource, ReportCatalogEntry>>
   },
   'dq-missing-fields': {
     columns: [
-      'issue', 'base_asset_code', 'name', 'category_name', 'location_name', 'status_name', 'employee_name',
-      'purchase_price', 'purchase_date',
+      'issue', 'base_asset_code', 'name', 'serial_number', 'barcode', 'category_name', 'location_name',
+      'status_name', 'employee_name', 'quantity', 'purchase_price', 'purchase_date',
     ],
-    defaults: ['issue', 'base_asset_code', 'name', 'category_name', 'location_name', 'status_name', 'employee_name'],
+    defaults: [
+      'issue', 'base_asset_code', 'name', 'serial_number', 'barcode', 'category_name', 'location_name',
+      'status_name', 'employee_name', 'purchase_price', 'purchase_date',
+    ],
   },
   'dq-naming': {
     columns: ['group_no', 'issue', 'base_asset_code', 'name', 'category_name', 'location_name', 'status_name'],

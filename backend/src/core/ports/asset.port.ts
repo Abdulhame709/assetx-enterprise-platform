@@ -39,11 +39,23 @@ export interface UpdateAssetInput {
   notes?: string | null;
 }
 
+/** Minimal projection used by the live similarity check in the asset form. */
+export interface AssetNameCandidate {
+  id: string;
+  name: string;
+  full_asset_code: string | null;
+  location_name: string | null;
+}
+
 export interface AssetFilter {
   tenant_id: string;
   q?: string;          // smart search
   status_id?: string;
   location_id?: string; // includes descendants via path prefix
+  /** First location of a printed range (inclusive, including its descendants). */
+  location_from_id?: string;
+  /** Last location of a printed range (inclusive, including its descendants). */
+  location_to_id?: string;
   category_id?: string;
   employee_id?: string;
   /** assets with no custodian (also those linked to a placeholder employee) */
@@ -68,6 +80,8 @@ export interface AssetPort {
   update(id: string, input: UpdateAssetInput): Promise<AssetSummary | null>;
   findById(id: string, tenantId: string): Promise<Asset | null>;
   search(filter: AssetFilter): Promise<{ items: AssetSummary[]; total: number }>;
+  /** Active asset names in the tenant, for the live similarity warning. */
+  findNameCandidates(tenantId: string, excludeId?: string, limit?: number): Promise<AssetNameCandidate[]>;
   /** advanced search with dynamic filters + sorting */
   searchAdvanced(filter: AssetFilter): Promise<{ items: AssetSummary[]; total: number }>;
   updateStatus(id: string, tenantId: string, statusId: string): Promise<AssetSummary | null>;

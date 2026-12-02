@@ -13,7 +13,13 @@ import { AUDIT_EVENTS } from '../core/constants/audit-events';
 import { EventBus } from '../core/events/event-bus';
 import { DOMAIN_EVENTS } from '../core/events/event-types';
 import { EVENT_BUS } from '../core/ports/tokens';
-import { calculateDepreciation, DepreciationResult } from './asset-algorithms';
+import {
+  calculateDepreciation,
+  calculateSimilarity,
+  DepreciationResult,
+  SIMILARITY_DISPLAY_THRESHOLD,
+  SIMILARITY_WARNING_THRESHOLD,
+} from './asset-algorithms';
 
 export interface AssetDepreciation extends DepreciationResult {
   asset_id: string;
@@ -28,6 +34,55 @@ export interface AssetReferenceSummary {
   inventory_records: number;
   maintenance_orders: number;
   open_inventory_cycles: number;
+}
+
+/** One live duplicate/similarity candidate shown while typing an asset name. */
+export interface SimilarAsset {
+  id: string;
+  name: string;
+  full_asset_code: string | null;
+  location_name: string | null;
+  similarity: number;
+  /** True at or above the 75% warning threshold; false for 50–74% suggestions. */
+  warning: boolean;
+}
+
+export interface AssetLocationInventoryRow {
+  record_id: string;
+  cycle_id: string;
+  cycle_year: number;
+  expected_location_id: string | null;
+  expected_location: string | null;
+  actual_location_id: string | null;
+  actual_location: string | null;
+  expected_quantity: number | null;
+  actual_quantity: number | null;
+  result: string;
+  inventory_date: string | null;
+}
+
+export interface AssetLocationMovementRow {
+  id: string;
+  movement_type: string;
+  status: string;
+  from_location: string | null;
+  to_location: string | null;
+  quantity: number | null;
+  created_at: string;
+}
+
+/** Asset-centric locations panel: current placement, inventory sightings and movements. */
+export interface AssetLocations {
+  asset_id: string;
+  total_quantity: number;
+  current: {
+    location_id: string | null;
+    location_name: string | null;
+    full_path: string | null;
+    quantity: number;
+  };
+  inventory: AssetLocationInventoryRow[];
+  movements: AssetLocationMovementRow[];
 }
 
 export interface BulkAssetUpdateInput {
@@ -94,6 +149,107 @@ export class AssetService {
   }
 
   /**
+   * Live duplicate warning for the create/edit form (plan P1-2).
+   * Deterministic only: compares the typed name with active assets in the
+   * tenant and returns the top matches at the 50%/75% thresholds.
+   */
+  async findSimilar(tenantId: string, name: string, excludeId?: string): Promise<SimilarAsset[]> {
+    const term = (name ?? '').trim();
+    if (term.length < 2) return [];
+    await this.db.setTenant(tenantId);
+    const candidates = await this.assets.findNameCandidates(tenantId, excludeId);
+    return candidates
+      .map((candidate) => ({
+        ...candidate,
+        similarity: calculateSimilarity(term, candidate.name),
+      }))
+      .filter((candidate) => candidate.similarity >= SIMILARITY_DISPLAY_THRESHOLD)
+      .sort((left, right) => right.similarity - left.similarity || left.name.localeCompare(right.name))
+      .slice(0, 10)
+      .map((candidate) => ({
+        ...candidate,
+        warning: candidate.similarity >= SIMILARITY_WARNING_THRESHOLD,
+      }));
+  }
+
+  /**
+   * Asset-centric locations panel (P1-4): where the asset is now, where it was
+   * observed in inventory cycles, and the movements that carry quantities.
+   * The schema stores one current location, so no per-location balance is
+   * fabricated: every row below is read from assets/inventory/movements.
+   */
+  async getLocations(id: string, tenantId: string): Promise<AssetLocations> {
+    await this.db.setTenant(tenantId);
+    const { rows: assetRows } = await this.db.query<{
+      id: string; quantity: string; location_id: string | null;
+      location_name: string | null; full_path: string | null;
+    }>(
+      `SELECT a.id, a.quantity, a.location_id, l.name AS location_name, l.full_path
+         FROM assets a
+         LEFT JOIN locations l ON l.id = a.location_id AND l.tenant_id = a.tenant_id
+        WHERE a.id = $1 AND a.tenant_id = $2
+        LIMIT 1`,
+      [id, tenantId],
+    );
+    const asset = assetRows[0];
+    if (!asset) throw new Error('ASSET_NOT_FOUND');
+
+    const { rows: inventory } = await this.db.query<AssetLocationInventoryRow>(
+      `SELECT ir.id AS record_id, ir.cycle_id, ic.year AS cycle_year,
+              ir.expected_location_id, expected_location.name AS expected_location,
+              ir.actual_location_id, actual_location.name AS actual_location,
+              ir.expected_quantity, ir.actual_quantity,
+              COALESCE(result.result, 'not_inventoried') AS result,
+              ir.inventory_date
+         FROM inventory_records ir
+         JOIN inventory_cycles ic ON ic.id = ir.cycle_id AND ic.tenant_id = ir.tenant_id
+         LEFT JOIN locations expected_location ON expected_location.id = ir.expected_location_id
+         LEFT JOIN locations actual_location ON actual_location.id = ir.actual_location_id
+         LEFT JOIN v_inventory_result result ON result.id = ir.id
+        WHERE ir.tenant_id = $1 AND ir.asset_id = $2
+        ORDER BY ic.year DESC, ir.inventory_date DESC NULLS LAST
+        LIMIT 25`,
+      [tenantId, id],
+    );
+
+    const { rows: movements } = await this.db.query<AssetLocationMovementRow>(
+      `SELECT m.id, m.movement_type, m.status,
+              from_location.name AS from_location, to_location.name AS to_location,
+              m.quantity, m.created_at
+         FROM asset_movements m
+         LEFT JOIN locations from_location ON from_location.id = m.from_location_id AND from_location.tenant_id = m.tenant_id
+         LEFT JOIN locations to_location ON to_location.id = m.to_location_id AND to_location.tenant_id = m.tenant_id
+        WHERE m.tenant_id = $1 AND m.asset_id = $2
+        ORDER BY m.created_at DESC
+        LIMIT 50`,
+      [tenantId, id],
+    );
+
+    const totalQuantity = Number(asset.quantity ?? 0);
+    return {
+      asset_id: asset.id,
+      total_quantity: totalQuantity,
+      current: {
+        location_id: asset.location_id,
+        location_name: asset.location_name,
+        full_path: asset.full_path,
+        quantity: totalQuantity,
+      },
+      inventory: inventory.map((row) => ({
+        ...row,
+        cycle_year: Number(row.cycle_year),
+        expected_quantity: row.expected_quantity == null ? null : Number(row.expected_quantity),
+        actual_quantity: row.actual_quantity == null ? null : Number(row.actual_quantity),
+      })),
+      movements: movements.map((row) => ({
+        ...row,
+        quantity: row.quantity == null ? null : Number(row.quantity),
+        created_at: new Date(row.created_at).toISOString(),
+      })),
+    };
+  }
+
+  /**
    * Calculates the live straight-line depreciation view defined in README §13.
    * It intentionally does not persist a derived value: the result must reflect
    * the current date and the source purchase/depreciation fields at read time.
@@ -119,7 +275,7 @@ export class AssetService {
     };
   }
 
-  async update(id: string, tenantId: string, input: UpdateAssetInput): Promise<AssetSummary | null> {
+  async update(id: string, tenantId: string, input: UpdateAssetInput, actorId: string | null = null): Promise<AssetSummary | null> {
     // Light validation on update
     if (input.quantity !== undefined && input.quantity <= 0) throw new Error('QUANTITY_INVALID');
     if (input.purchase_price !== undefined && input.purchase_price < 0) throw new Error('PRICE_INVALID');
@@ -132,7 +288,7 @@ export class AssetService {
     }
     const updated = await this.assets.update(id, input);
     await this.audit.log({
-      tenant_id: tenantId, userId: null,
+      tenant_id: tenantId, userId: actorId,
       action: AUDIT_EVENTS.ASSET_UPDATED, entity: 'asset', entityId: id,
       metadata: { fields: Object.keys(input) },
     }).catch(() => undefined);
@@ -260,14 +416,14 @@ export class AssetService {
   }
 
   /** Change asset status — BR-ASSET status transition. */
-  async changeStatus(id: string, tenantId: string, statusId: string): Promise<AssetSummary | null> {
+  async changeStatus(id: string, tenantId: string, statusId: string, actorId: string | null = null): Promise<AssetSummary | null> {
     await this.db.setTenant(tenantId);
     const existing = await this.assets.findById(id, tenantId);
     if (!existing) throw new Error('ASSET_NOT_FOUND');
     if (!statusId) throw new Error('STATUS_REQUIRED');
     const updated = await this.assets.updateStatus(id, tenantId, statusId);
     await this.audit.log({
-      tenant_id: tenantId, userId: null,
+      tenant_id: tenantId, userId: actorId,
       action: AUDIT_EVENTS.ASSET_STATUS_CHANGED, entity: 'asset', entityId: id,
       metadata: { to_status_id: statusId },
     }).catch(() => undefined);

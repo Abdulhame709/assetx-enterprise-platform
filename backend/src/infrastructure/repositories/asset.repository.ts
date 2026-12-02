@@ -7,6 +7,7 @@ import { DatabasePort } from '../../core/ports/database.port';
 import { Asset, AssetSummary } from '../../core/entities/asset.entity';
 import {
   AssetFilter,
+  AssetNameCandidate,
   AssetPort,
   CreateAssetInput,
   UpdateAssetInput,
@@ -198,7 +199,24 @@ export class AssetRepository implements AssetPort {
       params.push(PLACEHOLDER_EMPLOYEE_PATTERN);
       idx++;
     }
-    if (filter.location_id) {
+    if (filter.location_from_id || filter.location_to_id) {
+      // A printed range covers every location between the two endpoints in tree
+      // order, plus all descendants of either endpoint. That makes "main → main"
+      // include everything under both main locations, and "branch → branch"
+      // include the sibling branches that sit between them.
+      const fromId = filter.location_from_id ?? filter.location_to_id!;
+      const toId = filter.location_to_id ?? filter.location_from_id!;
+      where += ` AND location_id IN (
+        SELECT id FROM locations WHERE tenant_id = $1 AND (
+          (path >= LEAST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+           AND path <= GREATEST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1})))
+          OR path LIKE (SELECT path FROM locations WHERE id = $${idx}) || '.%'
+          OR path LIKE (SELECT path FROM locations WHERE id = $${idx + 1}) || '.%'
+        )
+      )`;
+      params.push(fromId, toId);
+      idx += 2;
+    } else if (filter.location_id) {
       // Include descendants via materialized path prefix (ADR-005).
       // LTREE's `<@` operator is unavailable in PGlite (path is a text column,
       // "LTREE-compatible" per migration 001) — this text-equivalent preserves
@@ -219,6 +237,25 @@ export class AssetRepository implements AssetPort {
       items: rows.map((r) => this.toSummary(r)),
       total: Number(countRows[0]?.c ?? 0),
     };
+  }
+
+  /** Active asset names in the tenant, for the live similarity warning. */
+  async findNameCandidates(tenantId: string, excludeId?: string, limit = 3000): Promise<AssetNameCandidate[]> {
+    const params: unknown[] = [tenantId];
+    let where = `WHERE a.tenant_id = $1 AND a.is_active = true`;
+    if (excludeId) { where += ` AND a.id <> $2`; params.push(excludeId); }
+    const capped = Math.min(Math.max(limit, 1), 5000);
+    params.push(capped);
+    const { rows } = await this.db.query<AssetNameCandidate>(
+      `SELECT a.id, a.name, a.full_asset_code, l.name AS location_name
+         FROM assets a
+         LEFT JOIN locations l ON l.id = a.location_id AND l.tenant_id = a.tenant_id
+         ${where}
+        ORDER BY a.name
+        LIMIT $${params.length}`,
+      params,
+    );
+    return rows;
   }
 
   /** Advanced search with dynamic filters + sorting (Phase 11.4). */
@@ -248,7 +285,18 @@ export class AssetRepository implements AssetPort {
     if (filter.purchase_date_to) { where += ` AND purchase_date <= $${idx}::date`; params.push(filter.purchase_date_to); idx++; }
     if (filter.price_from !== undefined) { where += ` AND purchase_price >= $${idx}`; params.push(filter.price_from); idx++; }
     if (filter.price_to !== undefined) { where += ` AND purchase_price <= $${idx}`; params.push(filter.price_to); idx++; }
-    if (filter.location_id) {
+    if (filter.location_from_id || filter.location_to_id) {
+      // Printed location range: everything between the endpoints plus their descendants.
+      const fromId = filter.location_from_id ?? filter.location_to_id!;
+      const toId = filter.location_to_id ?? filter.location_from_id!;
+      where += ` AND location_id IN (SELECT id FROM locations WHERE tenant_id = $1 AND (
+          (path >= LEAST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+           AND path <= GREATEST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1})))
+          OR path LIKE (SELECT path FROM locations WHERE id = $${idx}) || '.%'
+          OR path LIKE (SELECT path FROM locations WHERE id = $${idx + 1}) || '.%'
+        ))`;
+      params.push(fromId, toId); idx += 2;
+    } else if (filter.location_id) {
       // Include descendants via materialized path prefix (ADR-005).
       // Text-equivalent of LTREE `<@` for the text `path` column (see above).
       where += ` AND location_id IN (SELECT id FROM locations WHERE tenant_id = $1 AND (

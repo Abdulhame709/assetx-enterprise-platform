@@ -99,21 +99,36 @@ describe('findMissingEssentials', () => {
       asset('1', { location_id: null, category_id: null, status_id: null, purchase_price: 0, purchase_date: null }),
     ], ctx);
     expect(out).toHaveLength(1);
-    expect(codes(out[0])).toEqual(['missing_location', 'missing_type', 'missing_status', 'missing_price', 'missing_date']);
+    expect(codes(out[0])).toEqual([
+      'missing_location', 'missing_type', 'missing_status', 'missing_price', 'missing_date',
+      'missing_serial', 'missing_barcode',
+    ]);
+  });
+
+  it('reports missing serial numbers and barcodes for the cleanup campaign', () => {
+    const out = findMissingEssentials([
+      asset('1', { serial_number: null, barcode: null }),
+      asset('2', { serial_number: 'SN-2', barcode: 'BC-2' }),
+      asset('3', { serial_number: '   ', barcode: 'BC-3' }),
+    ], ctx);
+    expect(out.map((f) => f.item.id)).toEqual(['1', '3']);
+    expect(codes(out[0])).toEqual(['missing_serial', 'missing_barcode']);
+    expect(codes(out[1])).toEqual(['missing_serial']);
   });
 
   it('expects a custodian only when the status implies assigned', () => {
+    const identified = { serial_number: 'SN-1', barcode: 'BC-1' };
     const out = findMissingEssentials([
-      asset('1', { status_id: 'st-used', employee_id: null }),
-      asset('2', { status_id: 'st-used', employee_id: 'emp-1' }),
-      asset('3', { status_id: 'st-good', employee_id: null }),
+      asset('1', { status_id: 'st-used', employee_id: null, ...identified }),
+      asset('2', { status_id: 'st-used', employee_id: 'emp-1', ...identified }),
+      asset('3', { status_id: 'st-good', employee_id: null, ...identified }),
     ], ctx);
     expect(out.map((f) => f.item.id)).toEqual(['1']);
     expect(codes(out[0])).toEqual(['missing_custodian']);
   });
 
   it('skips complete assets', () => {
-    expect(findMissingEssentials([asset('1')], ctx)).toEqual([]);
+    expect(findMissingEssentials([asset('1', { serial_number: 'SN-1', barcode: 'BC-1' })], ctx)).toEqual([]);
   });
 
   it('recognises assigned status names in both languages', () => {

@@ -17,9 +17,9 @@ async function bootstrap() {
   loadLocalEnvironment();
   assertProductionConfig();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
-  // The web app proxies API calls (Next.js rewrite), so the socket address is the
-  // proxy. Trust one hop so rate limits and lockout logs use the real client IP.
-  // Set TRUST_PROXY_HOPS=0 if the backend is exposed directly to the internet.
+  // Production Caddy proxies /api directly; standalone/staging use Next's rewrite.
+  // Each supported path has exactly one proxy hop, not Caddy -> Next -> API.
+  // Set TRUST_PROXY_HOPS=0 only when the backend is reached directly.
   const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
   if (proxyHops > 0) app.getHttpAdapter().getInstance().set('trust proxy', proxyHops);
   // The API is JSON-only, so avoid advertising the framework.

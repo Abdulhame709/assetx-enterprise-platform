@@ -71,6 +71,11 @@ export const ERROR_CODES: Record<string, { http: number; code: string }> = {
   RECORD_NOT_FOUND:          { http: 404, code: 'NOT_FOUND' },
   ASSET_NOT_IN_CYCLE:        { http: 404, code: 'NOT_FOUND' },
   CANNOT_VERIFY_UNINVENTORIED: { http: 409, code: 'CONFLICT' },
+  INVENTORY_RECORD_NOT_FOUND: { http: 404, code: 'NOT_FOUND' },
+  RECORD_NOT_COUNTED:        { http: 409, code: 'CONFLICT' },
+  ACTUAL_LOCATION_REQUIRED:  { http: 400, code: 'VALIDATION_ERROR' },
+  CYCLE_RECORD_MISMATCH:     { http: 400, code: 'VALIDATION_ERROR' },
+  ASSET_RECORD_MISMATCH:     { http: 400, code: 'VALIDATION_ERROR' },
   // Movement
   MOVEMENT_NOT_FOUND:      { http: 404, code: 'NOT_FOUND' },
   MOVEMENT_NOT_PENDING:    { http: 409, code: 'CONFLICT' },

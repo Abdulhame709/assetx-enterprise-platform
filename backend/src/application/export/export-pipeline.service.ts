@@ -157,7 +157,42 @@ export class ExportPipelineService {
     reportRows = this.addRowNumbers(reportRows, options);
     this.dropColumnsMissingFromRows(reportRows, options);
     if (byLocation) reportRows = this.groupByLocation(reportRows, options);
-    return { rows: reportRows, total: Math.max(total, reportRows.filter((row) => !isGroupRow(row)).length) };
+    // Extra empty numbered lines after the selected locations' assets (field counts).
+    const blankRows = this.requestedBlankRows(options);
+    if (blankRows > 0) reportRows = this.appendBlankRows(reportRows, blankRows, options);
+    const details = reportRows.filter((row) => !isGroupRow(row)).length;
+    return { rows: reportRows, total: Math.max(total, details - blankRows) + blankRows };
+  }
+
+  /** Capped number of empty lines a report asked to append (0 = none). */
+  private requestedBlankRows(options: ExportOptions): number {
+    const raw = Number(options.filters?.blank_rows ?? 0);
+    if (!Number.isInteger(raw) || raw <= 0) return 0;
+    return Math.min(raw, 500);
+  }
+
+  /**
+   * Append blank rows after the real detail rows. They carry the same columns as
+   * the report (so CSV/Excel/PDF keep one table) and a non-enumerable `__blank`
+   * marker so generators leave their cells empty and make them tall enough to write in.
+   */
+  private appendBlankRows(rows: ExportRow[], count: number, options: ExportOptions): ExportRow[] {
+    const first = rows.find((row) => !isGroupRow(row));
+    const keys = options.columns && options.columns.length > 0
+      ? options.columns.map((column) => column.key)
+      : first ? Object.keys(first) : [];
+    if (keys.length === 0) return rows;
+    let nextNo = rows.reduce((max, row) => {
+      const value = !isGroupRow(row) ? Number((row as Record<string, unknown>).row_no) : NaN;
+      return Number.isFinite(value) ? Math.max(max, value) : max;
+    }, 0) + 1;
+    const blanks = Array.from({ length: count }, () => {
+      const row: ExportRow = Object.fromEntries(keys.map((key) => [key, ''])) as ExportRow;
+      if (keys.includes('row_no')) { row.row_no = nextNo; nextNo += 1; }
+      Object.defineProperty(row, '__blank', { value: true, enumerable: false });
+      return row;
+    });
+    return [...rows, ...blanks];
   }
 
   /** `group_by=location` only applies to detail rows that carry their location. */

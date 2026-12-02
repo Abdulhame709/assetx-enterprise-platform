@@ -35,7 +35,7 @@ export class CycleService {
     await this.db.setTenant(tenantId);
     if (!year || year < 2000 || year > 2100) throw new Error('INVALID_YEAR');
     if (await this.cycles.existsYear(tenantId, year)) throw new Error('CYCLE_YEAR_EXISTS');
-    const cycle = await this.cycles.create(tenantId, year);
+    const cycle = await this.cycles.create(tenantId, year, scope);
     const snapshotCount = await this.records.createSnapshot(tenantId, cycle.id, scope);
     await this.audit.log({
       tenant_id: tenantId, userId: null,

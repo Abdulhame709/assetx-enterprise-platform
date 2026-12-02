@@ -108,7 +108,7 @@ export class SettingsService {
     return {
       organization_name: name,
       logo: logoRaw && decodeLogo(logoRaw) ? this.toDataUri(logoRaw) : null,
-      report_signatures: (map.get(SETTING_KEYS.signatures) ?? 'false') === 'true',
+      report_signatures: (map.get(SETTING_KEYS.signatures) ?? 'true') === 'true',
       report_orientation: ORIENTATIONS.includes(orientation) ? orientation : 'auto',
     };
   }

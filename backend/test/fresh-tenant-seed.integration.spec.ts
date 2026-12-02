@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import * as fs from 'fs';
 import * as path from 'path';
+import { PERMISSION_CATALOG } from '../src/bootstrap/permission-seed';
 
 function readProjectFile(relativePath: string): string {
   return fs.readFileSync(path.resolve(__dirname, '../..', relativePath), 'utf8');
@@ -96,6 +97,31 @@ describe('fresh tenant seed after migration 012', () => {
         [tenantId],
       );
       expect(administratorLocationTypePermissions.rows[0]?.count).toBe('6');
+
+      // The SQL seed must stay in step with the runtime catalog; otherwise fresh
+      // tenants lose capabilities such as report.create, report.delete and ai.use.
+      const rolePermissions = await pg.query<{ role_name: string; permission: string }>(
+        `
+          SELECT r.name AS role_name, p.module_name AS permission
+          FROM role_permissions rp
+          JOIN roles r ON r.id = rp.role_id
+          JOIN permissions p ON p.id = rp.permission_id
+          WHERE r.tenant_id = $1;
+        `,
+        [tenantId],
+      );
+      const granted = new Map<string, Set<string>>();
+      for (const row of rolePermissions.rows) {
+        if (!granted.has(row.role_name)) granted.set(row.role_name, new Set());
+        granted.get(row.role_name)!.add(row.permission);
+      }
+      for (const [roleName, expected] of Object.entries(PERMISSION_CATALOG)) {
+        const actual = granted.get(roleName);
+        expect(actual).toBeDefined();
+        for (const key of expected) {
+          expect({ roleName, key, granted: actual!.has(key) }).toEqual({ roleName, key, granted: true });
+        }
+      }
 
       await pg.exec(readProjectFile('db/seed/000_location_types.sql'));
       await pg.exec(readProjectFile('db/seed/001_seed.sql'));

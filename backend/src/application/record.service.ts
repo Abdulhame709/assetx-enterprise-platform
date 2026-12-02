@@ -7,6 +7,7 @@ import { DatabasePort } from '../core/ports/database.port';
 import { CyclePort, RecordPort, RecordInput } from '../core/ports/inventory.port';
 import { InventoryRecord, InventoryRecordResult, InventoryCycle } from '../core/entities/inventory.entity';
 import { CYCLE_PORT, DATABASE_PORT, RECORD_PORT } from '../core/ports/tokens';
+import { InventoryProposalService } from './inventory-proposal.service';
 
 @Injectable()
 export class RecordService {
@@ -14,10 +15,23 @@ export class RecordService {
     @Inject(CYCLE_PORT) private readonly cycles: CyclePort,
     @Inject(RECORD_PORT) private readonly records: RecordPort,
     @Inject(DATABASE_PORT) private readonly db: DatabasePort,
+    private readonly proposals: InventoryProposalService,
   ) {}
 
   private async assertWritable(cycle: InventoryCycle): Promise<void> {
     if (cycle.status === 'closed') throw new Error('CYCLE_CLOSED'); // BR-INV-002
+  }
+
+  /**
+   * A count that omits actual_location on a never-counted record means "found in
+   * the expected location". An explicit null remains a deliberate clear, and a
+   * record that already has an actual location keeps it on a quantity-only edit.
+   */
+  private withDefaultLocation(input: RecordInput, rec: InventoryRecord): RecordInput {
+    if (Object.prototype.hasOwnProperty.call(input, 'actual_location_id')) return input;
+    if (!Object.prototype.hasOwnProperty.call(input, 'actual_quantity')) return input;
+    if (rec.actual_location_id != null) return input;
+    return { ...input, actual_location_id: rec.expected_location_id };
   }
 
   /** Create/inventory a record's actual result. Guards closed cycle. */
@@ -31,11 +45,7 @@ export class RecordService {
     const list = await this.records.listByCycle(cycleId, tenantId);
     const rec = list.find((r) => r.asset_id === assetId);
     if (!rec) throw new Error('ASSET_NOT_IN_CYCLE');
-    // A first count that omits actual_location keeps the expected location,
-    // while an explicit null remains a deliberate clear operation for recounts.
-    const normalizedInput = Object.prototype.hasOwnProperty.call(input, 'actual_location_id')
-      ? input
-      : { ...input, actual_location_id: rec.expected_location_id };
+    const normalizedInput = this.withDefaultLocation(input, rec);
     const updated = await this.records.updateRecord(rec.id, tenantId, normalizedInput, userId);
     if (!updated) throw new Error('RECORD_NOT_FOUND');
     return updated;
@@ -57,7 +67,11 @@ export class RecordService {
     baseUpdatedAt: string | null | undefined,
     input: RecordInput,
     userId: string,
-  ): Promise<{ updated_at: string; replayed: boolean }> {
+  ): Promise<{
+    updated_at: string;
+    replayed: boolean;
+    proposal?: { status: 'created' | 'replayed' | 'skipped' | 'failed'; movement_id?: string; code?: string };
+  }> {
     if (typeof mutationId !== 'string' || mutationId.length < 1 || mutationId.length > 128) {
       throw new Error('MUTATION_ID_INVALID');
     }
@@ -88,8 +102,25 @@ export class RecordService {
     const cycle = await this.cycles.findById(rec.cycle_id, tenantId);
     if (!cycle) throw new Error('CYCLE_NOT_FOUND');
     await this.assertWritable(cycle);
-    const updated = await this.records.updateRecord(recordId, tenantId, input, userId);
+    const normalizedInput = this.withDefaultLocation(input, rec);
+    const updated = await this.records.updateRecord(recordId, tenantId, normalizedInput, userId);
     if (!updated) throw new Error('RECORD_NOT_FOUND');
+
+    // A field confirmation may request a transfer proposal in the same offline
+    // mutation. The count is never lost if the proposal cannot be created.
+    let proposal: { status: 'created' | 'replayed' | 'skipped' | 'failed'; movement_id?: string; code?: string } | undefined;
+    if (input.propose_transfer) {
+      try {
+        const result = await this.proposals.propose(recordId, tenantId, userId, input.transfer_reason);
+        proposal = { status: result.replayed ? 'replayed' : 'created', movement_id: result.movement.id };
+      } catch (error) {
+        const code = error instanceof Error ? error.message : 'PROPOSAL_FAILED';
+        proposal = {
+          status: code === 'SAME_LOCATION' || code === 'DUPLICATE_PENDING' ? 'skipped' : 'failed',
+          code,
+        };
+      }
+    }
 
     await this.db.query(
       `INSERT INTO sync_mutations (tenant_id, mutation_id, cycle_id, record_id, user_id, applied_updated_at)
@@ -97,7 +128,11 @@ export class RecordService {
        ON CONFLICT (tenant_id, mutation_id) DO NOTHING`,
       [tenantId, mutationId, cycleId, recordId, userId, updated.updated_at],
     );
-    return { updated_at: new Date(updated.updated_at).toISOString(), replayed: false };
+    return {
+      updated_at: new Date(updated.updated_at).toISOString(),
+      replayed: false,
+      ...(proposal ? { proposal } : {}),
+    };
   }
 
   /** Get all records of a cycle with computed results. */
@@ -116,7 +151,7 @@ export class RecordService {
     const cycle = await this.cycles.findById(rec.cycle_id, tenantId);
     if (!cycle) throw new Error('CYCLE_NOT_FOUND');
     await this.assertWritable(cycle);
-    const updated = await this.records.updateRecord(recordId, tenantId, input, userId);
+    const updated = await this.records.updateRecord(recordId, tenantId, this.withDefaultLocation(input, rec), userId);
     if (!updated) throw new Error('RECORD_NOT_FOUND');
     return updated;
   }

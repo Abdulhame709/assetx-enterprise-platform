@@ -165,13 +165,17 @@ export function calculateSimilarity(first: string, second: string): number {
   return longest === 0 ? 1 : 1 - levenshteinDistance(a, b) / longest;
 }
 
+/** Live form warning thresholds: show candidates from 50%, warn from 75%. */
+export const SIMILARITY_DISPLAY_THRESHOLD = 0.5;
+export const SIMILARITY_WARNING_THRESHOLD = 0.75;
+
 export function findSimilarAssetNames(
   name: string,
   candidates: string[],
   options: { displayThreshold?: number; warningThreshold?: number } = {},
 ): Array<{ name: string; similarity: number; warning: boolean }> {
-  const displayThreshold = options.displayThreshold ?? 0.5;
-  const warningThreshold = options.warningThreshold ?? 0.75;
+  const displayThreshold = options.displayThreshold ?? SIMILARITY_DISPLAY_THRESHOLD;
+  const warningThreshold = options.warningThreshold ?? SIMILARITY_WARNING_THRESHOLD;
   return candidates
     .filter((candidate) => text(candidate) !== '')
     .map((candidate) => {

@@ -22,6 +22,9 @@ import { loadNameMaps, nameOf, statusName } from './export-lookups';
 /** Filters the report center can apply (the same names the export endpoints accept). */
 export interface ReportFilterInput {
   location_id?: string;
+  /** Inclusive printed range: from/to location ids (tree order, with descendants). */
+  location_from_id?: string;
+  location_to_id?: string;
   location_scope?: 'main' | 'sub';
   category_id?: string;
   status_id?: string;
@@ -48,13 +51,16 @@ export interface ReportMetaInput {
   filters?: ReportFilterInput;
   /** optional narrative (e.g. the AI summary) printed above the table */
   summary?: string;
+  /** per-request page orientation; overrides the tenant setting when provided */
+  orientation?: ReportOrientation;
 }
 
 const TEXT = {
   ar: {
     profile: 'النمط', grouped: 'التجميع', sorted: 'الترتيب', asc: 'تصاعدي', desc: 'تنازلي',
     location: 'الموقع', category: 'نوع الأصل', status: 'الحالة', employee: 'الموظف', noEmployee: 'الأصول غير المرتبطة بموظف',
-    search: 'بحث', scope: 'نطاق المواقع', main: 'الرئيسية فقط', sub: 'الفرعية فقط', blank: 'نموذج فارغ', lines: 'سطر',
+    search: 'بحث', scope: 'نطاق المواقع', main: 'الرئيسية فقط', sub: 'الفرعية فقط', blank: 'صفوف فارغة إضافية', lines: 'سطر',
+    locationFrom: 'من موقع', locationTo: 'إلى موقع',
     days: 'المدة (بالأيام)',
     sort: 'الترتيب حسب', groupByLocation: 'التجميع: حسب الموقع (رئيسي ← فرعي ← أصول)',
     sortKeys: {
@@ -64,7 +70,8 @@ const TEXT = {
   en: {
     profile: 'Profile', grouped: 'Grouped by', sorted: 'Sorted by', asc: 'asc', desc: 'desc',
     location: 'Location', category: 'Asset type', status: 'Status', employee: 'Custodian', noEmployee: 'Assets without a custodian',
-    search: 'Search', scope: 'Locations', main: 'Main only', sub: 'Sub-locations only', blank: 'Blank form', lines: 'lines',
+    search: 'Search', scope: 'Locations', main: 'Main only', sub: 'Sub-locations only', blank: 'Extra blank rows', lines: 'lines',
+    locationFrom: 'From location', locationTo: 'To location',
     days: 'Period (days)',
     sort: 'Sort by', groupByLocation: 'Grouped by location (main → sub → assets)',
     sortKeys: {
@@ -90,6 +97,7 @@ export class ReportMetaService {
   async build(input: ReportMetaInput): Promise<ExportMeta> {
     const lang: ReportLang = input.lang === 'en' ? 'en' : 'ar';
     const { organizationName, logo, signatures, orientation } = await this.loadOrganization(input.tenantId);
+    const requestedOrientation = input.orientation ?? orientation;
     const designer = await this.loadDesigner(input.tenantId);
     const names = await this.namesFor(input);
     const filtersText = await this.describe(input, lang, names);
@@ -104,7 +112,7 @@ export class ReportMetaService {
       generatedAt: new Date().toISOString(),
       lang,
       dir: lang === 'ar' ? 'rtl' : 'ltr',
-      orientation: isForm && orientation === 'auto' ? 'landscape' : orientation,
+      orientation: requestedOrientation,
       ...(input.summary ? { summary: input.summary } : {}),
       ...(signatures ? { signatures: true } : {}),
       ...(designer.rows_per_page > 0 ? { rowsPerPage: designer.rows_per_page } : {}),
@@ -151,7 +159,7 @@ export class ReportMetaService {
   /** Id → name maps, loaded only when a filter needs a name to be printed. */
   private async namesFor(input: ReportMetaInput): Promise<Names | undefined> {
     const f = input.filters;
-    if (!f || !(f.location_id || f.category_id || f.status_id || f.employee_id)) return undefined;
+    if (!f || !(f.location_id || f.location_from_id || f.location_to_id || f.category_id || f.status_id || f.employee_id)) return undefined;
     try {
       return await loadNameMaps(this.db, input.tenantId);
     } catch {
@@ -173,7 +181,12 @@ export class ReportMetaService {
     if (f.status_id) dims.push({ label: tx.status, name: names && statusName(names.statuses, f.status_id, lang) });
     if (f.no_employee) dims.push({ label: tx.employee, name: tx.none });
     else if (f.employee_id) dims.push({ label: tx.employee, name: names && nameOf(names.employees, f.employee_id) });
-    if (f.location_id) dims.push({ label: tx.location, name: names && nameOf(names.locations, f.location_id) });
+    if (f.location_id && !(f.location_from_id || f.location_to_id)) dims.push({ label: tx.location, name: names && nameOf(names.locations, f.location_id) });
+    if (f.location_from_id || f.location_to_id) {
+      const from = f.location_from_id ? (names && nameOf(names.locations, f.location_from_id)) : undefined;
+      const to = f.location_to_id ? (names && nameOf(names.locations, f.location_to_id)) : undefined;
+      dims.push({ label: tx.location, name: `${from ?? '—'} ← ${to ?? '—'}` });
+    }
     if (dims.length === 0) return base;
     if (dims.length === 1) {
       const [d] = dims;
@@ -215,7 +228,12 @@ export class ReportMetaService {
     if (f.location_scope) parts.push(`${tx.scope}: ${f.location_scope === 'main' ? tx.main : tx.sub}`);
     // Never print a raw id: a filter whose name cannot be resolved is simply not described.
     const named = (title: string, name: string | undefined) => { if (name) parts.push(`${title}: ${name}`); };
-    if (f.location_id) named(tx.location, names && nameOf(names.locations, f.location_id));
+    if (f.location_id && !(f.location_from_id || f.location_to_id)) named(tx.location, names && nameOf(names.locations, f.location_id));
+    if (f.location_from_id || f.location_to_id) {
+      const from = f.location_from_id ? names && nameOf(names.locations, f.location_from_id) : undefined;
+      const to = f.location_to_id ? names && nameOf(names.locations, f.location_to_id) : undefined;
+      if (from || to) parts.push(`${tx.location}: ${tx.locationFrom} ${from ?? '—'} ${tx.locationTo} ${to ?? '—'}`);
+    }
     if (f.category_id) named(tx.category, names && nameOf(names.categories, f.category_id));
     if (f.status_id) named(tx.status, names && statusName(names.statuses, f.status_id, lang));
     if (f.no_employee) parts.push(tx.noEmployee);

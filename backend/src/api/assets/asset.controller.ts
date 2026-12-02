@@ -88,6 +88,25 @@ export class AssetController {
     });
   }
 
+  /** Live duplicate/similarity warning while typing a name in the asset form. */
+  @Get('similar')
+  @RequirePermission('asset.view')
+  findSimilar(
+    @Query('name') name: string,
+    @Query('exclude_id') excludeId: string | undefined,
+    @CurrentUser() user: RequestUser,
+  ) {
+    assertOptionalUuid(excludeId);
+    return this.assets.findSimilar(user.tenant_id, name, excludeId);
+  }
+
+  @Get(':id/locations')
+  @RequirePermission('asset.view')
+  getLocations(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    assertUuid(id);
+    return this.assets.getLocations(id, user.tenant_id);
+  }
+
   @Get(':id/depreciation')
   @RequirePermission('asset.view')
   getDepreciation(@Param('id') id: string, @CurrentUser() user: RequestUser) {
@@ -122,7 +141,7 @@ export class AssetController {
     assertOptionalUuid(dto.model_id);
     assertOptionalUuid(dto.location_id);
     assertOptionalUuid(dto.employee_id);
-    return this.assets.update(id, user.tenant_id, dto);
+    return this.assets.update(id, user.tenant_id, dto, user.sub);
   }
 
   @Delete(':id')
