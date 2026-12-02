@@ -52,13 +52,19 @@ BEGIN
       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
         AND NOT has_schema_privilege(login_role.oid, n.oid, 'USAGE')
     ) OR EXISTS (
+      -- CASE keeps the privilege function from being evaluated on TOAST or
+      -- other relation kinds when the planner reorders the predicates.
       SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
-        AND c.relkind IN ('r', 'p', 'm') AND NOT has_table_privilege(login_role.oid, c.oid, 'SELECT')
+        AND c.relkind IN ('r', 'p', 'm')
+        AND NOT (CASE WHEN c.relkind IN ('r', 'p', 'm')
+          THEN has_table_privilege(login_role.oid, c.oid, 'SELECT') ELSE true END)
     ) OR EXISTS (
       SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
-        AND c.relkind = 'S' AND NOT has_sequence_privilege(login_role.oid, c.oid, 'SELECT')
+        AND c.relkind = 'S'
+        AND NOT (CASE WHEN c.relkind = 'S'
+          THEN has_sequence_privilege(login_role.oid, c.oid, 'SELECT') ELSE true END)
     ) THEN
       RAISE EXCEPTION 'Backup login cannot read every source table/sequence/schema';
     END IF;

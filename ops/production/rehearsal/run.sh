@@ -228,5 +228,9 @@ SMOKE_ADMIN_USERNAME='' SMOKE_ADMIN_PASSWORD_FILE='' SMOKE_ASSERT_PROXY_LIMIT=fa
   node "$repo_root/ops/production/release-smoke.js"
 # Full-data comparisons require a quiescent source, not the running application.
 quiet 'cannot quiesce the disposable source before backup' compose stop backend
-quiet 'isolated backup/restore verification failed' run_tools -ceu 'bash ops/staging/backup-restore-smoke.sh'
+if ! run_tools -ceu 'bash ops/staging/backup-restore-smoke.sh' >"$private/backup-restore.log" 2>&1; then
+  # Only the smoke script's own refusal line is surfaced; raw SQL output stays private.
+  grep -E '^(Restore smoke test refused/failed|Restore smoke test):' "$private/backup-restore.log" 2>/dev/null | tail -n 2 >&2 || true
+  fail 'isolated backup/restore verification failed'
+fi
 printf 'Isolated release rehearsal passed: TLS PostgreSQL, migrations, runtime RLS, first admin, HTTPS, refresh, SSE, restart and recovery\n'
