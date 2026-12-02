@@ -8,3 +8,9 @@
 
 [build.environment]
   NEXT_TELEMETRY_DISABLED = "1"
+
+# Pin the OpenNext adapter: sites created through the API do not always get the
+# automatic framework install, and without it the build publishes raw .next
+# artifacts (every route 404s).
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
