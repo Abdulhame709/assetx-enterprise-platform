@@ -68,6 +68,8 @@ export interface ExportMeta {
   rowNumbers?: boolean;
   /** blank paper form (field inventory): taller rows, empty writing cells stay empty */
   formMode?: boolean;
+  /** explicit table row height in points (PDF/Excel); the report designer default applies when absent */
+  rowHeight?: number;
   /** report designer: share of the table width (percent) a column takes; unlisted columns share the rest */
   columnWidths?: Record<string, number>;
 }

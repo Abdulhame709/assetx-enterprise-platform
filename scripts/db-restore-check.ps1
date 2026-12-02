@@ -7,7 +7,9 @@
 # Asks once for the password of the PostgreSQL administrator role "postgres" (not stored anywhere).
 param(
   [string]$Dump,
-  [switch]$Keep
+  [switch]$Keep,
+  # Non-interactive use (CI/automation). Omit to be prompted once.
+  [string]$AdminPassword
 )
 $ErrorActionPreference = 'Stop'
 $testDb = 'assetx_restore_check'
@@ -27,8 +29,12 @@ if (-not $Dump) {
 if (-not (Test-Path $Dump)) { throw "Backup file not found: $Dump" }
 Write-Host "Backup under test: $Dump"
 
-$secure = Read-Host 'Password of postgres (administrator)' -AsSecureString
-$env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+if ($AdminPassword) {
+  $env:PGPASSWORD = $AdminPassword
+} else {
+  $secure = Read-Host 'Password of postgres (administrator)' -AsSecureString
+  $env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+}
 $tables = 'tenants', 'users', 'employees', 'locations', 'assets', 'asset_movements', 'inventory_cycles', 'inventory_records', 'audit_events'
 function Count-Rows([string]$db, [string]$table) {
   $v = & "$pgBin\psql.exe" -h 127.0.0.1 -U postgres -d $db -At -c "select count(*) from public.$table"

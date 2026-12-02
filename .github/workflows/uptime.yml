@@ -1,0 +1,30 @@
+name: AssetX uptime
+
+# Real, unattended monitoring: GitHub runs this every 15 minutes from outside
+# the hosting providers and marks the run failed when the API/database or the
+# web app stops answering. Add UPTIME_ALERT_WEBHOOK_URL (Slack/Discord/Teams
+# incoming webhook) to receive the failure message as well.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: API and web health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check deployed endpoints
+        env:
+          API_URL: https://assetx-api-five.vercel.app
+          WEB_URL: https://assetx-enterprise-platform.netlify.app
+          ALERT_WEBHOOK_URL: ${{ secrets.UPTIME_ALERT_WEBHOOK_URL }}
+        run: node ops/monitoring/check-endpoints.js

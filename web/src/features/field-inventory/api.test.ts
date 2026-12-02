@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getFieldInventoryPlanPreview } from './api';
+import { fetchFieldInventoryPlanPdf, getFieldInventoryPlanPreview } from './api';
 import { http } from '@/lib/api/client';
 
 vi.mock('@/lib/api/client', () => ({
@@ -9,6 +9,10 @@ vi.mock('@/lib/api/client', () => ({
 
 vi.mock('@/lib/api/report-lang', () => ({
   currentReportLang: () => 'ar',
+}));
+
+vi.mock('@/lib/auth/token-store', () => ({
+  tokenStore: { getAccess: () => 'test-token' },
 }));
 
 describe('field inventory plan API', () => {
@@ -37,5 +41,24 @@ describe('field inventory plan API', () => {
     await getFieldInventoryPlanPreview('plan-1');
 
     expect(http.get).toHaveBeenCalledWith('/field-inventory-plans/plan-1/preview?lang=ar');
+  });
+
+  it('downloads the real PDF for the inline preview with the chosen orientation', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => '' },
+      blob: async () => new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const blob = await fetchFieldInventoryPlanPdf('plan-1', 'landscape');
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/field-inventory-plans/plan-1/export?format=pdf&lang=ar&orientation=landscape',
+        { headers: { Authorization: 'Bearer test-token' } },
+      );
+      expect(await blob.text()).toBe('%PDF-1.7');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

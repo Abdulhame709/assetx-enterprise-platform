@@ -8,6 +8,23 @@ import { filenameFromDisposition } from '@/lib/download';
 import type { ReportOrientation, ReportPreview } from '@/features/reports/api';
 
 export type PlanStatus = 'draft' | 'ready' | 'printed';
+export type PlanRowHeight = 'compact' | 'normal' | 'tall';
+
+export interface PlanPresentationColumn {
+  key: string;
+  visible: boolean;
+}
+
+/** Phase 3 layout saved with a plan; columns are the full print order. */
+export interface PlanPresentation {
+  version: 1;
+  columns: PlanPresentationColumn[];
+  row_height: PlanRowHeight;
+  orientation: ReportOrientation;
+  /** 0 = fit as many rows per page as the paper allows */
+  rows_per_page: number;
+  show_totals: boolean;
+}
 
 export interface PlanLocation {
   location_id: string;
@@ -26,6 +43,7 @@ export interface FieldInventoryPlan {
   planned_date: string;
   include_sub_locations: boolean;
   hidden_columns: string[];
+  presentation: PlanPresentation;
   status: PlanStatus;
   notes: string | null;
   created_by: string | null;
@@ -61,8 +79,9 @@ export interface PlanInput {
   planned_date: string;
   include_sub_locations: boolean;
   notes?: string | null;
-  /** Inventory-form column keys the printed plan hides. */
+  /** Inventory-form column keys the printed plan hides (legacy plans). */
   hidden_columns?: string[];
+  presentation?: PlanPresentation;
   location_ids: string[];
 }
 
@@ -167,6 +186,18 @@ async function planFileResponse(
     throw new Error(`Export failed (${response.status})${detail ? ': ' + detail.slice(0, 300) : ''}`);
   }
   return response;
+}
+
+/**
+ * The real PDF for an inline preview. Showing the generated file (not an HTML
+ * approximation) is what makes the preview match the printed page exactly.
+ */
+export async function fetchFieldInventoryPlanPdf(
+  id: string,
+  orientation?: ReportOrientation,
+): Promise<Blob> {
+  const response = await planFileResponse(id, 'pdf', orientation);
+  return response.blob();
 }
 
 /** Print the saved plan through the server-made PDF, like the Reports page does. */

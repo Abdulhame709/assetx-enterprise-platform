@@ -323,7 +323,11 @@ export class PdfGenerator implements FileGenerator {
     const formMode = meta?.formMode === true;
     const rowsPerPage = meta?.rowsPerPage && meta.rowsPerPage > 0 ? meta.rowsPerPage : 0;
     const alternating = formMode ? false : (tpl?.table?.alternatingRowColors ?? true);
-    const minRowHeight = formMode ? Math.max(tpl?.table?.rowHeight ?? 0, 26) : (tpl?.table?.rowHeight ?? 0);
+    const minRowHeight = Math.max(
+      tpl?.table?.rowHeight ?? 0,
+      meta?.rowHeight ?? 0,
+      formMode ? 26 : 0,
+    );
 
     const left = margins.left;
     const contentWidth = pageW - margins.left - margins.right;

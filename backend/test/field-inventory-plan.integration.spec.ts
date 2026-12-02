@@ -5,7 +5,9 @@
 import { createHarness, Harness } from './support/db.harness';
 import { FieldInventoryPlanRepository } from '../src/infrastructure/repositories/field-inventory-plan.repository';
 import { FieldInventoryPlanService } from '../src/application/field-inventory-plan.service';
-import { planColumnSelection } from '../src/api/field-inventory/field-inventory-plan.controller';
+import {
+  planColumnSelection, planPresentationColumns,
+} from '../src/api/field-inventory/field-inventory-plan.controller';
 
 describe('Field inventory plans — integration', () => {
   let h: Harness;
@@ -141,6 +143,64 @@ describe('Field inventory plans — integration', () => {
 
     const cleared = await plans.update(h.tenantA, userId, plan.id, { hidden_columns: [] });
     expect(cleared.hidden_columns).toEqual([]);
+  });
+
+  it('stores the Phase 3 layout and prints its column order', async () => {
+    const plan = await plans.create(h.tenantA, userId, {
+      title: 'Layout day',
+      planned_date: '2026-12-28',
+      location_ids: [h.refA.location],
+      presentation: {
+        version: 1,
+        columns: [
+          { key: 'name', visible: true },
+          { key: 'base_asset_code', visible: true },
+          { key: 'notes', visible: false },
+          { key: 'not_a_column', visible: true },
+        ],
+        row_height: 'tall',
+        orientation: 'landscape',
+        rows_per_page: 12,
+        show_totals: true,
+      },
+    });
+
+    expect(plan.presentation).toMatchObject({
+      version: 1,
+      row_height: 'tall',
+      orientation: 'landscape',
+      rows_per_page: 12,
+      show_totals: true,
+    });
+    expect(plan.presentation.columns.map((column) => column.key)).toEqual(['name', 'base_asset_code', 'notes']);
+    // Legacy readers still see the same visible set through hidden_columns.
+    expect(plan.hidden_columns).not.toContain('name');
+    expect(plan.hidden_columns).toContain('notes');
+    expect(planPresentationColumns(plan.presentation).map((column) => column.key))
+      .toEqual(['name', 'base_asset_code']);
+
+    const updated = await plans.update(h.tenantA, userId, plan.id, {
+      presentation: { ...plan.presentation, rows_per_page: 0, orientation: 'auto' },
+    });
+    expect(updated.presentation.rows_per_page).toBe(0);
+    expect(updated.presentation.orientation).toBe('auto');
+
+    await expect(plans.create(h.tenantA, userId, {
+      title: 'Bad layout',
+      planned_date: '2026-12-28',
+      location_ids: [h.refA.location],
+      presentation: { ...plan.presentation, orientation: 'sideways' },
+    })).rejects.toThrow('FIELD_INVENTORY_PRESENTATION_INVALID');
+
+    await expect(plans.create(h.tenantA, userId, {
+      title: 'Blank layout',
+      planned_date: '2026-12-28',
+      location_ids: [h.refA.location],
+      presentation: {
+        ...plan.presentation,
+        columns: plan.presentation.columns.map((column) => ({ ...column, visible: false })),
+      },
+    })).rejects.toThrow('FIELD_INVENTORY_PRESENTATION_INVALID');
   });
 
   it('refuses to export above the configured asset cap instead of cutting rows', async () => {

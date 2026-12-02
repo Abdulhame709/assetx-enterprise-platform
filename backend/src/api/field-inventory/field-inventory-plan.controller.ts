@@ -14,8 +14,11 @@ import { ExportService } from '../../application/export.service';
 import { ReportFilterInput, ReportMetaService } from '../../application/export/report-meta.service';
 import { PREVIEW_ROWS, previewResponse } from '../export/preview-response';
 import { ReportLang } from '../../core/constants/export-labels';
-import { FieldInventoryPlan } from '../../core/entities/field-inventory-plan.entity';
-import { ExportColumn, ExportFormat } from '../../core/entities/export.entity';
+import {
+  FieldInventoryPlan,
+  FieldInventoryPlanPresentation,
+} from '../../core/entities/field-inventory-plan.entity';
+import { ExportColumn, ExportFormat, ExportMeta } from '../../core/entities/export.entity';
 import { REPORT_CATALOG } from '../../core/constants/report-catalog';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
@@ -72,6 +75,7 @@ export class FieldInventoryPlanController {
       planned_date: body.planned_date,
       include_sub_locations: body.include_sub_locations,
       hidden_columns: body.hidden_columns,
+      presentation: body.presentation,
       notes: body.notes,
       location_ids: body.location_ids,
     });
@@ -106,9 +110,11 @@ export class FieldInventoryPlanController {
   ) {
     assertUuid(id);
     const lang: ReportLang = langValue === 'en' ? 'en' : 'ar';
-    const orientation = planOrientation(orientationValue);
     const summary = await this.plans.summary(user.tenant_id, id);
     const plan = summary.plan;
+    // A per-request choice wins; otherwise the plan's saved orientation applies.
+    // 'auto' keeps the tenant/report-designer setting, so it is never forced.
+    const orientation = planOrientation(orientationValue) ?? savedPlanOrientation(plan);
     const filters: ReportFilterInput = {
       location_ids: (plan.locations ?? []).map((location) => location.location_id),
       include_sub_locations: plan.include_sub_locations,
@@ -125,6 +131,7 @@ export class FieldInventoryPlanController {
       filters,
       orientation,
     });
+    applyPlanPresentation(meta, plan);
     meta.title = `${plan.title} — ${plan.planned_date}`;
     const { rows, total } = await this.exports.preview({
       tenant_id: user.tenant_id,
@@ -158,6 +165,7 @@ export class FieldInventoryPlanController {
       planned_date: body.planned_date,
       include_sub_locations: body.include_sub_locations,
       hidden_columns: body.hidden_columns,
+      presentation: body.presentation,
       notes: body.notes,
       location_ids: body.location_ids,
     });
@@ -189,10 +197,10 @@ export class FieldInventoryPlanController {
     const format: ExportFormat = (formatValue as ExportFormat | undefined) ?? 'pdf';
     if (!FORMATS.includes(format)) throw new BadRequestException('UNSUPPORTED_EXPORT_FORMAT');
     const lang = langValue === 'en' ? 'en' : 'ar';
-    const orientation = planOrientation(orientationValue);
 
     const summary = await this.plans.forExport(user.tenant_id, id);
     const plan = summary.plan;
+    const orientation = planOrientation(orientationValue) ?? savedPlanOrientation(plan);
     const filters: ReportFilterInput = {
       location_ids: (plan.locations ?? []).map((location) => location.location_id),
       include_sub_locations: plan.include_sub_locations,
@@ -209,6 +217,7 @@ export class FieldInventoryPlanController {
       filters,
       orientation,
     });
+    applyPlanPresentation(meta, plan);
     // The plan's own title and day are the document title; the form stays unchanged.
     meta.title = `${plan.title} — ${plan.planned_date}`;
     meta.filtersText = [meta.filtersText, `${summary.counts.total_assets} ${lang === 'ar' ? 'أصل' : 'assets'}`]
@@ -234,8 +243,15 @@ export class FieldInventoryPlanController {
     result.stream.pipe(res);
   }
 
-  /** Hidden columns are removed from the form catalog; none hidden = the designer's defaults. */
+  /**
+   * Visible columns in print order. A saved Phase 3 presentation wins; legacy
+   * plans keep the hidden-column rule, and no rule at all uses the designer defaults.
+   */
   private async columnsFor(tenantId: string, plan: FieldInventoryPlan): Promise<ExportColumn[] | undefined> {
+    const presentation = plan.presentation;
+    if (presentation?.columns?.length) {
+      return planPresentationColumns(presentation);
+    }
     if (!plan.hidden_columns || plan.hidden_columns.length === 0) {
       return this.reportMeta.defaultColumns(tenantId, 'inventory-form');
     }
@@ -267,4 +283,33 @@ export function planColumnSelection(hidden: string[]): ExportColumn[] {
   return (REPORT_CATALOG['inventory-form']?.columns ?? [])
     .filter((key) => !hiddenSet.has(key))
     .map((key, order) => ({ key, order }));
+}
+
+/** Phase 3: the saved column order and visibility, unknown keys ignored. */
+export function planPresentationColumns(presentation: FieldInventoryPlanPresentation): ExportColumn[] {
+  const allowed = new Set(REPORT_CATALOG['inventory-form']?.columns ?? []);
+  return presentation.columns
+    .filter((column) => column.visible && allowed.has(column.key))
+    .map((column, order) => ({ key: column.key, order }));
+}
+
+/**
+ * Saved orientation applies only when the plan names one; 'auto' means "follow
+ * the tenant/report-designer setting" and is therefore not forced.
+ */
+export function savedPlanOrientation(plan: FieldInventoryPlan): PlanOrientation | undefined {
+  const orientation = plan.presentation?.orientation;
+  return orientation === 'portrait' || orientation === 'landscape' ? orientation : undefined;
+}
+
+/** Points per printed row; the normal height matches the existing inventory form. */
+export const PLAN_ROW_HEIGHT_POINTS = { compact: 22, normal: 26, tall: 34 } as const;
+
+/** Apply the plan's layout to the export context before the PDF/Excel generator runs. */
+export function applyPlanPresentation(meta: ExportMeta, plan: FieldInventoryPlan): void {
+  const presentation = plan.presentation;
+  if (!presentation) return;
+  meta.rowHeight = PLAN_ROW_HEIGHT_POINTS[presentation.row_height] ?? PLAN_ROW_HEIGHT_POINTS.normal;
+  if (presentation.rows_per_page > 0) meta.rowsPerPage = presentation.rows_per_page;
+  meta.showTotals = presentation.show_totals;
 }

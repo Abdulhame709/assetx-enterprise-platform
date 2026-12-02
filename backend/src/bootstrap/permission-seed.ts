@@ -64,7 +64,7 @@ export const PERMISSION_CATALOG: Record<string, string[]> = {
     'notification.view', 'search.global', 'search.save',
     'location.view', 'location_type.view', 'category.view', 'model.view', 'employee.view', 'status.view',
   ],
-  'Inventory Team': ['inventory.view', 'inventory.execute', 'asset.view', 'location.view', 'location_type.view', 'status.view', 'notification.view', 'report.view', 'ai.use'],
+  'Inventory Team': ['inventory.view', 'inventory.create', 'inventory.execute', 'asset.view', 'location.view', 'location_type.view', 'status.view', 'notification.view', 'report.view', 'export.inventory', 'ai.use'],
   Maintenance: ['asset.view', 'movement.view', 'location.view', 'location_type.view', 'status.view', 'notification.view', 'maintenance.view', 'maintenance.create', 'maintenance.manage'],
   Employee: ['asset.view', 'location.view', 'location_type.view', 'status.view', 'notification.view'],
 };

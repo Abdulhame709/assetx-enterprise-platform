@@ -5,9 +5,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   CreateFieldInventoryPlanInput,
+  EMPTY_FIELD_INVENTORY_PRESENTATION,
   FieldInventoryLocationCount,
   FieldInventoryPlan,
   FieldInventoryPlanLocation,
+  FieldInventoryPlanPresentation,
   UpdateFieldInventoryPlanInput,
 } from '../../core/entities/field-inventory-plan.entity';
 import { DatabasePort } from '../../core/ports/database.port';
@@ -21,6 +23,7 @@ interface PlanRow {
   planned_date: string | Date;
   include_sub_locations: boolean;
   hidden_columns: string[] | null;
+  presentation: FieldInventoryPlanPresentation | null;
   status: FieldInventoryPlan['status'];
   notes: string | null;
   created_by: string | null;
@@ -67,8 +70,9 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
   async create(input: CreateFieldInventoryPlanInput): Promise<FieldInventoryPlan> {
     const { rows } = await this.db.query<PlanRow>(
       `INSERT INTO field_inventory_plans
-         (tenant_id, title, planned_date, include_sub_locations, hidden_columns, status, notes, created_by)
-       VALUES ($1, $2, $3::date, $4, $5::text[], 'ready', $6, $7)
+         (tenant_id, title, planned_date, include_sub_locations, hidden_columns,
+          presentation, status, notes, created_by)
+       VALUES ($1, $2, $3::date, $4, $5::text[], $6::jsonb, 'ready', $7, $8)
        RETURNING *`,
       [
         input.tenant_id,
@@ -76,6 +80,7 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
         input.planned_date,
         input.include_sub_locations ?? false,
         input.hidden_columns ?? [],
+        JSON.stringify(input.presentation ?? EMPTY_FIELD_INVENTORY_PRESENTATION),
         input.notes ?? null,
         input.created_by ?? null,
       ],
@@ -93,8 +98,9 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
          planned_date = COALESCE($4::date, planned_date),
          include_sub_locations = COALESCE($5, include_sub_locations),
          hidden_columns = COALESCE($6::text[], hidden_columns),
-         status = COALESCE($7, status),
-         notes = CASE WHEN $8::boolean THEN $9 ELSE notes END,
+         presentation = COALESCE($7::jsonb, presentation),
+         status = COALESCE($8, status),
+         notes = CASE WHEN $9::boolean THEN $10 ELSE notes END,
          updated_at = now()
        WHERE id = $1 AND tenant_id = $2
        RETURNING *`,
@@ -105,6 +111,7 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
         patch.planned_date ?? null,
         patch.include_sub_locations ?? null,
         patch.hidden_columns ?? null,
+        patch.presentation ? JSON.stringify(patch.presentation) : null,
         patch.status ?? null,
         patch.notes !== undefined,
         patch.notes ?? null,
@@ -222,12 +229,25 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
       planned_date: this.dateOnly(row.planned_date),
       include_sub_locations: row.include_sub_locations,
       hidden_columns: Array.isArray(row.hidden_columns) ? row.hidden_columns : [],
+      presentation: this.presentation(row.presentation),
       status: row.status,
       notes: row.notes,
       created_by: row.created_by,
       created_at: row.created_at,
       updated_at: row.updated_at,
       locations,
+    };
+  }
+
+  /** Older rows read as an empty object; merge the defaults so callers never see undefined. */
+  private presentation(value: FieldInventoryPlanPresentation | null): FieldInventoryPlanPresentation {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { ...EMPTY_FIELD_INVENTORY_PRESENTATION, columns: [] };
+    }
+    return {
+      ...EMPTY_FIELD_INVENTORY_PRESENTATION,
+      ...value,
+      columns: Array.isArray(value.columns) ? value.columns : [],
     };
   }
 

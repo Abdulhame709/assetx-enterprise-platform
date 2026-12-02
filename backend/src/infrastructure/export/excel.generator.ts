@@ -159,7 +159,8 @@ export class ExcelGenerator implements FileGenerator {
         return c;
       });
       const row = sheet.addRow(prepared.map((c) => c.value));
-      if (meta?.formMode || blank) row.height = 26;
+      if (meta?.rowHeight) row.height = meta.rowHeight;
+      else if (meta?.formMode || blank) row.height = 26;
       prepared.forEach((c, i) => {
         const cell = row.getCell(i + 1);
         if (c.numFmt) cell.numFmt = c.numFmt;

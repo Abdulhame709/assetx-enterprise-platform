@@ -68,8 +68,8 @@ BEGIN
         "location.view", "category.view", "model.view", "employee.view", "status.view", "location_type.view"
       ],
       "Inventory Team": [
-        "inventory.view", "inventory.execute", "asset.view", "location.view", "location_type.view",
-        "status.view", "notification.view", "report.view", "ai.use"
+        "inventory.view", "inventory.create", "inventory.execute", "asset.view", "location.view", "location_type.view",
+        "status.view", "notification.view", "report.view", "export.inventory", "ai.use"
       ],
       "Maintenance": [
         "asset.view", "movement.view", "location.view", "status.view", "notification.view", "location_type.view",

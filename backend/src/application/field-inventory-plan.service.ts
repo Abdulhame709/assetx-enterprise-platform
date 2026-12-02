@@ -9,9 +9,12 @@ import { AuditService } from './audit.service';
 import { DatabasePort } from '../core/ports/database.port';
 import { FieldInventoryPlanPort } from '../core/ports/field-inventory-plan.port';
 import {
+  FieldInventoryOrientation,
   FieldInventoryPlan,
   FieldInventoryPlanCounts,
+  FieldInventoryPlanPresentation,
   FieldInventoryLocationRef,
+  FieldInventoryRowHeight,
 } from '../core/entities/field-inventory-plan.entity';
 import { AUDIT_EVENTS } from '../core/constants/audit-events';
 import { REPORT_CATALOG } from '../core/constants/report-catalog';
@@ -99,6 +102,7 @@ export class FieldInventoryPlanService {
       planned_date?: unknown;
       include_sub_locations?: unknown;
       hidden_columns?: unknown;
+      presentation?: unknown;
       notes?: unknown;
       location_ids?: unknown;
     },
@@ -109,12 +113,16 @@ export class FieldInventoryPlanService {
     const notes = this.notes(input.notes);
     const locationIds = this.locationIds(input.location_ids);
     const locations = await this.resolveLocations(tenantId, locationIds);
+    const presentation = this.presentation(input.presentation);
     const plan = await this.plans.create({
       tenant_id: tenantId,
       title,
       planned_date: plannedDate,
       include_sub_locations: this.flag(input.include_sub_locations),
-      hidden_columns: this.hiddenColumns(input.hidden_columns),
+      hidden_columns: presentation && presentation.columns.length > 0
+        ? this.hiddenFromPresentation(presentation)
+        : this.hiddenColumns(input.hidden_columns),
+      ...(presentation ? { presentation } : {}),
       notes,
       created_by: userId,
       locations,
@@ -139,6 +147,7 @@ export class FieldInventoryPlanService {
       planned_date?: unknown;
       include_sub_locations?: unknown;
       hidden_columns?: unknown;
+      presentation?: unknown;
       notes?: unknown;
       location_ids?: unknown;
     },
@@ -152,11 +161,18 @@ export class FieldInventoryPlanService {
       const locationIds = this.locationIds(input.location_ids);
       locations = await this.resolveLocations(tenantId, locationIds);
     }
+    const presentation = this.presentation(input.presentation);
+    // A saved presentation owns the visible-column set; hidden_columns stays in
+    // sync so older readers (and the legacy export rule) see the same form.
+    const hidden = presentation && presentation.columns.length > 0
+      ? this.hiddenFromPresentation(presentation)
+      : input.hidden_columns !== undefined ? this.hiddenColumns(input.hidden_columns) : undefined;
     const plan = await this.plans.update(id, tenantId, {
       ...(input.title !== undefined ? { title: this.title(input.title) } : {}),
       ...(input.planned_date !== undefined ? { planned_date: this.date(input.planned_date) } : {}),
       ...(input.include_sub_locations !== undefined ? { include_sub_locations: this.flag(input.include_sub_locations) } : {}),
-      ...(input.hidden_columns !== undefined ? { hidden_columns: this.hiddenColumns(input.hidden_columns) } : {}),
+      ...(hidden !== undefined ? { hidden_columns: hidden } : {}),
+      ...(presentation ? { presentation } : {}),
       ...(input.notes !== undefined ? { notes: this.notes(input.notes) } : {}),
       ...(locations ? { locations } : {}),
     });
@@ -305,5 +321,67 @@ export class FieldInventoryPlanService {
     if (!Array.isArray(value)) return [];
     const allowed = new Set(REPORT_CATALOG['inventory-form']?.columns ?? []);
     return [...new Set(value.map((item) => String(item ?? '')).filter((item) => allowed.has(item)))];
+  }
+
+  /**
+   * Phase 3 layout. Unknown column keys are ignored, an all-hidden layout is
+   * refused (it would print a blank page), and an unknown orientation/row
+   * height is refused instead of silently falling back.
+   */
+  private presentation(value: unknown): FieldInventoryPlanPresentation | undefined {
+    if (value === undefined) return undefined;
+    if (value === null) return undefined;
+    if (typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+    }
+    const raw = value as Record<string, unknown>;
+    const allowed = new Set(REPORT_CATALOG['inventory-form']?.columns ?? []);
+
+    let columns: FieldInventoryPlanPresentation['columns'] = [];
+    if (raw.columns !== undefined) {
+      if (!Array.isArray(raw.columns)) throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+      const seen = new Set<string>();
+      for (const item of raw.columns) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        const column = item as Record<string, unknown>;
+        const key = typeof column.key === 'string' ? column.key : '';
+        if (!allowed.has(key) || seen.has(key)) continue;
+        seen.add(key);
+        columns.push({ key, visible: column.visible !== false });
+      }
+      if (columns.length > 0 && columns.every((column) => !column.visible)) {
+        throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+      }
+    }
+
+    const rowHeight = raw.row_height ?? 'normal';
+    if (rowHeight !== 'compact' && rowHeight !== 'normal' && rowHeight !== 'tall') {
+      throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+    }
+    const orientation = raw.orientation ?? 'auto';
+    if (orientation !== 'auto' && orientation !== 'portrait' && orientation !== 'landscape') {
+      throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+    }
+    const rowsPerPage = raw.rows_per_page ?? 0;
+    if (!Number.isInteger(rowsPerPage) || (rowsPerPage as number) < 0 || (rowsPerPage as number) > 50) {
+      throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+    }
+    const showTotals = raw.show_totals ?? false;
+    if (typeof showTotals !== 'boolean') throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+
+    return {
+      version: 1,
+      columns,
+      row_height: rowHeight as FieldInventoryRowHeight,
+      orientation: orientation as FieldInventoryOrientation,
+      rows_per_page: rowsPerPage as number,
+      show_totals: showTotals,
+    };
+  }
+
+  /** The legacy hidden list implied by a saved column order/visibility. */
+  private hiddenFromPresentation(presentation: FieldInventoryPlanPresentation): string[] {
+    const visible = new Set(presentation.columns.filter((column) => column.visible).map((column) => column.key));
+    return (REPORT_CATALOG['inventory-form']?.columns ?? []).filter((key) => !visible.has(key));
   }
 }

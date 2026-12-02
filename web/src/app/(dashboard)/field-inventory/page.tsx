@@ -6,9 +6,10 @@
  * locations. This page only selects/saves the plan; it never changes assets and
  * is deliberately separate from inventory cycles (no snapshot, no counts).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, Check, Download, FileText, MapPin, Pencil, Plus, Printer, RefreshCw, Trash2, TriangleAlert, X,
+  ArrowDown, ArrowUp, CalendarDays, Check, Download, Eye, FileText, GripVertical, MapPin, Pencil,
+  Plus, Printer, RefreshCw, Trash2, TriangleAlert, X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -25,10 +26,10 @@ import { intlLocale } from '@/lib/format';
 import { isBandRow, ReportOrientation, ReportPreview } from '@/features/reports/api';
 import {
   createFieldInventoryPlan, deleteFieldInventoryPlan, downloadFieldInventoryPlan,
-  FieldInventoryPlan, getFieldInventoryCounts, getFieldInventoryPlanPreview,
+  fetchFieldInventoryPlanPdf, FieldInventoryPlan, getFieldInventoryCounts, getFieldInventoryPlanPreview,
   getFieldInventoryPlanSummary, listFieldInventoryLocations, listFieldInventoryPlans,
-  PlanCounts, PlanLocationOption, PlanSummary, PlanWarningCode, printFieldInventoryPlan,
-  updateFieldInventoryPlan,
+  PlanCounts, PlanLocationOption, PlanPresentation, PlanRowHeight, PlanSummary, PlanWarningCode,
+  printFieldInventoryPlan, updateFieldInventoryPlan,
 } from '@/features/field-inventory/api';
 import {
   INVENTORY_FORM_COLUMNS, INVENTORY_FORM_DEFAULT_HIDDEN,
@@ -41,10 +42,42 @@ interface FormState {
   notes: string;
   locationIds: string[];
   hiddenColumns: string[];
+  presentation: PlanPresentation;
 }
+
+const ROW_HEIGHTS: PlanRowHeight[] = ['compact', 'normal', 'tall'];
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/** The default layout is exactly the inventory form printed today. */
+function defaultPresentation(): PlanPresentation {
+  const hidden = new Set(INVENTORY_FORM_DEFAULT_HIDDEN);
+  return {
+    version: 1,
+    columns: INVENTORY_FORM_COLUMNS.map((column) => ({ key: column.key, visible: !hidden.has(column.key) })),
+    row_height: 'normal',
+    orientation: 'auto',
+    rows_per_page: 0,
+    show_totals: false,
+  };
+}
+
+/** Legacy plans have no saved columns; derive them from hidden_columns. */
+function planPresentation(plan: FieldInventoryPlan): PlanPresentation {
+  if (plan.presentation?.columns?.length) {
+    return {
+      ...plan.presentation,
+      columns: plan.presentation.columns.map((column) => ({ ...column })),
+    };
+  }
+  const hidden = new Set(plan.hidden_columns.length > 0 ? plan.hidden_columns : INVENTORY_FORM_DEFAULT_HIDDEN);
+  return {
+    ...defaultPresentation(),
+    ...(plan.presentation ?? {}),
+    columns: INVENTORY_FORM_COLUMNS.map((column) => ({ key: column.key, visible: !hidden.has(column.key) })),
+  };
 }
 
 function emptyForm(): FormState {
@@ -55,6 +88,7 @@ function emptyForm(): FormState {
     notes: '',
     locationIds: [],
     hiddenColumns: [...INVENTORY_FORM_DEFAULT_HIDDEN],
+    presentation: defaultPresentation(),
   };
 }
 
@@ -82,9 +116,14 @@ export default function FieldInventoryPlanPage() {
   /** Page orientation for preview/print; the tenant setting applies when "auto". */
   const [orientation, setOrientation] = useState<ReportOrientation>('auto');
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<'save' | 'delete' | 'print' | 'preview' | 'download' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'delete' | 'print' | 'preview' | 'download' | 'pdf' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [locationSearch, setLocationSearch] = useState('');
+  /** Column key being dragged in the print-layout editor. */
+  const [draggedKey, setDraggedKey] = useState<string | null>(null);
+  /** Blob URL of the real, generated PDF shown in the full-page preview. */
+  const [pdfPreview, setPdfPreview] = useState<{ url: string; title: string } | null>(null);
+  const pdfFrameRef = useRef<HTMLIFrameElement>(null);
 
   const savedPlan = plans.find((plan) => plan.id === selectedId) ?? null;
   const tree = useMemo(() => orderedLocations(locations), [locations]);
@@ -127,6 +166,7 @@ export default function FieldInventoryPlanPage() {
     if (!selectedId) return;
     const plan = plans.find((item) => item.id === selectedId);
     if (!plan) return;
+    const presentation = planPresentation(plan);
     setForm({
       title: plan.title,
       plannedDate: plan.planned_date,
@@ -137,8 +177,14 @@ export default function FieldInventoryPlanPage() {
       hiddenColumns: plan.hidden_columns.length > 0
         ? [...plan.hidden_columns]
         : [...INVENTORY_FORM_DEFAULT_HIDDEN],
+      presentation,
     });
+    setOrientation(presentation.orientation);
     setPreview(null);
+    setPdfPreview((current) => {
+      if (current) URL.revokeObjectURL(current.url);
+      return null;
+    });
     let alive = true;
     getFieldInventoryPlanSummary(plan.id)
       .then((data) => {
@@ -165,12 +211,29 @@ export default function FieldInventoryPlanPage() {
     return () => { alive = false; window.clearTimeout(timer); };
   }, [locationKey, form.includeSub, form.locationIds]);
 
+  const closePdfPreview = useCallback(() => {
+    setPdfPreview((current) => {
+      if (current) URL.revokeObjectURL(current.url);
+      return null;
+    });
+  }, []);
+
+  // Release the last blob URL if the page unmounts while the preview is open.
+  useEffect(() => () => {
+    setPdfPreview((current) => {
+      if (current) URL.revokeObjectURL(current.url);
+      return null;
+    });
+  }, []);
+
   const startNew = () => {
     setSelectedId(null);
     setForm(emptyForm());
+    setOrientation('auto');
     setSummary(null);
     setCounts(null);
     setPreview(null);
+    closePdfPreview();
     setError(null);
   };
 
@@ -186,12 +249,52 @@ export default function FieldInventoryPlanPage() {
   /** Never hide every column: an empty form would print a blank page. */
   const toggleColumn = (key: string) => {
     setForm((current) => {
-      const hidden = current.hiddenColumns.includes(key)
-        ? current.hiddenColumns.filter((column) => column !== key)
-        : [...current.hiddenColumns, key];
-      if (hidden.length >= INVENTORY_FORM_COLUMNS.length) return current;
-      return { ...current, hiddenColumns: hidden };
+      const columns = current.presentation.columns.map((column) =>
+        column.key === key ? { ...column, visible: !column.visible } : column);
+      if (!columns.some((column) => column.visible)) return current;
+      return withColumns(current, columns);
     });
+  };
+
+  /** Keep hidden_columns in sync so older readers print the same form. */
+  const withColumns = (current: FormState, columns: PlanPresentation['columns']): FormState => ({
+    ...current,
+    hiddenColumns: columns.filter((column) => !column.visible).map((column) => column.key),
+    presentation: { ...current.presentation, columns },
+  });
+
+  const moveColumn = (key: string, direction: -1 | 1) => {
+    setForm((current) => {
+      const columns = [...current.presentation.columns];
+      const index = columns.findIndex((column) => column.key === key);
+      const next = index + direction;
+      if (index < 0 || next < 0 || next >= columns.length) return current;
+      [columns[index], columns[next]] = [columns[next], columns[index]];
+      return withColumns(current, columns);
+    });
+  };
+
+  /** Drag-and-drop: drop the dragged column at the target column's position. */
+  const dropColumn = (targetKey: string) => {
+    const sourceKey = draggedKey;
+    setDraggedKey(null);
+    if (!sourceKey || sourceKey === targetKey) return;
+    setForm((current) => {
+      const columns = [...current.presentation.columns];
+      const from = columns.findIndex((column) => column.key === sourceKey);
+      const to = columns.findIndex((column) => column.key === targetKey);
+      if (from < 0 || to < 0) return current;
+      const [moved] = columns.splice(from, 1);
+      columns.splice(to, 0, moved);
+      return withColumns(current, columns);
+    });
+  };
+
+  const updatePresentation = (patch: Partial<PlanPresentation>) => {
+    setForm((current) => ({
+      ...current,
+      presentation: { ...current.presentation, ...patch },
+    }));
   };
 
   const save = async () => {
@@ -207,6 +310,7 @@ export default function FieldInventoryPlanPage() {
         include_sub_locations: form.includeSub,
         notes: form.notes.trim() || null,
         hidden_columns: form.hiddenColumns,
+        presentation: { ...form.presentation, orientation },
         location_ids: form.locationIds,
       };
       const saved = selectedId
@@ -239,6 +343,8 @@ export default function FieldInventoryPlanPage() {
       setSelectedId(null);
       setSummary(null);
       setPreview(null);
+      closePdfPreview();
+      setOrientation('auto');
       setForm(emptyForm());
       const list = await loadPlans();
       if (list.length > 0) setSelectedId(list[0].id);
@@ -259,6 +365,21 @@ export default function FieldInventoryPlanPage() {
       setPreview(data);
     } catch (err) {
       toast.error(t('fieldInventory.previewFailed'), humanError(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Full-page preview of the real generated PDF (exact printed result). */
+  const showPdfPreview = async () => {
+    if (!savedPlan) { toast.error(t('fieldInventory.pdfPreviewFailed'), t('fieldInventory.saveFirst')); return; }
+    setBusy('pdf');
+    try {
+      const blob = await fetchFieldInventoryPlanPdf(savedPlan.id, orientation);
+      closePdfPreview();
+      setPdfPreview({ url: URL.createObjectURL(new Blob([blob], { type: 'application/pdf' })), title: savedPlan.title });
+    } catch (err) {
+      toast.error(t('fieldInventory.pdfPreviewFailed'), humanError(err));
     } finally {
       setBusy(null);
     }
@@ -393,32 +514,104 @@ export default function FieldInventoryPlanPage() {
                 label={t('fieldInventory.includeSub')}
                 description={t('fieldInventory.includeSubHint')}
               />
-              <details className="rounded-lg border border-line">
+              <details className="rounded-lg border border-line" open>
                 <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-ink">
                   {t('fieldInventory.columns')}
                   <span className="ms-2 text-xs font-normal text-ink-muted">
                     {t('fieldInventory.columnsCount')
-                      .replace('{count}', String(INVENTORY_FORM_COLUMNS.length - form.hiddenColumns.length))}
+                      .replace('{count}', String(form.presentation.columns.filter((column) => column.visible).length))}
                   </span>
                 </summary>
-                <div className="border-t border-line p-3">
-                  <p className="mb-2 text-xs text-ink-muted">{t('fieldInventory.columnsHint')}</p>
-                  <div className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">
-                    {INVENTORY_FORM_COLUMNS.map((column) => {
-                      const checked = !form.hiddenColumns.includes(column.key);
+                <div className="space-y-3 border-t border-line p-3">
+                  <p className="text-xs text-ink-muted">{t('fieldInventory.columnsHint')}</p>
+                  <p className="text-xs text-ink-faint">{t('fieldInventory.columnOrderHint')}</p>
+                  <ul className="space-y-1">
+                    {form.presentation.columns.map((column, index) => {
+                      const meta = INVENTORY_FORM_COLUMNS.find((item) => item.key === column.key);
                       return (
-                        <label key={column.key} className="flex cursor-pointer items-center gap-2 text-sm">
+                        <li
+                          key={column.key}
+                          draggable={canCreate}
+                          onDragStart={() => setDraggedKey(column.key)}
+                          onDragOver={(event) => { event.preventDefault(); }}
+                          onDrop={() => dropColumn(column.key)}
+                          onDragEnd={() => setDraggedKey(null)}
+                          className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm transition-colors ${
+                            draggedKey === column.key ? 'border-brand bg-brand/10' : 'border-line bg-surface'
+                          }`}
+                        >
+                          <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-ink-faint" aria-hidden="true" />
                           <input
                             type="checkbox"
                             className="ax-checkbox"
-                            checked={checked}
+                            checked={column.visible}
                             disabled={!canCreate}
                             onChange={() => toggleColumn(column.key)}
+                            aria-label={meta ? t(meta.labelKey) : column.key}
                           />
-                          <span className="min-w-0 truncate">{t(column.labelKey)}</span>
-                        </label>
+                          <span className={`min-w-0 flex-1 truncate ${column.visible ? '' : 'text-ink-faint line-through'}`}>
+                            {meta ? t(meta.labelKey) : column.key}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => moveColumn(column.key, -1)}
+                            disabled={!canCreate || index === 0}
+                            className="rounded p-1 text-ink-muted hover:bg-surface-muted disabled:opacity-30"
+                            aria-label={t('fieldInventory.moveUp')}
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveColumn(column.key, 1)}
+                            disabled={!canCreate || index === form.presentation.columns.length - 1}
+                            className="rounded p-1 text-ink-muted hover:bg-surface-muted disabled:opacity-30"
+                            aria-label={t('fieldInventory.moveDown')}
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </li>
                       );
                     })}
+                  </ul>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <Field label={t('fieldInventory.rowHeight')}>
+                      <Select
+                        value={form.presentation.row_height}
+                        onChange={(event) => updatePresentation({ row_height: event.target.value as PlanRowHeight })}
+                        disabled={!canCreate}
+                      >
+                        {ROW_HEIGHTS.map((item) => (
+                          <option key={item} value={item}>{t(`fieldInventory.rowHeight.${item}`)}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label={t('fieldInventory.rowsPerPage')} hint={t('fieldInventory.rowsPerPageHint')}>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={50}
+                        value={form.presentation.rows_per_page}
+                        onChange={(event) => {
+                          const parsed = Number.parseInt(event.target.value, 10);
+                          updatePresentation({ rows_per_page: Number.isFinite(parsed) ? Math.max(0, Math.min(50, parsed)) : 0 });
+                        }}
+                        disabled={!canCreate}
+                      />
+                    </Field>
+                    <label className="flex items-start gap-2 self-end pb-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="ax-checkbox mt-0.5"
+                        checked={form.presentation.show_totals}
+                        disabled={!canCreate}
+                        onChange={(event) => updatePresentation({ show_totals: event.target.checked })}
+                      />
+                      <span>
+                        <span className="block font-medium text-ink">{t('fieldInventory.showTotals')}</span>
+                        <span className="block text-xs text-ink-muted">{t('fieldInventory.showTotalsHint')}</span>
+                      </span>
+                    </label>
                   </div>
                 </div>
               </details>
@@ -505,7 +698,11 @@ export default function FieldInventoryPlanPage() {
                   <Select
                     className="h-9 w-auto min-w-[8.5rem] py-1 text-xs"
                     value={orientation}
-                    onChange={(event) => setOrientation(event.target.value as ReportOrientation)}
+                    onChange={(event) => {
+                      const next = event.target.value as ReportOrientation;
+                      setOrientation(next);
+                      updatePresentation({ orientation: next });
+                    }}
                     aria-label={t('module.reportsOrientation')}
                     disabled={!savedPlan}
                   >
@@ -519,6 +716,9 @@ export default function FieldInventoryPlanPage() {
                 </Button>
                 <Button variant="secondary" onClick={showPreview} loading={busy === 'preview'} disabled={!savedPlan}>
                   <FileText className="h-4 w-4" /> {t('fieldInventory.preview')}
+                </Button>
+                <Button variant="secondary" onClick={showPdfPreview} loading={busy === 'pdf'} disabled={!savedPlan || !canExport}>
+                  <Eye className="h-4 w-4" /> {t('fieldInventory.pdfPreview')}
                 </Button>
                 <Button variant="secondary" onClick={printPlan} loading={busy === 'print'} disabled={!savedPlan || !canExport}>
                   <Printer className="h-4 w-4" /> {t('common.print')}
@@ -594,6 +794,43 @@ export default function FieldInventoryPlanPage() {
           )}
         </div>
       </div>
+
+      {/* Real generated PDF: what you see is exactly what prints. */}
+      {pdfPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('fieldInventory.pdfPreview')}
+        >
+          <div className="flex h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-surface shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-semibold text-ink">{pdfPreview.title}</h2>
+                <p className="text-xs text-ink-muted">{t('fieldInventory.pdfPreviewNote')}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => pdfFrameRef.current?.contentWindow?.print()}
+                >
+                  <Printer className="h-4 w-4" /> {t('common.print')}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={closePdfPreview} aria-label={t('common.close')}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            <iframe
+              ref={pdfFrameRef}
+              src={pdfPreview.url}
+              title={pdfPreview.title}
+              className="min-h-0 w-full flex-1 bg-white"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -7,6 +7,38 @@
 
 export type FieldInventoryPlanStatus = 'draft' | 'ready' | 'printed';
 
+export type FieldInventoryRowHeight = 'compact' | 'normal' | 'tall';
+export type FieldInventoryOrientation = 'auto' | 'portrait' | 'landscape';
+
+export interface FieldInventoryPresentationColumn {
+  key: string;
+  visible: boolean;
+}
+
+/**
+ * Phase 3 layout saved with a plan. `columns` is the full catalog in print
+ * order; an empty list means "derive from hidden_columns" (legacy plans).
+ */
+export interface FieldInventoryPlanPresentation {
+  version: 1;
+  columns: FieldInventoryPresentationColumn[];
+  row_height: FieldInventoryRowHeight;
+  orientation: FieldInventoryOrientation;
+  /** 0 = let the PDF engine fit as many rows as the page allows */
+  rows_per_page: number;
+  show_totals: boolean;
+}
+
+export const EMPTY_FIELD_INVENTORY_PRESENTATION: FieldInventoryPlanPresentation = {
+  version: 1,
+  columns: [],
+  row_height: 'normal',
+  orientation: 'auto',
+  rows_per_page: 0,
+  // The printed inventory form never showed a totals row before Phase 3.
+  show_totals: false,
+};
+
 export interface FieldInventoryPlanLocation {
   location_id: string;
   /** location path when the plan was saved (null for rows saved before this rule) */
@@ -28,6 +60,7 @@ export interface FieldInventoryPlan {
   planned_date: string;
   include_sub_locations: boolean;
   hidden_columns: string[];
+  presentation: FieldInventoryPlanPresentation;
   status: FieldInventoryPlanStatus;
   notes: string | null;
   created_by: string | null;
@@ -48,6 +81,7 @@ export interface CreateFieldInventoryPlanInput {
   planned_date: string;
   include_sub_locations?: boolean;
   hidden_columns?: string[];
+  presentation?: FieldInventoryPlanPresentation;
   notes?: string | null;
   created_by?: string | null;
   locations: FieldInventoryLocationRef[];
@@ -58,6 +92,7 @@ export interface UpdateFieldInventoryPlanInput {
   planned_date?: string;
   include_sub_locations?: boolean;
   hidden_columns?: string[];
+  presentation?: FieldInventoryPlanPresentation;
   notes?: string | null;
   status?: FieldInventoryPlanStatus;
   locations?: FieldInventoryLocationRef[];
