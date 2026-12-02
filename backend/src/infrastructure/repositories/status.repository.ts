@@ -18,9 +18,9 @@ export class StatusRepository implements StatusPort {
 
   async create(input: CreateStatusInput): Promise<Status> {
     const { rows } = await this.db.query<Status>(
-      `INSERT INTO statuses (tenant_id, name, color)
-       VALUES ($1,$2,$3) RETURNING *`,
-      [input.tenant_id, input.name, input.color ?? null],
+      `INSERT INTO statuses (tenant_id, name, color, code, description)
+       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [input.tenant_id, input.name, input.color ?? null, input.code ?? null, input.description ?? null],
     );
     return rows[0];
   }
@@ -30,10 +30,12 @@ export class StatusRepository implements StatusPort {
       `UPDATE statuses SET
          name = COALESCE($3, name),
          color = COALESCE($4, color),
+         code = COALESCE($5, code),
+         description = COALESCE($6, description),
          updated_at = now()
        WHERE id = $1 AND tenant_id = $2 AND is_active = true
        RETURNING *`,
-      [id, tenantId, input.name ?? null, input.color ?? null],
+      [id, tenantId, input.name ?? null, input.color ?? null, input.code ?? null, input.description ?? null],
     );
     return rows[0] ?? null;
   }

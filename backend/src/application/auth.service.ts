@@ -28,6 +28,9 @@ export interface RegisterInput {
   username: string;
   email?: string;
   password: string;
+  full_name?: string;
+  department?: string;
+  phone?: string;
 }
 
 export interface LoginInput {
@@ -80,6 +83,9 @@ export class AuthService {
       username: input.username,
       email: input.email,
       password_hash: hash,
+      full_name: input.full_name,
+      department: input.department,
+      phone: input.phone,
     });
     return {
       user: { id: user.id, username: user.username },

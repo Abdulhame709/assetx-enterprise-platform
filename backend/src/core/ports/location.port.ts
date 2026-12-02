@@ -8,11 +8,17 @@ export interface CreateLocationInput {
   parent_id?: string | null;
   name: string;
   location_type?: string;
+  responsible_person?: string | null;
+  contact_info?: string | null;
+  description?: string | null;
 }
 
 export interface UpdateLocationInput {
   name?: string;
   location_type?: string;
+  responsible_person?: string | null;
+  contact_info?: string | null;
+  description?: string | null;
 }
 
 export interface LocationPort {

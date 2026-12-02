@@ -55,7 +55,9 @@ export function LocationTree({ locations, search, canCreate, canUpdate, canDelet
       const byId = new Map(locations.map((l) => [l.id, l]));
       const keep = new Set<string>();
       for (const l of locations) {
-        if (l.name.toLowerCase().includes(q) || l.full_path.toLowerCase().includes(q)) {
+        if (l.name.toLowerCase().includes(q) || l.full_path.toLowerCase().includes(q)
+          || (l.responsible_person ?? '').toLowerCase().includes(q)
+          || (l.contact_info ?? '').toLowerCase().includes(q)) {
           let cur: LocationNode | undefined = l;
           while (cur) {
             if (keep.has(cur.id)) break;
@@ -139,6 +141,9 @@ export function LocationTree({ locations, search, canCreate, canUpdate, canDelet
                 {!node.is_active && <Badge tone="warning">{t('locationTree.disabled')}</Badge>}
               </div>
               {depth > 0 && <p className="truncate text-xs text-ink-faint">{node.full_path}</p>}
+              {(node.responsible_person || node.contact_info) && (
+                <p className="truncate text-xs text-ink-muted">{[node.responsible_person, node.contact_info].filter(Boolean).join(' · ')}</p>
+              )}
             </div>
             {/* P3 fix UX-10: reveal row actions on keyboard focus and on
                 touch devices (hover-only affordance was invisible there). */}

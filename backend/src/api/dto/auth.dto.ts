@@ -41,6 +41,24 @@ export class CreateUserRequestDto {
   @ArrayMaxSize(20)
   @IsUUID('all', { each: true })
   role_ids?: string[];
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  full_name?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  department?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(40)
+  phone?: string;
 }
 
 export class LoginRequestDto {

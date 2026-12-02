@@ -7,11 +7,13 @@ export interface CreateCategoryInput {
   tenant_id: string;
   name: string;
   parent_id?: string | null;
+  code?: string | null;
 }
 
 export interface UpdateCategoryInput {
   name?: string;
   parent_id?: string | null;
+  code?: string | null;
 }
 
 export interface CategoryPort {

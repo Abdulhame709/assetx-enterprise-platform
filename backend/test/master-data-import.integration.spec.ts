@@ -143,4 +143,48 @@ describe('Master-data Excel import — integration', () => {
     expect(inspected.valid_rows).toBe(0);
     expect(inspected.errors[0]).toMatchObject({ field: 'name', code: 'IMPORT_UPDATE_TARGET_NOT_FOUND' });
   });
+
+  // ---------- WPF parity columns (022) ----------
+  it('imports the 022 descriptive columns for categories, locations, statuses and employees', async () => {
+    const categoryHeaders = ['اسم النوع', 'النوع الأب', 'الكود'];
+    const locationHeaders = ['اسم الموقع', 'الموقع الأب', 'نوع الموقع', 'المسؤول', 'بيانات التواصل', 'الوصف'];
+    const statusHeaders = ['اسم الحالة', 'اللون', 'الكود', 'الوصف'];
+    const employeeHeaders = ['اسم الموظف', 'القسم', 'الهاتف', 'البريد الإلكتروني', 'المسمى الوظيفي', 'كود الموظف'];
+
+    expect((await execute('categories', categoryHeaders, [['فئة WPF', '', 'CAT-WPF']])).imported).toBe(1);
+    expect((await execute('locations', locationHeaders, [['موقع WPF', '', 'مستودع', 'م. سارة', 'هاتف: 123', 'مستودع قطع الغيار']])).imported).toBe(1);
+    expect((await execute('statuses', statusHeaders, [['حالة WPF', '#0ea5e9', 'ST-WPF', 'وصف الحالة']])).imported).toBe(1);
+    expect((await execute('employees', employeeHeaders, [['موظف WPF', 'العمليات', '0500000000', 'wpf@example.com', 'فني صيانة', 'EMP-WPF']])).imported).toBe(1);
+
+    const categories = await h.categories.list(h.tenantA);
+    expect(categories.find((item) => item.name === 'فئة WPF')?.code).toBe('CAT-WPF');
+    const location = (await h.locations.list(h.tenantA)).find((item) => item.name === 'موقع WPF');
+    expect(location).toMatchObject({
+      responsible_person: 'م. سارة', contact_info: 'هاتف: 123', description: 'مستودع قطع الغيار',
+    });
+    const employee = (await h.employees.list(h.tenantA)).find((item) => item.name === 'موظف WPF');
+    expect(employee).toMatchObject({ job_title: 'فني صيانة', employee_code: 'EMP-WPF' });
+    await h.db.setTenant(h.tenantA);
+    const status = await h.db.query<{ code: string | null; description: string | null }>(
+      `SELECT code, description FROM statuses WHERE tenant_id = $1 AND name = $2`, [h.tenantA, 'حالة WPF']);
+    expect(status.rows[0]).toMatchObject({ code: 'ST-WPF', description: 'وصف الحالة' });
+  });
+
+  it('rejects an oversized descriptive cell before execution', async () => {
+    const inspected = await preview(
+      'locations',
+      ['اسم الموقع', 'الوصف'],
+      [['موقع وصف طويل', 'ا'.repeat(1001)]],
+    );
+    expect(inspected.valid_rows).toBe(0);
+    expect(inspected.errors[0]).toMatchObject({ field: 'description', code: 'IMPORT_FIELD_TOO_LONG' });
+  });
+
+  it('builds templates with the 022 headers so operators can fill them', async () => {
+    const buffer = await importer.createTemplate('employees');
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(buffer as never);
+    const headers = (book.worksheets[0].getRow(1).values as Array<string | undefined>).filter(Boolean);
+    expect(headers).toEqual(['اسم الموظف', 'القسم', 'الهاتف', 'البريد الإلكتروني', 'المسمى الوظيفي', 'كود الموظف']);
+  });
 });

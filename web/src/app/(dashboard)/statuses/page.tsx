@@ -10,7 +10,7 @@ import { CommandToolbar } from '@/components/ui/CommandToolbar';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { Field, Input } from '@/components/ui/form';
+import { Field, Input, Textarea } from '@/components/ui/form';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/states';
 import { PermissionGate } from '@/components/auth/PermissionGate';
 import { PERMISSIONS } from '@/lib/auth/permissions';
@@ -102,7 +102,8 @@ export default function StatusesPage() {
                   <span className="h-3.5 w-3.5 shrink-0 rounded-full ring-2 ring-surface" style={{ backgroundColor: status.color ?? '#64748b' }} aria-label={status.color ?? t('statuses.noColor')} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-ink">{label(status.name)}</p>
-                    <p className="font-mono text-xs text-ink-faint">{status.color ?? t('statuses.noColor')}</p>
+                    <p className="font-mono text-xs text-ink-faint">{[status.code, status.color ?? t('statuses.noColor')].filter(Boolean).join(' · ')}</p>
+                    {status.description && <p className="truncate text-xs text-ink-muted">{status.description}</p>}
                   </div>
                   {!status.is_active && <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">{t('statuses.inactive')}</span>}
                   <PermissionGate permission={PERMISSIONS.STATUS_UPDATE}>
@@ -149,6 +150,8 @@ function StatusModal({ mode, status, onClose, onSaved }: { mode: 'create' | 'edi
   const { t } = useI18n();
   const [name, setName] = useState(status?.name ?? '');
   const [color, setColor] = useState(status?.color ?? '#C8853F');
+  const [code, setCode] = useState(status?.code ?? '');
+  const [description, setDescription] = useState(status?.description ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const submit = async (event: FormEvent) => {
@@ -160,8 +163,9 @@ function StatusModal({ mode, status, onClose, onSaved }: { mode: 'create' | 'edi
     if (!/^#[0-9a-fA-F]{6}$/.test(normalizedColor)) { setError(t('statuses.colorInvalid')); return; }
     setSaving(true);
     try {
-      if (mode === 'edit' && status) await updateStatus(status.id, { name: normalizedName, color: normalizedColor });
-      else await createStatus({ name: normalizedName, color: normalizedColor });
+      const descriptive = { code: code.trim() || undefined, description: description.trim() || undefined };
+      if (mode === 'edit' && status) await updateStatus(status.id, { name: normalizedName, color: normalizedColor, ...descriptive });
+      else await createStatus({ name: normalizedName, color: normalizedColor, ...descriptive });
       onSaved(mode);
     } catch (err) { setError(humanError(err)); }
     finally { setSaving(false); }
@@ -172,6 +176,12 @@ function StatusModal({ mode, status, onClose, onSaved }: { mode: 'create' | 'edi
         <Field label={t('statuses.name')}><Input value={name} onChange={(event) => setName(event.target.value)} minLength={2} autoFocus required /></Field>
         <Field label={t('statuses.color')} hint={t('statuses.colorHint')}>
           <div className="flex items-center gap-2"><input type="color" value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : '#C8853F'} onChange={(event) => setColor(event.target.value)} className="h-10 w-12 cursor-pointer rounded border border-line bg-surface p-1" /><Input value={color} onChange={(event) => setColor(event.target.value)} dir="ltr" placeholder="#C8853F" /></div>
+        </Field>
+        <Field label={t('statuses.code')} hint={t('statuses.codeHint')}>
+          <Input value={code} onChange={(event) => setCode(event.target.value)} dir="ltr" maxLength={60} />
+        </Field>
+        <Field label={t('statuses.description')}>
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} maxLength={1000} />
         </Field>
         {error && <Alert tone="danger">{error}</Alert>}
         <div className="flex justify-end gap-2"><Button type="button" variant="secondary" size="sm" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" size="sm" loading={saving}>{mode === 'create' ? t('statuses.create') : t('statuses.save')}</Button></div>

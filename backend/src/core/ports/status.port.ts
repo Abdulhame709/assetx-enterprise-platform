@@ -7,11 +7,15 @@ export interface CreateStatusInput {
   tenant_id: string;
   name: string;
   color?: string | null;
+  code?: string | null;
+  description?: string | null;
 }
 
 export interface UpdateStatusInput {
   name?: string;
   color?: string | null;
+  code?: string | null;
+  description?: string | null;
 }
 
 export interface StatusPort {

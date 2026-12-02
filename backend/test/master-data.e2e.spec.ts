@@ -54,9 +54,19 @@ describe('Master Data — E2E HTTP (RBAC, auth, duplicate)', () => {
     const admin = await req('POST', '/auth/login', { username: 'admin', password: 'AdminPass123' });
     const adminToken = admin.json.accessToken;
 
-    const created = await req('POST', '/locations', { name: 'DataCenter' }, adminToken);
+    const created = await req('POST', '/locations', {
+      name: 'DataCenter', responsible_person: 'Sara Ali', contact_info: 'ext. 214', description: 'Primary hall',
+    }, adminToken);
     expect(created.status).toBe(201);
     expect(created.json.path).toBe('datacenter');
+    expect(created.json).toMatchObject({
+      responsible_person: 'Sara Ali', contact_info: 'ext. 214', description: 'Primary hall',
+    });
+
+    const patched = await req('PATCH', `/locations/${created.json.id}`, { description: 'Renovated hall' }, adminToken);
+    expect(patched.status).toBe(200);
+    expect(patched.json.description).toBe('Renovated hall');
+    expect(patched.json.responsible_person).toBe('Sara Ali');
 
     // employee
     await req('POST', '/users/admin/users', { username: 'md_emp', password: 'Pass123456' }, adminToken);
@@ -78,9 +88,10 @@ describe('Master Data — E2E HTTP (RBAC, auth, duplicate)', () => {
   it('admin manages asset statuses while an employee is forbidden', async () => {
     const admin = await req('POST', '/auth/login', { username: 'admin', password: 'AdminPass123' });
     const adminToken = admin.json.accessToken;
-    const created = await req('POST', '/statuses', { name: 'Awaiting inspection', color: '#2563eb' }, adminToken);
+    const created = await req('POST', '/statuses', { name: 'Awaiting inspection', color: '#2563eb', code: 'INSP', description: 'Needs review' }, adminToken);
     expect(created.status).toBe(201);
     expect(created.json.color).toBe('#2563eb');
+    expect(created.json).toMatchObject({ code: 'INSP', description: 'Needs review' });
 
     const listed = await req('GET', '/statuses', undefined, adminToken);
     expect(listed.status).toBe(200);
@@ -97,5 +108,22 @@ describe('Master Data — E2E HTTP (RBAC, auth, duplicate)', () => {
     const invalidColor = await req('POST', '/statuses', { name: 'Invalid color', color: 'purple' }, adminToken);
     expect(invalidColor.status).toBe(400);
     expect(invalidColor.json.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('creates a user with WPF profile fields and exposes them through /users/me', async () => {
+    const admin = await req('POST', '/auth/login', { username: 'admin', password: 'AdminPass123' });
+    const created = await req('POST', '/users/admin/users', {
+      username: 'wpf_profile', password: 'Pass123456',
+      full_name: 'WPF Profile', department: 'Operations', phone: '0550000000',
+    }, admin.json.accessToken);
+    expect(created.status).toBe(201);
+
+    const login = await req('POST', '/auth/login', { username: 'wpf_profile', password: 'Pass123456' });
+    expect(login.status).toBe(201);
+    const me = await req('GET', '/users/me', undefined, login.json.accessToken);
+    expect(me.status).toBe(200);
+    expect(me.json).toMatchObject({
+      username: 'wpf_profile', full_name: 'WPF Profile', department: 'Operations', phone: '0550000000',
+    });
   });
 });

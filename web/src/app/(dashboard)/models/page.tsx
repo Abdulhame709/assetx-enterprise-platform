@@ -14,7 +14,7 @@ import { CommandToolbar } from '@/components/ui/CommandToolbar';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { Field, Input } from '@/components/ui/form';
+import { Field, Input, Textarea } from '@/components/ui/form';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { PermissionGate } from '@/components/auth/PermissionGate';
@@ -91,6 +91,9 @@ export default function ModelsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-ink">{model.name}</p>
                     <p className="truncate text-xs text-ink-muted">{model.category_id ? categoryLabels.get(model.category_id) ?? t('models.unknownCategory') : t('models.unclassified')}</p>
+                    {(model.code || model.manufacturer || model.supplier) && (
+                      <p className="truncate text-xs text-ink-faint">{[model.code, model.manufacturer, model.supplier].filter(Boolean).join(' · ')}</p>
+                    )}
                   </div>
                   <PermissionGate permission={PERMISSIONS.MODEL_UPDATE}>
                     <Button variant="secondary" size="sm" className="h-8 w-8 shrink-0 p-0" aria-label={t('models.edit')} title={t('models.edit')} onClick={() => setEditing(model)}>
@@ -125,6 +128,10 @@ function ModelFormModal({ model, categories, onClose, onSaved }: { model: Refere
   const { t } = useI18n();
   const [name, setName] = useState(model?.name ?? '');
   const [categoryId, setCategoryId] = useState<string | null>(model?.category_id ?? null);
+  const [manufacturer, setManufacturer] = useState(model?.manufacturer ?? '');
+  const [supplier, setSupplier] = useState(model?.supplier ?? '');
+  const [code, setCode] = useState(model?.code ?? '');
+  const [description, setDescription] = useState(model?.description ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const mode = model ? 'edit' : 'create';
@@ -136,7 +143,14 @@ function ModelFormModal({ model, categories, onClose, onSaved }: { model: Refere
     if (normalizedName.length < 2) { setError(t('models.nameTooShort')); return; }
     setSaving(true);
     try {
-      const input = { name: normalizedName, ...(categoryId ? { category_id: categoryId } : {}) };
+      const input = {
+        name: normalizedName,
+        ...(categoryId ? { category_id: categoryId } : {}),
+        ...(manufacturer.trim() ? { manufacturer: manufacturer.trim() } : {}),
+        ...(supplier.trim() ? { supplier: supplier.trim() } : {}),
+        ...(code.trim() ? { code: code.trim() } : {}),
+        ...(description.trim() ? { description: description.trim() } : {}),
+      };
       if (model) await updateModel(model.id, input);
       else await createModel(input);
       onSaved(mode);
@@ -155,6 +169,18 @@ function ModelFormModal({ model, categories, onClose, onSaved }: { model: Refere
         </Field>
         <Field label={t('models.category')} hint={t('models.categoryHint')}>
           <SearchableSelect options={categories} value={categoryId} onChange={setCategoryId} placeholder={t('models.chooseCategory')} clearable />
+        </Field>
+        <Field label={t('models.code')} hint={t('models.codeHint')}>
+          <Input value={code} onChange={(event) => setCode(event.target.value)} dir="ltr" maxLength={60} />
+        </Field>
+        <Field label={t('models.manufacturer')}>
+          <Input value={manufacturer} onChange={(event) => setManufacturer(event.target.value)} maxLength={120} />
+        </Field>
+        <Field label={t('models.supplier')}>
+          <Input value={supplier} onChange={(event) => setSupplier(event.target.value)} maxLength={120} />
+        </Field>
+        <Field label={t('models.description')}>
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} maxLength={1000} />
         </Field>
         {error && <Alert tone="danger">{error}</Alert>}
         <div className="flex justify-end gap-2">

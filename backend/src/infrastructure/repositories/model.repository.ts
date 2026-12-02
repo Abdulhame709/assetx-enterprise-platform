@@ -14,9 +14,10 @@ export class ModelRepository implements ModelPort {
 
   async create(input: CreateModelInput): Promise<Model> {
     const { rows } = await this.db.query<Model>(
-      `INSERT INTO asset_models (tenant_id, category_id, sub_type_id, name)
-       VALUES ($1,$2,$3,$4) RETURNING *`,
-      [input.tenant_id, input.category_id ?? null, input.sub_type_id ?? null, input.name],
+      `INSERT INTO asset_models (tenant_id, category_id, sub_type_id, name, manufacturer, supplier, description, code)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [input.tenant_id, input.category_id ?? null, input.sub_type_id ?? null, input.name,
+        input.manufacturer ?? null, input.supplier ?? null, input.description ?? null, input.code ?? null],
     );
     return rows[0];
   }
@@ -27,10 +28,15 @@ export class ModelRepository implements ModelPort {
          name = COALESCE($3, name),
          category_id = COALESCE($4, category_id),
          sub_type_id = COALESCE($5, sub_type_id),
+         manufacturer = COALESCE($6, manufacturer),
+         supplier = COALESCE($7, supplier),
+         description = COALESCE($8, description),
+         code = COALESCE($9, code),
          updated_at = now()
        WHERE id = $1 AND tenant_id = $2 AND is_active = true
        RETURNING *`,
-      [id, tenantId, input.name ?? null, input.category_id ?? null, input.sub_type_id ?? null],
+      [id, tenantId, input.name ?? null, input.category_id ?? null, input.sub_type_id ?? null,
+        input.manufacturer ?? null, input.supplier ?? null, input.description ?? null, input.code ?? null],
     );
     return rows[0] ?? null;
   }

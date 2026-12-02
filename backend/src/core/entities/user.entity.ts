@@ -8,6 +8,9 @@ export interface User {
   employee_id: string | null;
   username: string;
   email: string | null;
+  full_name: string | null;
+  department: string | null;
+  phone: string | null;
   /** bcrypt/argon2 hash (never plaintext) — BR-SEC-005 */
   password_hash: string;
   last_login: Date | null;
