@@ -22,6 +22,10 @@ import { loadNameMaps, nameOf, statusName } from './export-lookups';
 /** Filters the report center can apply (the same names the export endpoints accept). */
 export interface ReportFilterInput {
   location_id?: string;
+  /** Explicit set of locations (field inventory plans). */
+  location_ids?: string[];
+  /** With location_ids: include every descendant of each selected location. */
+  include_sub_locations?: boolean;
   /** Inclusive printed range: from/to location ids (tree order, with descendants). */
   location_from_id?: string;
   location_to_id?: string;
@@ -61,6 +65,7 @@ const TEXT = {
     location: 'الموقع', category: 'نوع الأصل', status: 'الحالة', employee: 'الموظف', noEmployee: 'الأصول غير المرتبطة بموظف',
     search: 'بحث', scope: 'نطاق المواقع', main: 'الرئيسية فقط', sub: 'الفرعية فقط', blank: 'صفوف فارغة إضافية', lines: 'سطر',
     locationFrom: 'من موقع', locationTo: 'إلى موقع',
+    locationsSelected: 'مواقع مختارة', includingSub: 'شاملة الفروع',
     days: 'المدة (بالأيام)',
     sort: 'الترتيب حسب', groupByLocation: 'التجميع: حسب الموقع (رئيسي ← فرعي ← أصول)',
     sortKeys: {
@@ -72,6 +77,7 @@ const TEXT = {
     location: 'Location', category: 'Asset type', status: 'Status', employee: 'Custodian', noEmployee: 'Assets without a custodian',
     search: 'Search', scope: 'Locations', main: 'Main only', sub: 'Sub-locations only', blank: 'Extra blank rows', lines: 'lines',
     locationFrom: 'From location', locationTo: 'To location',
+    locationsSelected: 'Selected locations', includingSub: 'including sub-locations',
     days: 'Period (days)',
     sort: 'Sort by', groupByLocation: 'Grouped by location (main → sub → assets)',
     sortKeys: {
@@ -159,7 +165,7 @@ export class ReportMetaService {
   /** Id → name maps, loaded only when a filter needs a name to be printed. */
   private async namesFor(input: ReportMetaInput): Promise<Names | undefined> {
     const f = input.filters;
-    if (!f || !(f.location_id || f.location_from_id || f.location_to_id || f.category_id || f.status_id || f.employee_id)) return undefined;
+    if (!f || !(f.location_id || f.location_ids || f.location_from_id || f.location_to_id || f.category_id || f.status_id || f.employee_id)) return undefined;
     try {
       return await loadNameMaps(this.db, input.tenantId);
     } catch {
@@ -229,6 +235,9 @@ export class ReportMetaService {
     // Never print a raw id: a filter whose name cannot be resolved is simply not described.
     const named = (title: string, name: string | undefined) => { if (name) parts.push(`${title}: ${name}`); };
     if (f.location_id && !(f.location_from_id || f.location_to_id)) named(tx.location, names && nameOf(names.locations, f.location_id));
+    if (f.location_ids && f.location_ids.length > 0) {
+      parts.push(`${tx.locationsSelected}: ${f.location_ids.length}${f.include_sub_locations ? ` (${tx.includingSub})` : ''}`);
+    }
     if (f.location_from_id || f.location_to_id) {
       const from = f.location_from_id ? names && nameOf(names.locations, f.location_from_id) : undefined;
       const to = f.location_to_id ? names && nameOf(names.locations, f.location_to_id) : undefined;

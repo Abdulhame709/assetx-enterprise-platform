@@ -103,6 +103,15 @@ export const ERROR_CODES: Record<string, { http: number; code: string }> = {
   SAVED_SEARCH_NAME_EXISTS: { http: 409, code: 'CONFLICT' },
   SAVED_SEARCH_LIMIT_EXCEEDED: { http: 409, code: 'CONFLICT' },
   SAVED_SEARCH_NOT_FOUND: { http: 404, code: 'NOT_FOUND' },
+  // Field inventory plans
+  FIELD_INVENTORY_PLAN_NOT_FOUND: { http: 404, code: 'NOT_FOUND' },
+  FIELD_INVENTORY_TITLE_INVALID: { http: 400, code: 'VALIDATION_ERROR' },
+  FIELD_INVENTORY_DATE_INVALID: { http: 400, code: 'VALIDATION_ERROR' },
+  FIELD_INVENTORY_NOTES_INVALID: { http: 400, code: 'VALIDATION_ERROR' },
+  FIELD_INVENTORY_LOCATIONS_REQUIRED: { http: 400, code: 'VALIDATION_ERROR' },
+  FIELD_INVENTORY_TOO_MANY_LOCATIONS: { http: 400, code: 'VALIDATION_ERROR' },
+  FIELD_INVENTORY_LOCATION_NOT_FOUND: { http: 404, code: 'NOT_FOUND' },
+  FIELD_INVENTORY_TOO_MANY_ASSETS: { http: 409, code: 'CONFLICT' },
   // RC1 stabilization (D2) — UUID validation for API params and filters
   INVALID_UUID:            { http: 400, code: 'VALIDATION_ERROR' },
 };

@@ -19,8 +19,8 @@ import { contentDisposition } from './content-disposition';
 import { ExportColumn, ExportFormat, ExportOptions, ExportResource } from '../../core/entities/export.entity';
 import { ReportAggregation, ReportGroup, ReportSort } from '../../core/entities/report.entity';
 import { ExportProfileId } from '../../core/entities/export-profile.entity';
-import { isGroupRow } from '../../core/constants/report-groups';
-import { RESOURCE_TITLES, ReportLang, columnLabel } from '../../core/constants/export-labels';
+import { ReportLang } from '../../core/constants/export-labels';
+import { PREVIEW_ROWS, previewResponse } from './preview-response';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -32,14 +32,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_AGGREGATIONS: ReportAggregation[] = ['count', 'sum', 'avg', 'min', 'max'];
 const MAX_BLANK_ROWS = 500;
 const MAX_SUMMARY = 2000;
-const PREVIEW_ROWS = 200;
 
 type FilterKey = keyof ReportFilterInput;
 
 /** Which filters each asset-derived report understands (others are ignored, never printed). */
 const FILTER_KEYS: Partial<Record<ExportResource, FilterKey[]>> = {
-  assets: ['location_id', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
-  'inventory-form': ['location_id', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
+  assets: ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
+  'inventory-form': ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
   'asset-locations': ['location_id', 'location_scope'],
   'asset-types': ['location_id', 'status_id'],
   duplicates: ['category_id'],
@@ -185,33 +184,20 @@ export class ExportController {
       }, PREVIEW_ROWS);
       // eslint-disable-next-line no-console
       console.log(`[ExportController] preview ${resource}: ${rows.length} rows, total ${total}, filters ${JSON.stringify(options.filters ?? {}).slice(0, 400)}`);
-      const firstDetail = rows.find((row) => !isGroupRow(row));
-      const shown: ExportColumn[] = columns && columns.length > 0
-        ? [...columns].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-        : Object.keys(firstDetail ?? {}).map((key) => ({ key }));
-      const keys = shown.map((c) => c.key);
-      const detailShown = rows.filter((row) => !isGroupRow(row)).length;
-      // The preview mirrors the printed sheet, so resolve "auto" the same way PDF/Excel do.
-      const orientation = meta.orientation === 'landscape' || meta.orientation === 'portrait'
-        ? meta.orientation
-        : shown.length > 7 ? 'landscape' : 'portrait';
-      return {
+      return previewResponse({
         resource: res,
-        title: meta.title ?? RESOURCE_TITLES[res]?.[lang] ?? res,
-        organizationName: meta.organizationName ?? '',
-        filtersText: meta.filtersText ?? '',
-        orientation,
-        signatures: meta.signatures === true,
-        userName: meta.userName ?? '',
-        generatedAt: meta.generatedAt ?? '',
-        columns: shown.map((c) => ({ key: c.key, label: columnLabel(c.key, c.label, lang) })),
-        // Location bands travel as { __group, __level, __count } so the screen can draw them like the file does.
-        rows: rows.map((row) => (isGroupRow(row)
-          ? { __group: row.__group, __level: row.__level, __count: row.__count }
-          : Object.fromEntries(keys.map((key) => [key, row[key] ?? ''])))),
+        lang,
+        title: meta.title,
+        organizationName: meta.organizationName,
+        filtersText: meta.filtersText,
+        orientation: meta.orientation,
+        signatures: meta.signatures,
+        userName: meta.userName,
+        generatedAt: meta.generatedAt,
+        rows,
         total,
-        truncated: total > detailShown,
-      };
+        columns,
+      });
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       // eslint-disable-next-line no-console
@@ -339,6 +325,21 @@ export class ExportController {
     uuid('location_to_id');
     uuid('category_id');
     uuid('status_id');
+    const locationIds = str(q.location_ids);
+    if (locationIds && allowed.includes('location_ids')) {
+      const ids = [...new Set(locationIds.split(',').map((id) => id.trim()).filter(Boolean))];
+      if (ids.length === 0 || ids.length > 100 || ids.some((id) => !UUID.test(id))) throw bad();
+      out.location_ids = ids;
+      // An explicit set replaces the single-location / range filters.
+      delete out.location_id;
+      delete out.location_from_id;
+      delete out.location_to_id;
+    }
+    const includeSub = str(q.include_sub_locations);
+    if (includeSub && allowed.includes('include_sub_locations')) {
+      if (includeSub !== 'true' && includeSub !== 'false' && includeSub !== '1' && includeSub !== '0') throw bad();
+      if (out.location_ids) out.include_sub_locations = includeSub === 'true' || includeSub === '1';
+    }
     const employee = str(q.employee_id);
     if (employee && allowed.includes('employee_id')) {
       if (employee === 'none') out.no_employee = true;

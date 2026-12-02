@@ -52,6 +52,10 @@ export interface AssetFilter {
   q?: string;          // smart search
   status_id?: string;
   location_id?: string; // includes descendants via path prefix
+  /** Several locations at once; exact match unless include_sub_locations is true. */
+  location_ids?: string[];
+  /** With location_ids: include every descendant of each selected location. */
+  include_sub_locations?: boolean;
   /** First location of a printed range (inclusive, including its descendants). */
   location_from_id?: string;
   /** Last location of a printed range (inclusive, including its descendants). */

@@ -108,6 +108,14 @@ const MESSAGES: Record<string, string> = {
   SAVED_SEARCH_NAME_EXISTS: 'A saved search with this name already exists.',
   SAVED_SEARCH_LIMIT_EXCEEDED: 'You have reached the maximum number of saved searches.',
   SAVED_SEARCH_NOT_FOUND: 'Saved search not found.',
+  FIELD_INVENTORY_PLAN_NOT_FOUND: 'Field inventory plan not found.',
+  FIELD_INVENTORY_TITLE_INVALID: 'The plan title must be between 2 and 120 characters.',
+  FIELD_INVENTORY_DATE_INVALID: 'Choose a valid inventory day.',
+  FIELD_INVENTORY_NOTES_INVALID: 'The plan notes are too long.',
+  FIELD_INVENTORY_LOCATIONS_REQUIRED: 'Select at least one location.',
+  FIELD_INVENTORY_TOO_MANY_LOCATIONS: 'Too many locations in one plan.',
+  FIELD_INVENTORY_LOCATION_NOT_FOUND: 'One of the selected locations is not available.',
+  FIELD_INVENTORY_TOO_MANY_ASSETS: 'This plan has too many assets to print at once. Remove locations or turn off sub-locations.',
   INVALID_UUID: 'One of the selected values is not valid.',
 };
 
@@ -210,6 +218,14 @@ const MESSAGES_AR: Record<string, string> = {
   SAVED_SEARCH_NAME_EXISTS: 'يوجد بحث محفوظ بهذا الاسم مسبقاً.',
   SAVED_SEARCH_LIMIT_EXCEEDED: 'وصلت إلى الحد الأقصى لعدد عمليات البحث المحفوظة.',
   SAVED_SEARCH_NOT_FOUND: 'البحث المحفوظ غير موجود.',
+  FIELD_INVENTORY_PLAN_NOT_FOUND: 'خطة الجرد الميداني غير موجودة.',
+  FIELD_INVENTORY_TITLE_INVALID: 'عنوان الخطة يجب أن يكون بين حرفين و120 حرفًا.',
+  FIELD_INVENTORY_DATE_INVALID: 'اختر يوم جرد صحيحًا.',
+  FIELD_INVENTORY_NOTES_INVALID: 'ملاحظات الخطة أطول من المسموح.',
+  FIELD_INVENTORY_LOCATIONS_REQUIRED: 'اختر موقعًا واحدًا على الأقل.',
+  FIELD_INVENTORY_TOO_MANY_LOCATIONS: 'عدد المواقع في الخطة أكبر من المسموح.',
+  FIELD_INVENTORY_LOCATION_NOT_FOUND: 'أحد المواقع المختارة غير متاح.',
+  FIELD_INVENTORY_TOO_MANY_ASSETS: 'الخطة تحتوي أصولًا أكثر من حد الطباعة. قلّل المواقع أو أوقف تضمين الفروع.',
   INVALID_UUID: 'إحدى القيم المحددة غير صحيحة.',
 };
 

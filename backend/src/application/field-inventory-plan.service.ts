@@ -1,0 +1,309 @@
+/**
+ * FieldInventoryPlanService — use cases for "field inventory by location".
+ * A plan is a saved day + locations selection used to print the existing
+ * inventory form, grouped by location. It never snapshots or mutates assets.
+ * Reference: docs/Field-Inventory-Plan-Decisions-and-Corrections.md
+ */
+import { Inject, Injectable } from '@nestjs/common';
+import { AuditService } from './audit.service';
+import { DatabasePort } from '../core/ports/database.port';
+import { FieldInventoryPlanPort } from '../core/ports/field-inventory-plan.port';
+import {
+  FieldInventoryPlan,
+  FieldInventoryPlanCounts,
+  FieldInventoryLocationRef,
+} from '../core/entities/field-inventory-plan.entity';
+import { AUDIT_EVENTS } from '../core/constants/audit-events';
+import { REPORT_CATALOG } from '../core/constants/report-catalog';
+import { DATABASE_PORT, FIELD_INVENTORY_PLAN_PORT } from '../core/ports/tokens';
+
+export const MAX_PLAN_LOCATIONS = 100;
+
+/** Upper bound for one printed plan; a larger plan is refused, never cut silently. */
+export function maxPlanAssets(): number {
+  const raw = Number(process.env.FIELD_INVENTORY_MAX_ASSETS ?? 2000);
+  return Number.isInteger(raw) && raw > 0 ? raw : 2000;
+}
+
+interface LocationLookup {
+  id: string;
+  path: string;
+}
+
+export interface FieldInventoryPlanWarning {
+  code: 'LOCATION_INACTIVE' | 'LOCATION_MOVED' | 'LOCATION_EMPTY' | 'PLAN_EMPTY';
+  location_id?: string;
+}
+
+export interface FieldInventoryPlanSummary {
+  plan: FieldInventoryPlan;
+  counts: FieldInventoryPlanCounts;
+  max_assets: number;
+  exceeds_limit: boolean;
+  warnings: FieldInventoryPlanWarning[];
+}
+
+@Injectable()
+export class FieldInventoryPlanService {
+  constructor(
+    @Inject(FIELD_INVENTORY_PLAN_PORT) private readonly plans: FieldInventoryPlanPort,
+    @Inject(DATABASE_PORT) private readonly db: DatabasePort,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(tenantId: string): Promise<FieldInventoryPlan[]> {
+    await this.db.setTenant(tenantId);
+    return this.plans.list(tenantId);
+  }
+
+  /**
+   * Location picker options for the plan screen. Guarded by inventory.view so a
+   * field team does not need the location-administration permission to plan.
+   */
+  async locationOptions(tenantId: string): Promise<Array<{
+    id: string;
+    name: string;
+    full_path: string;
+    level_number: number;
+    is_active: boolean;
+  }>> {
+    await this.db.setTenant(tenantId);
+    const { rows } = await this.db.query<{
+      id: string;
+      name: string;
+      full_path: string;
+      level_number: number;
+      is_active: boolean;
+    }>(
+      `SELECT id, name, full_path, level_number, is_active
+         FROM locations
+        WHERE tenant_id = $1
+        ORDER BY full_path`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async getById(tenantId: string, id: string): Promise<FieldInventoryPlan> {
+    await this.db.setTenant(tenantId);
+    const plan = await this.plans.findById(id, tenantId);
+    if (!plan) throw new Error('FIELD_INVENTORY_PLAN_NOT_FOUND');
+    return plan;
+  }
+
+  async create(
+    tenantId: string,
+    userId: string | null,
+    input: {
+      title?: unknown;
+      planned_date?: unknown;
+      include_sub_locations?: unknown;
+      hidden_columns?: unknown;
+      notes?: unknown;
+      location_ids?: unknown;
+    },
+  ): Promise<FieldInventoryPlan> {
+    await this.db.setTenant(tenantId);
+    const title = this.title(input.title);
+    const plannedDate = this.date(input.planned_date);
+    const notes = this.notes(input.notes);
+    const locationIds = this.locationIds(input.location_ids);
+    const locations = await this.resolveLocations(tenantId, locationIds);
+    const plan = await this.plans.create({
+      tenant_id: tenantId,
+      title,
+      planned_date: plannedDate,
+      include_sub_locations: this.flag(input.include_sub_locations),
+      hidden_columns: this.hiddenColumns(input.hidden_columns),
+      notes,
+      created_by: userId,
+      locations,
+    });
+    await this.audit.log({
+      tenant_id: tenantId,
+      userId,
+      action: AUDIT_EVENTS.FIELD_INVENTORY_PLAN_CREATED,
+      entity: 'field_inventory_plan',
+      entityId: plan.id,
+      metadata: { title, planned_date: plannedDate, locations: locations.length },
+    }).catch(() => undefined);
+    return plan;
+  }
+
+  async update(
+    tenantId: string,
+    userId: string | null,
+    id: string,
+    input: {
+      title?: unknown;
+      planned_date?: unknown;
+      include_sub_locations?: unknown;
+      hidden_columns?: unknown;
+      notes?: unknown;
+      location_ids?: unknown;
+    },
+  ): Promise<FieldInventoryPlan> {
+    await this.db.setTenant(tenantId);
+    const existing = await this.plans.findById(id, tenantId);
+    if (!existing) throw new Error('FIELD_INVENTORY_PLAN_NOT_FOUND');
+
+    let locations: FieldInventoryLocationRef[] | undefined;
+    if (input.location_ids !== undefined) {
+      const locationIds = this.locationIds(input.location_ids);
+      locations = await this.resolveLocations(tenantId, locationIds);
+    }
+    const plan = await this.plans.update(id, tenantId, {
+      ...(input.title !== undefined ? { title: this.title(input.title) } : {}),
+      ...(input.planned_date !== undefined ? { planned_date: this.date(input.planned_date) } : {}),
+      ...(input.include_sub_locations !== undefined ? { include_sub_locations: this.flag(input.include_sub_locations) } : {}),
+      ...(input.hidden_columns !== undefined ? { hidden_columns: this.hiddenColumns(input.hidden_columns) } : {}),
+      ...(input.notes !== undefined ? { notes: this.notes(input.notes) } : {}),
+      ...(locations ? { locations } : {}),
+    });
+    if (!plan) throw new Error('FIELD_INVENTORY_PLAN_NOT_FOUND');
+    await this.audit.log({
+      tenant_id: tenantId,
+      userId,
+      action: AUDIT_EVENTS.FIELD_INVENTORY_PLAN_UPDATED,
+      entity: 'field_inventory_plan',
+      entityId: id,
+      metadata: { fields: Object.keys(input).filter((key) => input[key as keyof typeof input] !== undefined) },
+    }).catch(() => undefined);
+    return plan;
+  }
+
+  async remove(tenantId: string, userId: string | null, id: string): Promise<{ deleted: true }> {
+    await this.db.setTenant(tenantId);
+    const existing = await this.plans.findById(id, tenantId);
+    if (!existing) throw new Error('FIELD_INVENTORY_PLAN_NOT_FOUND');
+    if (!(await this.plans.remove(id, tenantId))) throw new Error('FIELD_INVENTORY_PLAN_NOT_FOUND');
+    await this.audit.log({
+      tenant_id: tenantId,
+      userId,
+      action: AUDIT_EVENTS.FIELD_INVENTORY_PLAN_DELETED,
+      entity: 'field_inventory_plan',
+      entityId: id,
+      metadata: { title: existing.title, planned_date: existing.planned_date },
+    }).catch(() => undefined);
+    return { deleted: true };
+  }
+
+  /** Live counters for locations picked on screen, before the plan is saved. */
+  async counts(
+    tenantId: string,
+    locationIdsInput: unknown,
+    includeSubLocations: unknown,
+  ): Promise<FieldInventoryPlanCounts> {
+    await this.db.setTenant(tenantId);
+    const locationIds = this.locationIds(locationIdsInput);
+    await this.resolveLocations(tenantId, locationIds);
+    const includeSub = this.flag(includeSubLocations);
+    const locations = await this.plans.countAssets(tenantId, locationIds, includeSub);
+    return {
+      include_sub_locations: includeSub,
+      total_assets: locations.reduce((sum, row) => sum + row.total_count, 0),
+      locations,
+    };
+  }
+
+  /** Counters plus the warnings the plan screen shows before printing. */
+  async summary(tenantId: string, id: string): Promise<FieldInventoryPlanSummary> {
+    const plan = await this.getById(tenantId, id);
+    const locationIds = (plan.locations ?? []).map((location) => location.location_id);
+    const locations = await this.plans.countAssets(tenantId, locationIds, plan.include_sub_locations);
+    const counts: FieldInventoryPlanCounts = {
+      include_sub_locations: plan.include_sub_locations,
+      total_assets: locations.reduce((sum, row) => sum + row.total_count, 0),
+      locations,
+    };
+    const byId = new Map(locations.map((row) => [row.location_id, row]));
+    const warnings: FieldInventoryPlanWarning[] = [];
+    for (const location of plan.locations ?? []) {
+      if (!location.is_active) warnings.push({ code: 'LOCATION_INACTIVE', location_id: location.location_id });
+      if (location.moved) warnings.push({ code: 'LOCATION_MOVED', location_id: location.location_id });
+      if ((byId.get(location.location_id)?.total_count ?? 0) === 0) {
+        warnings.push({ code: 'LOCATION_EMPTY', location_id: location.location_id });
+      }
+    }
+    if (counts.total_assets === 0) warnings.push({ code: 'PLAN_EMPTY' });
+    const max = maxPlanAssets();
+    return { plan, counts, max_assets: max, exceeds_limit: counts.total_assets > max, warnings };
+  }
+
+  /** The plan's export context; refuses a plan above the configured row cap. */
+  async forExport(tenantId: string, id: string): Promise<FieldInventoryPlanSummary> {
+    const summary = await this.summary(tenantId, id);
+    if (summary.exceeds_limit) throw new Error('FIELD_INVENTORY_TOO_MANY_ASSETS');
+    return summary;
+  }
+
+  async recordExported(tenantId: string, userId: string | null, id: string, format: string): Promise<void> {
+    const plan = await this.getById(tenantId, id);
+    await this.audit.log({
+      tenant_id: tenantId,
+      userId,
+      action: AUDIT_EVENTS.FIELD_INVENTORY_PLAN_EXPORTED,
+      entity: 'field_inventory_plan',
+      entityId: id,
+      metadata: { format, title: plan.title, planned_date: plan.planned_date },
+    }).catch(() => undefined);
+  }
+
+  private async resolveLocations(tenantId: string, locationIds: string[]): Promise<FieldInventoryLocationRef[]> {
+    const { rows } = await this.db.query<LocationLookup>(
+      `SELECT id, path FROM locations WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
+      [tenantId, locationIds],
+    );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const missing = locationIds.filter((id) => !byId.has(id));
+    if (missing.length > 0) throw new Error('FIELD_INVENTORY_LOCATION_NOT_FOUND');
+    return locationIds.map((locationId) => ({
+      location_id: locationId,
+      path_snapshot: byId.get(locationId)?.path ?? null,
+    }));
+  }
+
+  private title(value: unknown): string {
+    const title = typeof value === 'string' ? value.trim() : '';
+    if (title.length < 2 || title.length > 120) throw new Error('FIELD_INVENTORY_TITLE_INVALID');
+    return title;
+  }
+
+  private date(value: unknown): string {
+    const text = typeof value === 'string' ? value.trim() : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new Error('FIELD_INVENTORY_DATE_INVALID');
+    const parsed = new Date(`${text}T00:00:00.000Z`);
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) {
+      throw new Error('FIELD_INVENTORY_DATE_INVALID');
+    }
+    return text;
+  }
+
+  private notes(value: unknown): string | null {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== 'string') throw new Error('FIELD_INVENTORY_NOTES_INVALID');
+    const notes = value.trim();
+    if (notes.length > 500) throw new Error('FIELD_INVENTORY_NOTES_INVALID');
+    return notes || null;
+  }
+
+  private locationIds(value: unknown): string[] {
+    if (!Array.isArray(value) || value.length === 0) throw new Error('FIELD_INVENTORY_LOCATIONS_REQUIRED');
+    if (value.length > MAX_PLAN_LOCATIONS) throw new Error('FIELD_INVENTORY_TOO_MANY_LOCATIONS');
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const raw = value.map((item) => String(item ?? ''));
+    if (raw.some((item) => !uuid.test(item))) throw new Error('FIELD_INVENTORY_LOCATION_NOT_FOUND');
+    return [...new Set(raw)];
+  }
+
+  private flag(value: unknown): boolean {
+    return value === true || value === 'true' || value === '1' || value === 1;
+  }
+
+  private hiddenColumns(value: unknown): string[] {
+    if (value === undefined || value === null) return [];
+    if (!Array.isArray(value)) return [];
+    const allowed = new Set(REPORT_CATALOG['inventory-form']?.columns ?? []);
+    return [...new Set(value.map((item) => String(item ?? '')).filter((item) => allowed.has(item)))];
+  }
+}

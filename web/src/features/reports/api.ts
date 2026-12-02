@@ -51,6 +51,10 @@ export type AssetSortKey = 'location' | 'category' | 'name' | 'status' | 'employ
  */
 export interface ReportFilters {
   location_id?: string;
+  /** Explicit set of locations (field inventory plans); exact match by default. */
+  location_ids?: string[];
+  /** With location_ids: include every descendant of the selected locations. */
+  include_sub_locations?: boolean;
   /** Inclusive location range: from/to ids (tree order, with descendants of both). */
   location_from_id?: string;
   location_to_id?: string;

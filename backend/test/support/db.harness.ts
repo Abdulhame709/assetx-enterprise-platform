@@ -198,7 +198,7 @@ export async function createHarness(): Promise<Harness> {
   `);
   const migration012 = fs.readFileSync(path.join(migrationsDir, '012_location_types_catalog.sql'), 'utf8');
   await db.exec(migration012);
-  for (const file of ['013_sync_mutations.sql', '015_sync_mutations_cascade.sql', '016_asset_legacy_code.sql', '018_report_template_resources.sql', '019_align_permission_catalog.sql', '020_merge_legacy_status_names.sql', '021_inventory_location_workflow.sql', '022_wpf_missing_fields.sql']) {
+  for (const file of ['013_sync_mutations.sql', '015_sync_mutations_cascade.sql', '016_asset_legacy_code.sql', '018_report_template_resources.sql', '019_align_permission_catalog.sql', '020_merge_legacy_status_names.sql', '021_inventory_location_workflow.sql', '022_wpf_missing_fields.sql', '023_field_inventory_plans.sql']) {
     await db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
   }
   await db.exec(`
@@ -207,7 +207,8 @@ export async function createHarness(): Promise<Harness> {
       user_roles, user_permissions, password_reset_tokens, asset_categories, asset_models, statuses,
       locations, assets, asset_movements, maintenance_orders, inventory_cycles,
       inventory_team, inventory_records, audit_events, notification_templates,
-      notifications, report_templates, location_types TO authenticated;
+      notifications, report_templates, location_types, field_inventory_plans,
+      field_inventory_plan_locations TO authenticated;
     GRANT SELECT, INSERT ON sync_mutations TO authenticated;
     GRANT EXECUTE ON FUNCTION authenticate_user(text) TO authenticated;
     GRANT SELECT, INSERT, UPDATE, DELETE ON auth_sessions TO authenticated;

@@ -142,6 +142,9 @@ import { SavedSearchController } from './api/search/saved-search.controller';
 import { SavedReportTemplateRepository } from './infrastructure/repositories/saved-report-template.repository';
 import { SavedReportTemplateService } from './application/saved-report-template.service';
 import { ReportTemplateController } from './api/report-templates/report-template.controller';
+import { FieldInventoryPlanRepository } from './infrastructure/repositories/field-inventory-plan.repository';
+import { FieldInventoryPlanService } from './application/field-inventory-plan.service';
+import { FieldInventoryPlanController } from './api/field-inventory/field-inventory-plan.controller';
 import {
   DATABASE_PORT,
   PASSWORD_HASHER,
@@ -168,6 +171,7 @@ import {
   SEARCH_PROVIDERS,
   SAVED_SEARCH_PORT,
   SAVED_REPORT_TEMPLATE_PORT,
+  FIELD_INVENTORY_PLAN_PORT,
   AI_TEXT_PORT,
 } from './core/ports/tokens';
 
@@ -328,6 +332,8 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     SavedSearchService,
     { provide: SAVED_REPORT_TEMPLATE_PORT, useClass: SavedReportTemplateRepository },
     SavedReportTemplateService,
+    { provide: FIELD_INVENTORY_PLAN_PORT, useClass: FieldInventoryPlanRepository },
+    FieldInventoryPlanService,
     { provide: AI_TEXT_PORT, useClass: OpenAiCompatibleTextProvider },
     ReportNarrativeService,
     CycleService,
@@ -360,6 +366,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     StatusController, MasterDataImportController,
     InventoryController, MovementController, MaintenanceController, DashboardController, AuditController, ComplianceController,
     NotificationController, ExportController, SearchController, SavedSearchController, ReportTemplateController, ReportAiController, SettingsController,
+    FieldInventoryPlanController,
   ],
   exports: [DATABASE_PORT, TOKEN_MANAGER, PASSWORD_HASHER, UserRepository, AuthService, UsersService, ASSET_PORT, AssetService, AUDIT_PORT, AuditService],
 })

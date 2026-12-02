@@ -199,7 +199,24 @@ export class AssetRepository implements AssetPort {
       params.push(PLACEHOLDER_EMPLOYEE_PATTERN);
       idx++;
     }
-    if (filter.location_from_id || filter.location_to_id) {
+    if (filter.location_ids && filter.location_ids.length > 0) {
+      // Field inventory plan: an explicit set of locations. Exact match by
+      // default; opt in to descendants with include_sub_locations.
+      if (filter.include_sub_locations) {
+        where += ` AND location_id IN (
+          SELECT l.id FROM locations l
+          WHERE l.tenant_id = $1 AND EXISTS (
+            SELECT 1 FROM locations root
+            WHERE root.tenant_id = $1 AND root.id = ANY($${idx}::uuid[])
+              AND (l.path = root.path OR l.path LIKE root.path || '.%')
+          )
+        )`;
+      } else {
+        where += ` AND location_id = ANY($${idx}::uuid[])`;
+      }
+      params.push(filter.location_ids);
+      idx++;
+    } else if (filter.location_from_id || filter.location_to_id) {
       // A printed range covers every location between the two endpoints in tree
       // order, plus all descendants of either endpoint. That makes "main → main"
       // include everything under both main locations, and "branch → branch"
@@ -285,7 +302,22 @@ export class AssetRepository implements AssetPort {
     if (filter.purchase_date_to) { where += ` AND purchase_date <= $${idx}::date`; params.push(filter.purchase_date_to); idx++; }
     if (filter.price_from !== undefined) { where += ` AND purchase_price >= $${idx}`; params.push(filter.price_from); idx++; }
     if (filter.price_to !== undefined) { where += ` AND purchase_price <= $${idx}`; params.push(filter.price_to); idx++; }
-    if (filter.location_from_id || filter.location_to_id) {
+    if (filter.location_ids && filter.location_ids.length > 0) {
+      // See search(): exact match, or every descendant when asked.
+      if (filter.include_sub_locations) {
+        where += ` AND location_id IN (
+          SELECT l.id FROM locations l
+          WHERE l.tenant_id = $1 AND EXISTS (
+            SELECT 1 FROM locations root
+            WHERE root.tenant_id = $1 AND root.id = ANY($${idx}::uuid[])
+              AND (l.path = root.path OR l.path LIKE root.path || '.%')
+          )
+        )`;
+      } else {
+        where += ` AND location_id = ANY($${idx}::uuid[])`;
+      }
+      params.push(filter.location_ids); idx++;
+    } else if (filter.location_from_id || filter.location_to_id) {
       // Printed location range: everything between the endpoints plus their descendants.
       const fromId = filter.location_from_id ?? filter.location_to_id!;
       const toId = filter.location_to_id ?? filter.location_from_id!;

@@ -1,0 +1,226 @@
+# ملحق قرارات وتصحيحات — «خطة الجرد الميداني حسب الموقع»
+
+**التاريخ:** 2026-12-02
+**الحالة:** مرجع ملزم — v1 منفَّذ (انظر §10)
+**الوثيقة المصدر:** `Field Inventory by Actual Location` (النسخة الإنجليزية، 9 صفحات)
+**النطاق:** تصحيح ما ورد في الوثيقة مقابل الكود الفعلي، وتثبيت القرارات، وتحديد ما يدخل v1 وما يُؤجَّل.
+
+> هذا الملحق لا يغيّر أي بيانات ولا يعدّل أي كود. هو مرجع للتخطيط والتنفيذ.
+
+---
+
+## 1. ملخص القرار
+
+| # | القرار | الأثر |
+| --- | --- | --- |
+| D1 | **v1 = خطة + اختيار مواقع متعددة + طباعة بالنموذج الحالي.** محرر السحب (Phase 3) يُنفَّذ كتغيير مستقل لاحقًا. | تسليم قيمة ميدانية سريعة دون تعليقها على أكبر جزء وأكثره تكلفة. |
+| D2 | فلتر جديد `location_ids` **مطابقة تامة** افتراضيًا، مع `include_sub_locations` اختياري. دلالة `location_id` والنطاق «من → إلى» **لا تتغير**. | لا كسر للتقارير الحالية، ويحقق «الفروع غير مشمولة افتراضيًا». |
+| D3 | التجميع حسب الموقع يستخدم **Bands الموجودة**، ويُوسَّع نص الشريط ليشمل المسار الكامل والعدد. | لا إعادة بناء لمحرك التقرير. |
+| D4 | أعمدة الخطة = أعمدة `inventory-form` في الكتالوج، والافتراضي هو **defaults النموذج الحالية (11 عمودًا)لتطابق ما يُطبع اليوم**، مع إمكانية إظهار/إخفاء أي عمود من الـ15. | «كما يُطبع اليوم» و«كل الأعمدة» لا يتعارضان. |
+| D5 | الصفوف الفارغة **عالمية** بعد آخر أصل، بحد 500، كما هي الآن. لا حقل `blank_rows` لكل موقع في v1. | لا تغيير في الـpipeline ولا في المولدات الثلاثة. |
+| D6 | تنسيق الطباعة في v1 من **إعدادات التقرير الحالية** (عروض/أعمدة/اتجاه). حفظ تنسيق لكل قالب يُؤجَّل إلى Phase 3 مع نموذج `presentation` واضح. لا `template_id` في v1. | لا جدول ثالث ولا FK بلا مرجع. |
+| D7 | الصلاحيات: إعادة استخدام `inventory.view` (قراءة/معاينة/عدّادات)، `inventory.create` (إنشاء/تعديل/حذف)، `export.inventory` (طباعة/تصدير). | لا ترحيل لكتالوج الصلاحيات ولا منح أدوار جديد. |
+| D8 | الجدولان الجديدان يحملان `tenant_id`، مع `ENABLE RLS` وأربع سياسات و`GRANT` لكل جدول. | عزل مستأجرين فعلي، لا اعتماد على سياسات 001. |
+| D9 | تُحفظ `path_snapshot` عند الحفظ لكشف **نقل الموقع**، ويُكشف التعطيل عبر `is_active=false`. | تحذير دقيق عند فتح خطة قديمة دون تجميد البيانات. |
+| D10 | المسودة تُحفظ **محليًا في المتصفح**، والحفظ على السيرفر صريح. الحالة `draft → ready` عند الحفظ الصالح؛ `printed` محجوزة للمستقبل. | لا تعقيد تعارضات ولا كتابة خلفية. |
+| D11 | سقف الخطة **2000 أصل** افتراضيًا (قابل للضبط بـ`FIELD_INVENTORY_MAX_ASSETS`)، ورفض واضح فوقه. لا تقسيم ملفات في v1. | حماية من تجاوز حد Vercel (60 ثانية) دون ميزة جديدة كاملة. |
+| D12 | كل نصوص الواجهة تمر عبر **i18n (ar/en)**، لا نصوص إنجليزية فقط. | توافق مع التطبيق ثنائي اللغة. |
+| D13 | الخطة **ليست دورة جرد**: لا snapshot ولا تغيير حالة أصول، وتبقى منفصلة عن `/inventory`. يوضح ذلك نص في الصفحة. | منع الالتباس مع دورة الجرد القائمة. |
+| D14 | معاينة v1 = عدّادات لكل موقع + جدول ملخص، والطباعة تُنتج PDF من نفس محرك التقرير. **المطابقة الحرفية بكسل-بكسل بين HTML وPDF تُؤجَّل إلى Phase 3** (PDF-as-preview). | تعريف صادق لحدود v1 بدل ادعاء تطابق غير موجود. |
+
+---
+
+## 2. تصحيحات على الوثيقة المصدر
+
+| # | ما ورد | التصحيح | الدليل |
+| --- | --- | --- | --- |
+| C1 | `ReportTemplate` يحتوي `columnWidths` وثلاثة أحجام خطوط | لا يوجد `columnWidths` في الكيان. `titleSize/bodySize/tableSize/footerSize` مستخدمة، و`headingSize` معرّف **غير مستخدم** في مولد PDF | `backend/src/core/entities/report-template.entity.ts`، `backend/src/infrastructure/export/pdf.generator.ts` |
+| C2 | قوالب النسب القديمة «تفتح وتعمل كما هي» | `report_templates` تخزن `definition` (أعمدة/فلاتر/ترتيب/تجميع) ولا تخزن تنسيقًا. النسب في `settings.report_designer` لكل مستأجر/تقرير | `db/migrations/010_report_templates.sql`، `settings.service.ts` |
+| C3 | الاستعلام عبر `LTREE` | العمود `path` نصي (LTREE-compatible)، والكود يستخدم مطابقة البادئة `LIKE` | `db/migrations/001_init.sql`، `asset.repository.ts` |
+| C4 | «الفروع غير مشمولة افتراضيًا» | فلتر `location_id` الحالي **يضم الفروع دائمًا**، والنطاق يضم الطرفين والفروع | `asset.repository.ts` |
+| C5 | التجميع حسب الموقع ميزة جديدة | موجود أصلًا Bands في PDF/Excel/المعاينة، وبلا فاصل صفحات. النص الحالي «اسم مُزاح + عدّاد» وليس «اسم + مسار + عدّاد» | `report-groups.ts`، `export-pipeline.service.ts`، `pdf.generator.ts` |
+| C6 | «كل أعمدة النموذج افتراضيًا» | نموذج `inventory-form` يعرض **11 من 15** عمودًا افتراضيًا | `report-catalog.ts` |
+| C7 | «جدولان فقط ولا ترحيل آخر» | حفظ التنسيق لكل قالب يحتاج حقل `presentation` (ترحيل ثالث) أو حشوًا في JSON. لذلك أُجّل إلى Phase 3 | هذا الملحق، D6 |
+| C8 | `template_id` في جدول الخطة | لا يوجد جدول لكيان `ReportTemplate`. أُزيل من v1 | D6 |
+| C9 | الصلاحيات غير مذكورة | لا توجد `field_inventory.*`؛ أُعيد استخدام صلاحيات الجرد والتصدير | D7 |
+| C10 | RLS «الحالي» | سياسات 001 على قائمة ثابتة؛ الجدولان الجديدان يحتاجان سياسات صريحة | `001_init.sql`، `012_location_types_catalog.sql` |
+| C11 | «إذا حُذف الموقع أو نُقل» | الحذف ناعم (`is_active=false`)، والنقل يغيّر `path`؛ لذا تُحفظ `path_snapshot` | `location.repository.ts` |
+| C12 | «UI labels English» | التطبيق ثنائي اللغة، والملحق يفرض i18n | D12 |
+| C13 | حالة `printed` | لا يمكن كشف الطباعة الفعلية؛ `printed` محجوزة، والحالة العملية `draft/ready` | D10 |
+| C14 | `include_sub_locations` + `include_descendants` لكل موقع | تكرار دلالي؛ v1 يعتمد **مفتاحًا عامًا واحدًا** في الخطة | D2/D5 |
+| C15 | «الصفوف الفارغة لكل موقع» | الـpipeline يضيفها عالميًا في النهاية؛ v1 يبقيها عالمية | D5 |
+
+---
+
+## 3. النموذج البياناتي المعتمد (v1)
+
+### 3.1 `field_inventory_plans`
+
+| العمود | النوع | ملاحظات |
+| --- | --- | --- |
+| `id` | uuid PK | `gen_random_uuid()` |
+| `tenant_id` | uuid NOT NULL | FK `tenants(id)` |
+| `title` | text NOT NULL | 2–120 حرفًا |
+| `planned_date` | date NOT NULL | يوم الزيارة |
+| `include_sub_locations` | boolean NOT NULL DEFAULT false | المفتاح العام |
+| `hidden_columns` | text[] NOT NULL DEFAULT '{}' | أعمدة مخفية فقط |
+| `status` | text NOT NULL DEFAULT 'draft' | `draft|ready|printed` |
+| `notes` | text NULL | ≤500 |
+| `created_by` | uuid NULL | FK `users(id) ON DELETE SET NULL` |
+| `created_at` / `updated_at` | timestamptz | trigger `set_updated_at()` |
+
+قيود وفهارس: `UNIQUE (id, tenant_id)` لدعم FK المركّب، وفهرس `(tenant_id, planned_date DESC, created_at DESC)`.
+
+### 3.2 `field_inventory_plan_locations`
+
+| العمود | النوع | ملاحظات |
+| --- | --- | --- |
+| `tenant_id` | uuid NOT NULL | للـRLS |
+| `plan_id` | uuid NOT NULL | FK مركّب `(plan_id, tenant_id)` → الخطة، `ON DELETE CASCADE` |
+| `location_id` | uuid NOT NULL | FK `locations(id)`، `ON DELETE CASCADE` |
+| `path_snapshot` | text NULL | لكشف النقل |
+| `created_at` | timestamptz | |
+
+المفتاح الأساسي: `(plan_id, location_id)` — يمنع تكرار الموقع. فهرس `(tenant_id, location_id)`.
+
+**لا** يوجد `include_descendants` لكل صف، ولا `blank_rows` لكل صف، ولا `template_id` — بحسب D2/D5/D6.
+
+---
+
+## 4. عقد فلتر التصدير
+
+يُضاف إلى `assets` و`inventory-form` فقط:
+
+| المعامل | النوع | الدلالة |
+| --- | --- | --- |
+| `location_ids` | uuid[] (مفصولة بفواصل) | الأصول الموجودة **حرفيًا** في هذه المواقع عند `include_sub_locations=false` |
+| `include_sub_locations` | boolean | عند `true` يضم كل الفروع (أي عمق) للمواقع المختارة |
+
+قواعد:
+
+- إذا وُجد `location_ids` فهو يسبق `location_id`/النطاق ولا يُدمج معه.
+- `location_id` و`location_from_id/to_id` يحتفظان بدلالتهما الحالية تمامًا.
+- الحد الأقصى 100 موقع في الطلب، وكلها UUID صحيحة، وكلها من نفس المستأجر.
+- الفلتر يُطبَّق في `AssetRepository.search` و`searchAdvanced` بنفس SQL.
+
+---
+
+## 5. الصلاحيات والتدقيق
+
+| العملية | الصلاحية |
+| --- | --- |
+| قائمة/قراءة/معاينة/عدّادات | `inventory.view` |
+| إنشاء/تعديل/حذف خطة | `inventory.create` |
+| طباعة/تصدير الخطة | `export.inventory` |
+
+أحداث تدقيق جديدة: `FIELD_INVENTORY_PLAN_CREATED`، `FIELD_INVENTORY_PLAN_UPDATED`، `FIELD_INVENTORY_PLAN_DELETED`، `FIELD_INVENTORY_PLAN_EXPORTED`.
+
+---
+
+## 6. حدود v1 (ما لا يدخل)
+
+- محرر السحب وإعادة ترتيب الأعمدة وتغيير ارتفاع الصف (Phase 3).
+- حفظ تنسيق لكل قالب، وحقل `presentation`، و`template_id`.
+- PDF-as-preview والمطابقة بكسل-بكسل.
+- تقسيم الملفات تلقائيًا عند تجاوز السقف.
+- الصفوف الفارغة لكل موقع.
+- حالة `printed` التلقائية.
+- صلاحيات `field_inventory.*` المستقلة.
+
+---
+
+## 7. اختبارات القبول لـv1
+
+1. خطة بتاريخ وموقعين: تُنشأ، تظهر في القائمة، وتُعاد بالتفاصيل.
+2. `include_sub_locations=false`: التقرير يحتوي أصول الموقعين حرفيًا فقط، ولا أصول فروعهما.
+3. `true`: يضم كل الفروع، والعدّاد الكلي يتغير فورًا.
+4. موقع بلا أصول: يظهر بعدّاد 0 وتحذير، ولا يمنع الطباعة.
+5. موقع معطّل أو منقول: يظهر تحذير عند فتح الخطة.
+6. مستأجر آخر لا يرى الخطة ولا يطبعها (RLS).
+7. عمود مخفي: لا يظهر في PDF/Excel، ويظهر عند إعادة إظهاره.
+8. تجاوز السقف: رفض برسالة واضحة، دون ملف ناقص.
+9. الطباعة تُنتج PDF متسقًا مع الأعمدة والاتجاه والتوقيعات الحالية.
+10. لا تغيير في دلالة تقارير `location_id` والنطاق الحالية (اختبارات انحدار).
+
+---
+
+## 8. خطة المراحل بعد التثبيت
+
+| المرحلة | المحتوى | الحالة |
+| --- | --- | --- |
+| 1 | الترحيل + الجدولان + الفلتر + الخدمة/الـAPI + الطباعة + الاختبارات | **منجزة** |
+| 2 | تبويب الخطة + شجرة الاختيار + العدّادات + الحفظ + الطباعة | **منجزة** |
+| 3 | محرر السحب وحفظ التنسيق لكل قالب + PDF-as-preview | مؤجّل بقرار |
+| 4 | قبول ميداني ونشر | بعد 1 و2 |
+
+---
+
+## 9. مراجع
+
+- `backend/src/application/export/providers/inventory-form-export.provider.ts`
+- `backend/src/application/export/export-pipeline.service.ts`
+- `backend/src/core/constants/report-groups.ts`
+- `backend/src/infrastructure/export/pdf.generator.ts`
+- `backend/src/infrastructure/repositories/asset.repository.ts`
+- `backend/src/application/settings.service.ts`
+- `backend/src/core/constants/report-catalog.ts`
+- `db/migrations/001_init.sql`، `010_report_templates.sql`، `012_location_types_catalog.sql`
+
+---
+
+## 10. حالة التنفيذ (v1)
+
+### 10.1 ما نُفِّذ
+
+| الطبقة | الملف | المحتوى |
+| --- | --- | --- |
+| قاعدة البيانات | `db/migrations/023_field_inventory_plans.sql` | جدولا `field_inventory_plans` و`field_inventory_plan_locations`، قيود الطول والتاريخ، RLS، 4 سياسات لكل جدول، GRANT. |
+| النطاق | `backend/src/core/entities/field-inventory-plan.entity.ts` | أنواع الخطة والموقع والعدادات. |
+| العقد | `backend/src/core/ports/field-inventory-plan.port.ts` | CRUD + `countAssets`. |
+| التخزين | `backend/src/infrastructure/repositories/field-inventory-plan.repository.ts` | CRUD، `path_snapshot`، `moved`، عدّ مباشر/كلي. |
+| الخدمة | `backend/src/application/field-inventory-plan.service.ts` | تحقق، تحذيرات، سقف الأصول، تدقيق. |
+| الـAPI | `backend/src/api/field-inventory/field-inventory-plan.controller.ts` | CRUD + `locations` + `counts` + `summary` + `preview` + `export`. |
+| الفلتر | `backend/src/core/ports/asset.port.ts` · `asset.repository.ts` · `export.controller.ts` · `report-meta.service.ts` | `location_ids` + `include_sub_locations` في `search`/`searchAdvanced` وفي التصدير. |
+| الويب | `web/src/features/field-inventory/*` · `web/src/app/(dashboard)/field-inventory/page.tsx` | تبويب مستقل، شجرة مواقع، عدّادات حية، تحذيرات، معاينة، طباعة/تصدير. |
+| الترجمة | `web/src/lib/i18n.tsx` · `web/src/lib/api/errors.ts` | مفاتيح `fieldInventory.*` وأحداث التدقيق وأكواد الأخطاء بالعربية والإنجليزية. |
+
+### 10.2 المسارات
+
+| المسار | الصلاحية |
+| --- | --- |
+| `GET /field-inventory-plans` | `inventory.view` |
+| `POST /field-inventory-plans` | `inventory.create` |
+| `GET /field-inventory-plans/:id` | `inventory.view` |
+| `PATCH /field-inventory-plans/:id` | `inventory.create` |
+| `DELETE /field-inventory-plans/:id` | `inventory.create` |
+| `POST /field-inventory-plans/counts` | `inventory.view` |
+| `GET /field-inventory-plans/locations` | `inventory.view` |
+| `GET /field-inventory-plans/:id/summary` | `inventory.view` |
+| `GET /field-inventory-plans/:id/preview` | `inventory.view` |
+| `GET /field-inventory-plans/:id/export?format=pdf\|xlsx\|csv&lang=ar\|en` | `export.inventory` |
+
+### 10.3 دلالات التنفيذ
+
+- الطباعة تُبنى من **المواقع المحفوظة في الخطة**، لا من معاملات الطلب، فلا تختلف الورقة عمّا حُفظ.
+- المعاينة من `GET /field-inventory-plans/:id/preview` بصلاحية `inventory.view`، والطباعة/التصدير من `.../export` بصلاحية `export.inventory` وحدها.
+- قائمة المواقع تأتي من `GET /field-inventory-plans/locations` بصلاحية `inventory.view`، فلا يشترط تبويب الخطة صلاحية إدارة المواقع.
+- `hidden_columns` تُحفظ كقائمة أعمدة مخفية من كتالوج `inventory-form` (15 عمودًا). القائمة الفارغة تعني «افتراضيات النموذج الحالية» (11 عمودًا)، والواجهة تبدأ من هذه الافتراضيات.
+- العدّادات تعتمد `is_active = true` مثل تقارير الأصول، والعدّ الكلي يضم الفروع عبر بادئة `path`.
+- سقف الخطة `FIELD_INVENTORY_MAX_ASSETS` (الافتراضي 2000، ومنصوص في `backend/.env.example`). التجاوز يمنع التصدير برسالة `FIELD_INVENTORY_TOO_MANY_ASSETS` ولا يقصّ الصفوف.
+- التحذيرات: `LOCATION_INACTIVE`، `LOCATION_MOVED` (بمقارنة `path_snapshot` بالمسار الحالي)، `LOCATION_EMPTY`، `PLAN_EMPTY`، وتجاوز السقف.
+
+### 10.4 التحقق المنفَّذ
+
+- `backend`: بناء TypeScript ناجح، و`field-inventory-plan.integration.spec.ts` = 8 اختبارات ناجحة (الفلتر، العدّادات، CRUD، عزل المستأجر، الأعمدة، السقف، المعاينة، التحذيرات، تصدير PDF).
+- انحدار: `location-filter` و`asset.integration` و`export.integration` و`report-export-content` و`report-center` و`search.integration` و`reporting.integration` و`security.integration` ناجحة.
+- `web`: `tsc --noEmit` ناجح، و133 اختبار Vitest ناجح، وبناء Next.js الإنتاجي ناجح مع المسار `/field-inventory`.
+- الترحيل `023` يُطبَّق داخل أداة الاختبار `backend/test/support/db.harness.ts`، ما يضمن اختبار RLS والجداول الجديدة فعليًا.
+
+### 10.5 المتبقي (خارج v1)
+
+- محرر السحب وإعادة الترتيب وحفظ تنسيق لكل قالب (Phase 3).
+- PDF-as-preview والمطابقة الحرفية بكسل-بكسل.
+- الصفوف الفارغة لكل موقع، وحالة `printed` التلقائية.
+- تطبيق الترحيل `023` على بيئة النشر ثم التحقق الحي.
+
+> **ملاحظة صلاحيات تشغيلية:** كتالوج الأدوار الحالي يمنح «فريق الجرد» (`Inventory Team`) `inventory.view` فقط من صلاحيات هذه الميزة، بينما الإنشاء يحتاج `inventory.create` والطباعة تحتاج `export.inventory`. لذلك يستطيع الفريق فتح الخطط ومعاينتها، لكن إنشاءها/طباعتها يحتاج منحًا صريحًا من مدير النظام بحسب D7.
