@@ -20,7 +20,7 @@ export interface MobileInventorySnapshotRecord {
   result: InventoryResult; inventory_date: string | null; notes: string | null; is_verified: boolean; updated_at: string | null;
 }
 export interface MobileInventorySnapshot { cycle: InventoryCycle; records: MobileInventorySnapshotRecord[]; }
-export interface RecordCountInput { actual_quantity: number | null; actual_location_id?: string | null; actual_status_id?: string | null; actual_employee_id?: string | null; notes?: string | null; }
+export interface RecordCountInput { actual_quantity: number | null; actual_location_id?: string | null; actual_status_id?: string | null; actual_employee_id?: string | null; notes?: string | null; /** Field confirmation: ask the server to create a linked pending transfer proposal. */ propose_transfer?: boolean; transfer_reason?: string | null; }
 export interface CachedInventoryRecord extends MobileInventorySnapshotRecord { sync_state: OfflineSyncState; local_updated_at: string | null; }
 export interface StoredInventorySnapshot { cycle: InventoryCycle; cycle_id: string; downloaded_at: string; records: CachedInventoryRecord[]; }
 export interface PendingInventoryMutation { id: string; cycle_id: string; record_id: string; asset_id: string; mode: OfflineMutationMode; payload: RecordCountInput; base_updated_at: string | null; queued_at: string; attempts: number; last_error?: string | null; }
