@@ -27,7 +27,12 @@ import { contentDisposition } from '../export/content-disposition';
 
 const FORMATS: ExportFormat[] = ['csv', 'xlsx', 'pdf'];
 
-type Body = Record<string, unknown>;
+/**
+ * Must not be called `Body`: TypeScript would then emit the imported `@Body`
+ * decorator as the parameter metatype, and the global ValidationPipe (whitelist
+ * + forbidNonWhitelisted) would reject every property in the request.
+ */
+type PlanBody = Record<string, unknown>;
 
 @Throttle({ default: { limit: 20, ttl: 60_000 } })
 @Controller('field-inventory-plans')
@@ -48,7 +53,7 @@ export class FieldInventoryPlanController {
   /** Live per-location counters for the locations currently checked on screen. */
   @Post('counts')
   @RequirePermission('inventory.view')
-  counts(@Body() body: Body, @CurrentUser() user: RequestUser) {
+  counts(@Body() body: PlanBody, @CurrentUser() user: RequestUser) {
     return this.plans.counts(user.tenant_id, body.location_ids, body.include_sub_locations);
   }
 
@@ -61,7 +66,7 @@ export class FieldInventoryPlanController {
 
   @Post()
   @RequirePermission('inventory.create')
-  create(@Body() body: Body, @CurrentUser() user: RequestUser) {
+  create(@Body() body: PlanBody, @CurrentUser() user: RequestUser) {
     return this.plans.create(user.tenant_id, user.sub, {
       title: body.title,
       planned_date: body.planned_date,
@@ -143,7 +148,7 @@ export class FieldInventoryPlanController {
 
   @Patch(':id')
   @RequirePermission('inventory.create')
-  update(@Param('id') id: string, @Body() body: Body, @CurrentUser() user: RequestUser) {
+  update(@Param('id') id: string, @Body() body: PlanBody, @CurrentUser() user: RequestUser) {
     assertUuid(id);
     return this.plans.update(user.tenant_id, user.sub, id, {
       title: body.title,
