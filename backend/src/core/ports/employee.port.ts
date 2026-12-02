@@ -10,6 +10,8 @@ export interface CreateEmployeeInput {
   department?: string | null;
   phone?: string | null;
   email?: string | null;
+  job_title?: string | null;
+  employee_code?: string | null;
 }
 
 export interface UpdateEmployeeInput {
@@ -17,6 +19,8 @@ export interface UpdateEmployeeInput {
   department?: string | null;
   phone?: string | null;
   email?: string | null;
+  job_title?: string | null;
+  employee_code?: string | null;
 }
 
 export interface EmployeePort {

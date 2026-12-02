@@ -17,6 +17,9 @@ export interface LocationNode {
   path: string;
   full_path: string;
   level_number: number;
+  responsible_person?: string | null;
+  contact_info?: string | null;
+  description?: string | null;
   is_active: boolean;
 }
 
@@ -41,6 +44,9 @@ export function mapLocation(raw: unknown): LocationNode | null {
     path: String(r.path ?? ''),
     full_path: String(r.full_path ?? r.name ?? ''),
     level_number: Number(r.level_number ?? 0),
+    responsible_person: r.responsible_person == null ? null : String(r.responsible_person),
+    contact_info: r.contact_info == null ? null : String(r.contact_info),
+    description: r.description == null ? null : String(r.description),
     is_active: r.is_active !== false,
   };
 }
@@ -54,6 +60,9 @@ export interface CreateLocationInput {
   name: string;
   location_type?: LocationType;
   parent_id?: string | null;
+  responsible_person?: string;
+  contact_info?: string;
+  description?: string;
 }
 
 export async function createLocation(input: CreateLocationInput): Promise<LocationNode> {
@@ -61,6 +70,9 @@ export async function createLocation(input: CreateLocationInput): Promise<Locati
     name: input.name.trim(),
     location_type: input.location_type,
     ...(input.parent_id ? { parent_id: input.parent_id } : {}),
+    ...(input.responsible_person ? { responsible_person: input.responsible_person } : {}),
+    ...(input.contact_info ? { contact_info: input.contact_info } : {}),
+    ...(input.description ? { description: input.description } : {}),
   });
   const mapped = mapLocation(raw);
   if (!mapped) throw new Error('Unexpected server response');
@@ -69,7 +81,13 @@ export async function createLocation(input: CreateLocationInput): Promise<Locati
 
 export async function updateLocation(
   id: string,
-  input: { name?: string; location_type?: LocationType },
+  input: {
+    name?: string;
+    location_type?: LocationType;
+    responsible_person?: string;
+    contact_info?: string;
+    description?: string;
+  },
 ): Promise<LocationNode> {
   const raw = await http.patch<unknown>(`/locations/${id}`, input);
   const mapped = mapLocation(raw);

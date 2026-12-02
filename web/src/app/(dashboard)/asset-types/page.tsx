@@ -190,6 +190,7 @@ export default function AssetTypesPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <span className="truncate text-sm font-medium text-ink">{node.name}</span>
+                    {node.code && <span className="font-mono text-xs text-ink-faint" dir="ltr">{node.code}</span>}
                     {depth > 0 && <p className="truncate text-xs text-ink-faint">{node.full_path}</p>}
                   </div>
                   <div className="flex shrink-0 items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
@@ -266,12 +267,14 @@ function AssetTypeModal({
   const { t } = useI18n();
   const [name, setName] = useState(mode === 'edit' ? node?.name ?? '' : '');
   const [parentId, setParentId] = useState(mode === 'edit' ? node?.parent_id ?? '' : '');
+  const [code, setCode] = useState(mode === 'edit' ? node?.code ?? '' : '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setName(mode === 'edit' ? node?.name ?? '' : '');
     setParentId(mode === 'edit' ? node?.parent_id ?? '' : '');
+    setCode(mode === 'edit' ? node?.code ?? '' : '');
     setError(null);
   }, [mode, node]);
 
@@ -285,8 +288,9 @@ function AssetTypeModal({
     if (name.trim().length < 2) { setError(t('assetTypes.nameTooShort')); return; }
     setSaving(true);
     try {
-      if (mode === 'edit' && node) await updateAssetType(node.id, { name: name.trim(), parent_id: parentId || null });
-      else await createAssetType({ name: name.trim(), parent_id: parent?.id ?? null });
+      const payload = { name: name.trim(), ...(code.trim() ? { code: code.trim() } : {}) };
+      if (mode === 'edit' && node) await updateAssetType(node.id, { ...payload, parent_id: parentId || null });
+      else await createAssetType({ ...payload, parent_id: parent?.id ?? null });
       onSaved(mode);
     } catch (err) {
       setError(humanError(err));
@@ -300,6 +304,9 @@ function AssetTypeModal({
       <form onSubmit={submit} className="space-y-4">
         <Field label={t('assetTypes.name')} hint={t('assetTypes.nameHint')}>
           <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus required minLength={2} />
+        </Field>
+        <Field label={t('assetTypes.code')} hint={t('assetTypes.codeHint')}>
+          <Input value={code} onChange={(e) => setCode(e.target.value)} dir="ltr" maxLength={60} />
         </Field>
         {mode === 'edit' && (
           <Field label={t('assetTypes.parent')} hint={t('assetTypes.parentHint')}>

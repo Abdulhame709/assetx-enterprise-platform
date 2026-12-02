@@ -15,6 +15,9 @@ export interface Location {
   path: string;        // materialized path (LTREE-compatible, ADR-005)
   full_path: string;   // display name
   level_number: number;
+  responsible_person: string | null;
+  contact_info: string | null;
+  description: string | null;
   is_active: boolean;
   created_at: Date;
   updated_at: Date;

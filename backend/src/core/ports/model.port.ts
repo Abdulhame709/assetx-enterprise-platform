@@ -8,12 +8,20 @@ export interface CreateModelInput {
   category_id?: string | null;
   sub_type_id?: string | null;
   name: string;
+  manufacturer?: string | null;
+  supplier?: string | null;
+  description?: string | null;
+  code?: string | null;
 }
 
 export interface UpdateModelInput {
   name?: string;
   category_id?: string | null;
   sub_type_id?: string | null;
+  manufacturer?: string | null;
+  supplier?: string | null;
+  description?: string | null;
+  code?: string | null;
 }
 
 export interface ModelPort {

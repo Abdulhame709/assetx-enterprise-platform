@@ -13,10 +13,11 @@ export class UserRepository {
 
   async create(user: Partial<User>): Promise<User> {
     const { rows } = await this.db.query<User>(
-      `INSERT INTO users (tenant_id, employee_id, username, email, password_hash, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO users (tenant_id, employee_id, username, email, full_name, department, phone, password_hash, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
-      [user.tenant_id, user.employee_id ?? null, user.username, user.email ?? null, user.password_hash, true],
+      [user.tenant_id, user.employee_id ?? null, user.username, user.email ?? null,
+        user.full_name ?? null, user.department ?? null, user.phone ?? null, user.password_hash, true],
     );
     return rows[0];
   }
@@ -80,6 +81,9 @@ export class UserRepository {
     id: string;
     username: string;
     email: string | null;
+    full_name: string | null;
+    department: string | null;
+    phone: string | null;
     employee_id: string | null;
     is_active: boolean;
     last_login: Date | null;
@@ -87,7 +91,8 @@ export class UserRepository {
     roles: Array<{ id: string; name: string }>;
   }>> {
     const { rows } = await this.db.queryAsTenant(tenantId,
-      `SELECT u.id, u.username, u.email, u.employee_id, u.is_active, u.last_login, u.created_at,
+      `SELECT u.id, u.username, u.email, u.full_name, u.department, u.phone,
+              u.employee_id, u.is_active, u.last_login, u.created_at,
               COALESCE(
                 jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name) ORDER BY r.name)
                 FILTER (WHERE r.id IS NOT NULL), '[]'::jsonb
@@ -104,6 +109,9 @@ export class UserRepository {
       id: string;
       username: string;
       email: string | null;
+      full_name: string | null;
+      department: string | null;
+      phone: string | null;
       employee_id: string | null;
       is_active: boolean;
       last_login: Date | null;

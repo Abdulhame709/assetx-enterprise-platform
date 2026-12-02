@@ -34,7 +34,7 @@ export default function EmployeesPage() {
   const filteredEmployees = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase(locale);
     if (!normalized) return employees;
-    return employees.filter((employee) => [employee.name, employee.department, employee.email, employee.phone]
+    return employees.filter((employee) => [employee.name, employee.department, employee.email, employee.phone, employee.job_title, employee.employee_code]
       .some((value) => value?.toLocaleLowerCase(locale).includes(normalized)));
   }, [employees, locale, query]);
   const departmentCount = new Set(employees.map((employee) => employee.department).filter(Boolean)).size;
@@ -62,6 +62,15 @@ export default function EmployeesPage() {
     {
       key: 'department', header: t('employees.department'), sortable: true,
       render: (employee) => employee.department ? <span className="inline-flex items-center gap-1.5 text-ink-muted"><Building2 className="h-3.5 w-3.5 text-ink-faint" />{employee.department}</span> : <span className="text-ink-faint">—</span>,
+    },
+    {
+      key: 'jobTitle', header: t('employees.jobTitle'),
+      render: (employee) => (employee.job_title || employee.employee_code) ? (
+        <div className="min-w-32 text-xs text-ink-muted">
+          {employee.job_title && <p className="truncate">{employee.job_title}</p>}
+          {employee.employee_code && <p className="truncate font-mono" dir="ltr">{employee.employee_code}</p>}
+        </div>
+      ) : <span className="text-ink-faint">—</span>,
     },
     {
       key: 'contact', header: t('employees.contact'),

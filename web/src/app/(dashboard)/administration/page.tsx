@@ -59,6 +59,9 @@ export default function AdministrationPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [newFullName, setNewFullName] = useState('');
+  const [newDepartment, setNewDepartment] = useState('');
+  const [newPhone, setNewPhone] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRoleIds, setNewRoleIds] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
@@ -122,6 +125,9 @@ export default function AdministrationPage() {
   const openAdd = () => {
     setNewUsername('');
     setNewEmail('');
+    setNewFullName('');
+    setNewDepartment('');
+    setNewPhone('');
     setNewPassword('');
     setNewRoleIds([]);
     setCreateError(null);
@@ -135,7 +141,15 @@ export default function AdministrationPage() {
     setCreating(true);
     setCreateError(null);
     try {
-      await createAdminUser({ username, email: newEmail.trim() || undefined, password: newPassword, role_ids: newRoleIds });
+      await createAdminUser({
+        username,
+        email: newEmail.trim() || undefined,
+        password: newPassword,
+        role_ids: newRoleIds,
+        full_name: newFullName.trim() || undefined,
+        department: newDepartment.trim() || undefined,
+        phone: newPhone.trim() || undefined,
+      });
       setAddOpen(false);
       toast.success(t('module.adminUserCreated'), username);
       await load();
@@ -207,7 +221,13 @@ export default function AdministrationPage() {
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="min-w-0">
                               <p className="font-semibold text-ink">{user.username}</p>
+                              {user.full_name && <p className="text-sm text-ink">{user.full_name}</p>}
                               <p className="text-xs text-ink-muted">{user.email ?? t('module.adminNoEmail')} · {t('module.adminLastLogin')}: {formatDate(user.last_login)}</p>
+                              {(user.department || user.phone) && (
+                                <p className="text-xs text-ink-muted">
+                                  {[user.department, user.phone].filter(Boolean).join(' · ')}
+                                </p>
+                              )}
                               <div className="mt-2 flex flex-wrap gap-1.5">
                                 {user.roles.length ? user.roles.map((role) => <span key={role.id} className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand">{label(role.name)}</span>) : <span className="text-xs text-ink-faint">{t('module.adminNoRoles')}</span>}
                               </div>
@@ -277,6 +297,15 @@ export default function AdministrationPage() {
           </Field>
           <Field label={t('module.adminEmail')}>
             <Input type="email" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} aria-label={t('module.adminEmail')} dir="ltr" autoComplete="off" maxLength={254} />
+          </Field>
+          <Field label={t('module.adminFullName')}>
+            <Input value={newFullName} onChange={(event) => setNewFullName(event.target.value)} aria-label={t('module.adminFullName')} maxLength={120} />
+          </Field>
+          <Field label={t('module.adminDepartment')}>
+            <Input value={newDepartment} onChange={(event) => setNewDepartment(event.target.value)} aria-label={t('module.adminDepartment')} maxLength={120} />
+          </Field>
+          <Field label={t('module.adminPhone')}>
+            <Input value={newPhone} onChange={(event) => setNewPhone(event.target.value)} aria-label={t('module.adminPhone')} dir="ltr" maxLength={40} />
           </Field>
           <Field label={t('module.adminPassword')} hint={t('module.adminPasswordHint')}>
             <div className="flex gap-2">

@@ -31,9 +31,11 @@ export class LocationRepository implements LocationPort {
       : input.name;
 
     const { rows } = await this.db.query<Location>(
-      `INSERT INTO locations (tenant_id, parent_id, name, location_type, path, full_path, level_number)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [input.tenant_id, input.parent_id ?? null, input.name, input.location_type ?? 'room', path, fullPath, level],
+      `INSERT INTO locations (tenant_id, parent_id, name, location_type, path, full_path, level_number,
+                              responsible_person, contact_info, description)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [input.tenant_id, input.parent_id ?? null, input.name, input.location_type ?? 'room', path, fullPath, level,
+        input.responsible_person ?? null, input.contact_info ?? null, input.description ?? null],
     );
     return rows[0];
   }
@@ -90,6 +92,15 @@ export class LocationRepository implements LocationPort {
               location_type = CASE WHEN target.id = $1::uuid
                                    THEN COALESCE($7::text, target.location_type)
                                    ELSE target.location_type END,
+              responsible_person = CASE WHEN target.id = $1::uuid
+                                        THEN COALESCE($8::text, target.responsible_person)
+                                        ELSE target.responsible_person END,
+              contact_info = CASE WHEN target.id = $1::uuid
+                                  THEN COALESCE($9::text, target.contact_info)
+                                  ELSE target.contact_info END,
+              description = CASE WHEN target.id = $1::uuid
+                                 THEN COALESCE($10::text, target.description)
+                                 ELSE target.description END,
               path = tree.new_path,
               full_path = tree.new_full_path,
               level_number = tree.new_level,
@@ -97,7 +108,8 @@ export class LocationRepository implements LocationPort {
          FROM tree
         WHERE target.id = tree.id AND target.tenant_id = $2
         RETURNING target.*`,
-      [id, tenantId, nextPath, nextFullPath, nextLevel, nextName, input.location_type ?? null],
+      [id, tenantId, nextPath, nextFullPath, nextLevel, nextName, input.location_type ?? null,
+        input.responsible_person ?? null, input.contact_info ?? null, input.description ?? null],
     );
     return rows.find((location) => location.id === id) ?? null;
   }

@@ -7,7 +7,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Select } from '@/components/ui/form';
+import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { humanError } from '@/lib/api/errors';
 import { createLocation, updateLocation, LocationNode, LocationType } from '../api';
 import type { LocationTypeOption } from '@/features/location-types/api';
@@ -28,6 +28,9 @@ export function LocationFormModal({ open, mode, parent, node, locationTypes, onC
   const { t, locale } = useI18n();
   const [name, setName] = useState('');
   const [type, setType] = useState<LocationType>('');
+  const [responsiblePerson, setResponsiblePerson] = useState('');
+  const [contactInfo, setContactInfo] = useState('');
+  const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -40,6 +43,9 @@ export function LocationFormModal({ open, mode, parent, node, locationTypes, onC
   useEffect(() => {
     if (!open) return;
     setName(mode === 'edit' ? node?.name ?? '' : '');
+    setResponsiblePerson(mode === 'edit' ? node?.responsible_person ?? '' : '');
+    setContactInfo(mode === 'edit' ? node?.contact_info ?? '' : '');
+    setDescription(mode === 'edit' ? node?.description ?? '' : '');
     const current = mode === 'edit' ? node?.location_type : null;
     const preferred = current
       ?? (parent?.location_type === 'building' ? availableTypes.find((item) => item.code === 'room')?.code : null)
@@ -66,10 +72,15 @@ export function LocationFormModal({ open, mode, parent, node, locationTypes, onC
     if (!type) { setError(t('locationForm.typeRequired')); return; }
     setSaving(true);
     try {
+      const descriptive = {
+        responsible_person: responsiblePerson.trim() || undefined,
+        contact_info: contactInfo.trim() || undefined,
+        description: description.trim() || undefined,
+      };
       if (mode === 'edit' && node) {
-        await updateLocation(node.id, { name: name.trim(), location_type: type });
+        await updateLocation(node.id, { name: name.trim(), location_type: type, ...descriptive });
       } else {
-        await createLocation({ name: name.trim(), location_type: type, parent_id: mode === 'create-child' ? parent?.id ?? null : null });
+        await createLocation({ name: name.trim(), location_type: type, parent_id: mode === 'create-child' ? parent?.id ?? null : null, ...descriptive });
       }
       onSaved();
       onClose();
@@ -94,6 +105,15 @@ export function LocationFormModal({ open, mode, parent, node, locationTypes, onC
           </Select>
         </Field>
         {availableTypes.length === 0 && <p className="text-sm text-danger">{t('locationForm.noTypes')}</p>}
+        <Field label={t('locationForm.responsiblePerson')} hint={t('locationForm.responsiblePersonHint')}>
+          <Input value={responsiblePerson} onChange={(e) => setResponsiblePerson(e.target.value)} maxLength={120} />
+        </Field>
+        <Field label={t('locationForm.contactInfo')} hint={t('locationForm.contactInfoHint')}>
+          <Input value={contactInfo} onChange={(e) => setContactInfo(e.target.value)} maxLength={200} />
+        </Field>
+        <Field label={t('locationForm.description')}>
+          <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={1000} />
+        </Field>
         {error && <p className="text-sm text-danger" role="alert">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" size="sm" onClick={onClose}>{t('locationForm.cancel')}</Button>

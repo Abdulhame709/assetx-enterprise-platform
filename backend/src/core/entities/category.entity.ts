@@ -9,6 +9,7 @@ export interface Category {
   parent_id: string | null;
   full_path: string | null;
   level_number: number | null;
+  code: string | null;
   is_active: boolean;
   created_at: Date;
   updated_at: Date;

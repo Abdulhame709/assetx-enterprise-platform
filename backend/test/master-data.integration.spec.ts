@@ -177,4 +177,66 @@ describe('Master Data — integration (real PostgreSQL + RLS)', () => {
     await expect(statuses.create({ tenant_id: h.tenantA, name: 'Bad color', color: 'blue' })).rejects.toThrow('COLOR_INVALID');
     expect(await statuses.getById(created.id, h.tenantB)).toBeNull();
   });
+
+  // ---------- WPF parity (022) exposed through the typed contracts ----------
+  it('WPF fields — location persists responsible person, contact info and description on create and update', async () => {
+    const created = await h.locations.create({
+      tenant_id: h.tenantA,
+      name: 'WPF Wing',
+      responsible_person: 'Sara Ali',
+      contact_info: 'ext. 214',
+      description: 'West wing store',
+    });
+    expect(created).toMatchObject({
+      responsible_person: 'Sara Ali', contact_info: 'ext. 214', description: 'West wing store',
+    });
+
+    const updated = await h.locations.update(created.id, h.tenantA, { description: 'Renovated store' });
+    expect(updated?.description).toBe('Renovated store');
+    // Unspecified descriptive fields survive an unrelated update.
+    expect(updated?.responsible_person).toBe('Sara Ali');
+  });
+
+  it('WPF fields — category, model, employee and status persist their 022 columns', async () => {
+    const category = await h.categories.create({ tenant_id: h.tenantA, name: 'WPF Category', code: 'CAT-WPF' });
+    expect(category.code).toBe('CAT-WPF');
+    expect((await h.categories.update(category.id, h.tenantA, { code: 'CAT-WPF-2' }))?.code).toBe('CAT-WPF-2');
+
+    const model = await h.models.create({
+      tenant_id: h.tenantA, name: 'WPF Model', manufacturer: 'Dell', supplier: 'Local Supplier',
+      description: '14-inch business laptop', code: 'MDL-14',
+    });
+    expect(model).toMatchObject({
+      manufacturer: 'Dell', supplier: 'Local Supplier', description: '14-inch business laptop', code: 'MDL-14',
+    });
+    const updatedModel = await h.models.update(model.id, h.tenantA, { supplier: 'Second Supplier' });
+    expect(updatedModel?.supplier).toBe('Second Supplier');
+    expect(updatedModel?.manufacturer).toBe('Dell');
+
+    const employee = await h.employees.create({
+      tenant_id: h.tenantA, name: 'WPF Employee', job_title: 'Support Engineer', employee_code: 'EMP-900',
+    });
+    expect(employee).toMatchObject({ job_title: 'Support Engineer', employee_code: 'EMP-900' });
+
+    const statuses = new StatusService(new StatusRepository(h.db), h.db, h.audit);
+    const status = await statuses.create({
+      tenant_id: h.tenantA, name: 'WPF Status', color: '#0ea5e9', code: 'WPF-STATUS', description: 'Parity check',
+    });
+    expect(status).toMatchObject({ code: 'WPF-STATUS', description: 'Parity check' });
+  });
+
+  it('WPF fields — user creation persists full name, department and phone and /me returns them', async () => {
+    const registered = await h.auth.register({
+      tenantId: h.tenantA,
+      username: 'wpf.operator',
+      password: 'WpfOperator!2345',
+      full_name: 'WPF Operator',
+      department: 'Operations',
+      phone: '0550000000',
+    });
+    const profile = await h.users.me(registered.user.id);
+    expect(profile).toMatchObject({
+      username: 'wpf.operator', full_name: 'WPF Operator', department: 'Operations', phone: '0550000000',
+    });
+  });
 });

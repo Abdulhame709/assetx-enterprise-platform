@@ -18,9 +18,10 @@ export class EmployeeRepository implements EmployeePort {
 
   async create(input: CreateEmployeeInput): Promise<Employee> {
     const { rows } = await this.db.query<Employee>(
-      `INSERT INTO employees (tenant_id, name, department, phone, email)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [input.tenant_id, input.name, input.department ?? null, input.phone ?? null, input.email ?? null],
+      `INSERT INTO employees (tenant_id, name, department, phone, email, job_title, employee_code)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [input.tenant_id, input.name, input.department ?? null, input.phone ?? null, input.email ?? null,
+        input.job_title ?? null, input.employee_code ?? null],
     );
     return rows[0];
   }
@@ -32,10 +33,13 @@ export class EmployeeRepository implements EmployeePort {
          department = COALESCE($4, department),
          phone = COALESCE($5, phone),
          email = COALESCE($6, email),
+         job_title = COALESCE($7, job_title),
+         employee_code = COALESCE($8, employee_code),
          updated_at = now()
        WHERE id = $1 AND tenant_id = $2 AND is_active = true
        RETURNING *`,
-      [id, tenantId, input.name ?? null, input.department ?? null, input.phone ?? null, input.email ?? null],
+      [id, tenantId, input.name ?? null, input.department ?? null, input.phone ?? null, input.email ?? null,
+        input.job_title ?? null, input.employee_code ?? null],
     );
     return rows[0] ?? null;
   }

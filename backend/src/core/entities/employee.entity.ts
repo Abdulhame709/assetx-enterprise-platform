@@ -10,6 +10,8 @@ export interface Employee {
   department: string | null;
   phone: string | null;
   email: string | null;
+  job_title: string | null;
+  employee_code: string | null;
   is_active: boolean;
   created_at: Date;
   updated_at: Date;

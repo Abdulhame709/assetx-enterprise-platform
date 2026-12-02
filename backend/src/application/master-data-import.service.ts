@@ -25,7 +25,23 @@ export interface MasterDataImportPreview {
 }
 export interface MasterDataImportResult extends MasterDataImportPreview { imported: number; updated: number; skipped: number; }
 
-type ParsedRow = { row: number; name: string; parent?: string; location_type?: LocationType; color?: string; department?: string; phone?: string; email?: string; update_id?: string; };
+type ParsedRow = {
+  row: number;
+  name: string;
+  parent?: string;
+  location_type?: LocationType;
+  color?: string;
+  department?: string;
+  phone?: string;
+  email?: string;
+  code?: string;
+  description?: string;
+  responsible_person?: string;
+  contact_info?: string;
+  job_title?: string;
+  employee_code?: string;
+  update_id?: string;
+};
 type LocationType = 'building' | 'room' | 'warehouse' | 'workshop' | 'outdoor';
 
 interface ExistingIndex {
@@ -39,21 +55,41 @@ interface ExistingIndex {
 }
 
 const RESOURCE_CONFIG: Record<MasterDataImportResource, { sheet: string; headers: string[]; sample: Array<string | number> }> = {
-  categories: { sheet: 'أنواع الأصول', headers: ['اسم النوع', 'النوع الأب'], sample: ['مثال: أجهزة تقنية', ''] },
-  locations: { sheet: 'المواقع', headers: ['اسم الموقع', 'الموقع الأب', 'نوع الموقع'], sample: ['مثال: المقر الرئيسي', '', 'building'] },
-  statuses: { sheet: 'حالات الأصول', headers: ['اسم الحالة', 'اللون'], sample: ['مثال: متاح', '#16a34a'] },
-  employees: { sheet: 'الموظفون', headers: ['اسم الموظف', 'القسم', 'الهاتف', 'البريد الإلكتروني'], sample: ['مثال: أحمد محمد', 'تقنية المعلومات', '0500000000', 'ahmad@example.com'] },
+  categories: { sheet: 'أنواع الأصول', headers: ['اسم النوع', 'النوع الأب', 'الكود'], sample: ['مثال: أجهزة تقنية', '', 'IT-EQ'] },
+  locations: {
+    sheet: 'المواقع',
+    headers: ['اسم الموقع', 'الموقع الأب', 'نوع الموقع', 'المسؤول', 'بيانات التواصل', 'الوصف'],
+    sample: ['مثال: المقر الرئيسي', '', 'building', 'م. أحمد', 'هاتف: 0500000000', 'وصف مختصر للموقع'],
+  },
+  statuses: { sheet: 'حالات الأصول', headers: ['اسم الحالة', 'اللون', 'الكود', 'الوصف'], sample: ['مثال: متاح', '#16a34a', 'AVAILABLE', 'الجهاز جاهز للتشغيل'] },
+  employees: {
+    sheet: 'الموظفون',
+    headers: ['اسم الموظف', 'القسم', 'الهاتف', 'البريد الإلكتروني', 'المسمى الوظيفي', 'كود الموظف'],
+    sample: ['مثال: أحمد محمد', 'تقنية المعلومات', '0500000000', 'ahmad@example.com', 'مهندس دعم', 'EMP-001'],
+  },
 };
 
 const HEADER_ALIASES: Record<MasterDataImportResource, Record<string, string>> = {
-  categories: { name: 'name', 'category name': 'name', 'asset type': 'name', 'اسم النوع': 'name', 'اسم التصنيف': 'name', 'نوع الأصل': 'name', 'النوع الأب': 'parent', 'التصنيف الأب': 'parent', 'الفئة الأب': 'parent', parent: 'parent', 'parent category': 'parent' },
-  locations: { name: 'name', location: 'name', 'location name': 'name', 'اسم الموقع': 'name', 'الموقع الأب': 'parent', 'الموقع الرئيسي': 'parent', parent: 'parent', 'parent location': 'parent', location_type: 'location_type', 'location type': 'location_type', 'نوع الموقع': 'location_type' },
-  statuses: { name: 'name', status: 'name', 'status name': 'name', 'اسم الحالة': 'name', color: 'color', colour: 'color', اللون: 'color' },
-  employees: { name: 'name', employee: 'name', 'employee name': 'name', 'اسم الموظف': 'name', department: 'department', القسم: 'department', phone: 'phone', mobile: 'phone', الهاتف: 'phone', الجوال: 'phone', email: 'email', 'e-mail': 'email', 'البريد الإلكتروني': 'email', 'البريد الالكتروني': 'email' },
+  categories: { name: 'name', 'category name': 'name', 'asset type': 'name', 'اسم النوع': 'name', 'اسم التصنيف': 'name', 'نوع الأصل': 'name', 'النوع الأب': 'parent', 'التصنيف الأب': 'parent', 'الفئة الأب': 'parent', parent: 'parent', 'parent category': 'parent', code: 'code', 'الكود': 'code', 'كود النوع': 'code', 'كود التصنيف': 'code' },
+  locations: { name: 'name', location: 'name', 'location name': 'name', 'اسم الموقع': 'name', 'الموقع الأب': 'parent', 'الموقع الرئيسي': 'parent', parent: 'parent', 'parent location': 'parent', location_type: 'location_type', 'location type': 'location_type', 'نوع الموقع': 'location_type', responsible_person: 'responsible_person', 'المسؤول': 'responsible_person', 'مسؤول الموقع': 'responsible_person', contact_info: 'contact_info', 'بيانات التواصل': 'contact_info', 'معلومات التواصل': 'contact_info', description: 'description', 'الوصف': 'description', 'وصف الموقع': 'description' },
+  statuses: { name: 'name', status: 'name', 'status name': 'name', 'اسم الحالة': 'name', color: 'color', colour: 'color', 'اللون': 'color', code: 'code', 'الكود': 'code', 'كود الحالة': 'code', description: 'description', 'الوصف': 'description', 'وصف الحالة': 'description' },
+  employees: { name: 'name', employee: 'name', 'employee name': 'name', 'اسم الموظف': 'name', department: 'department', 'القسم': 'department', phone: 'phone', mobile: 'phone', 'الهاتف': 'phone', 'الجوال': 'phone', email: 'email', 'e-mail': 'email', 'البريد الإلكتروني': 'email', 'البريد الالكتروني': 'email', job_title: 'job_title', 'المسمى الوظيفي': 'job_title', 'الوظيفة': 'job_title', employee_code: 'employee_code', 'كود الموظف': 'employee_code', 'الرقم الوظيفي': 'employee_code' },
 };
 
 const LOCATION_TYPES: Record<string, LocationType> = { building: 'building', 'مبنى': 'building', room: 'room', 'غرفة': 'room', warehouse: 'warehouse', 'مستودع': 'warehouse', workshop: 'workshop', 'ورشة': 'workshop', outdoor: 'outdoor', 'خارجي': 'outdoor' };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Guard the descriptive WPF columns against oversized cells before hitting the database. */
+function assertFieldLength(
+  issues: MasterDataImportIssue[], row: number, field: string, value: string, max: number,
+): void {
+  if (value.length > max) {
+    issues.push({
+      row, field, code: 'IMPORT_FIELD_TOO_LONG',
+      message: `قيمة الحقل «${field}» أطول من الحد المسموح (${max} حرفًا).`,
+    });
+  }
+}
 
 function key(value: string): string { return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase(); }
 function text(value: unknown): string {
@@ -112,38 +148,78 @@ export class MasterDataImportService {
         if (safeResource === 'categories') {
           const parentId = row.parent ? categoryMap.get(key(row.parent)) : undefined;
           if (row.update_id) {
-            await this.categories.update(row.update_id, tenantId, { name: row.name, parent_id: parentId ?? null });
+            await this.categories.update(row.update_id, tenantId, { name: row.name, parent_id: parentId ?? null, code: row.code ?? null });
             updated += 1;
           } else {
-            const created = await this.categories.create({ tenant_id: tenantId, name: row.name, parent_id: parentId ?? null });
+            const created = await this.categories.create({ tenant_id: tenantId, name: row.name, parent_id: parentId ?? null, code: row.code ?? null });
             categoryMap.set(key(created.name), created.id);
             imported += 1;
           }
         } else if (safeResource === 'locations') {
           const parentId = row.parent ? locationMap.get(key(row.parent)) : undefined;
           if (row.update_id) {
-            await this.locations.update(row.update_id, tenantId, { name: row.name, location_type: row.location_type });
+            await this.locations.update(row.update_id, tenantId, {
+              name: row.name,
+              location_type: row.location_type,
+              responsible_person: row.responsible_person ?? null,
+              contact_info: row.contact_info ?? null,
+              description: row.description ?? null,
+            });
             updated += 1;
           } else {
-            const created = await this.locations.create({ tenant_id: tenantId, name: row.name, parent_id: parentId ?? null, location_type: row.location_type });
+            const created = await this.locations.create({
+              tenant_id: tenantId,
+              name: row.name,
+              parent_id: parentId ?? null,
+              location_type: row.location_type,
+              responsible_person: row.responsible_person ?? null,
+              contact_info: row.contact_info ?? null,
+              description: row.description ?? null,
+            });
             locationMap.set(key(created.name), created.id);
             locationMap.set(key(created.full_path), created.id);
             imported += 1;
           }
         } else if (safeResource === 'statuses') {
           if (row.update_id) {
-            await this.statuses.update(row.update_id, tenantId, { name: row.name, color: row.color ?? null });
+            await this.statuses.update(row.update_id, tenantId, {
+              name: row.name,
+              color: row.color ?? null,
+              code: row.code ?? null,
+              description: row.description ?? null,
+            });
             updated += 1;
           } else {
-            await this.statuses.create({ tenant_id: tenantId, name: row.name, color: row.color ?? null });
+            await this.statuses.create({
+              tenant_id: tenantId,
+              name: row.name,
+              color: row.color ?? null,
+              code: row.code ?? null,
+              description: row.description ?? null,
+            });
             imported += 1;
           }
         } else {
           if (row.update_id) {
-            await this.employees.update(row.update_id, tenantId, { name: row.name, department: row.department ?? null, phone: row.phone ?? null, email: row.email ?? null });
+            await this.employees.update(row.update_id, tenantId, {
+              name: row.name,
+              department: row.department ?? null,
+              phone: row.phone ?? null,
+              email: row.email ?? null,
+              job_title: row.job_title ?? null,
+              employee_code: row.employee_code ?? null,
+            });
             updated += 1;
           } else {
-            await this.employees.create({ tenant_id: tenantId, name: row.name, department: row.department ?? null, phone: row.phone ?? null, email: row.email ?? null });
+            await this.employees.create({
+              tenant_id: tenantId,
+              name: row.name,
+              department: row.department ?? null,
+              phone: row.phone ?? null,
+              email: row.email ?? null,
+              job_title: row.job_title ?? null,
+              employee_code: row.employee_code ?? null,
+            });
             imported += 1;
           }
         }
@@ -210,9 +286,21 @@ export class MasterDataImportService {
         if (mode === 'update' && !updateId) errors.push({ row: rowNumber, field: 'name', code: 'IMPORT_UPDATE_TARGET_NOT_FOUND', message: 'لا يوجد موقع نشط مطابق للتحديث (الاسم والموقع الأب).' });
         const typeText = value('location_type'); const locationType = typeText ? LOCATION_TYPES[key(typeText)] : undefined;
         if (typeText && !locationType) errors.push({ row: rowNumber, field: 'location_type', code: 'IMPORT_LOCATION_TYPE_INVALID', message: 'نوع الموقع غير صالح. استخدم building أو room أو warehouse أو workshop أو outdoor.' });
+        const responsiblePerson = value('responsible_person');
+        const contactInfo = value('contact_info');
+        const description = value('description');
+        assertFieldLength(errors, rowNumber, 'responsible_person', responsiblePerson, 120);
+        assertFieldLength(errors, rowNumber, 'contact_info', contactInfo, 200);
+        assertFieldLength(errors, rowNumber, 'description', description, 1000);
         if (errors.length === before) {
           if (mode === 'create') { locationKeys.add(uniqueKey); parentNames.add(normalizedName); }
-          rows.push({ row: rowNumber, name, parent: parent || undefined, location_type: locationType, update_id: updateId });
+          rows.push({
+            row: rowNumber, name, parent: parent || undefined, location_type: locationType,
+            responsible_person: responsiblePerson || undefined,
+            contact_info: contactInfo || undefined,
+            description: description || undefined,
+            update_id: updateId,
+          });
         }
       } else if (resource === 'categories') {
         const parentKey = key(parent);
@@ -221,9 +309,11 @@ export class MasterDataImportService {
         const updateId = mode === 'update' ? existing.idsByKey.get(uniqueKey) : undefined;
         if (mode === 'create' && categoryKeys.has(uniqueKey)) errors.push({ row: rowNumber, field: 'name', code: 'IMPORT_DUPLICATE', message: 'يوجد نوع أصل نشط بالاسم نفسه تحت النوع الأب نفسه.' });
         if (mode === 'update' && !updateId) errors.push({ row: rowNumber, field: 'name', code: 'IMPORT_UPDATE_TARGET_NOT_FOUND', message: 'لا يوجد نوع أصل نشط مطابق للتحديث (الاسم والنوع الأب).' });
+        const code = value('code');
+        assertFieldLength(errors, rowNumber, 'code', code, 60);
         if (errors.length === before) {
           if (mode === 'create') { categoryKeys.add(uniqueKey); parentNames.add(normalizedName); }
-          rows.push({ row: rowNumber, name, parent: parent || undefined, update_id: updateId });
+          rows.push({ row: rowNumber, name, parent: parent || undefined, code: code || undefined, update_id: updateId });
         }
       } else if (resource === 'statuses') {
         const color = value('color');
@@ -231,9 +321,17 @@ export class MasterDataImportService {
         const updateId = mode === 'update' ? existing.idsByName.get(normalizedName) : undefined;
         if (mode === 'create' && (existing.names.has(normalizedName) || fileNames.has(normalizedName))) errors.push({ row: rowNumber, field: 'name', code: 'IMPORT_DUPLICATE', message: 'توجد حالة أصل نشطة بالاسم نفسه.' });
         if (mode === 'update' && !updateId) errors.push({ row: rowNumber, field: 'name', code: 'IMPORT_UPDATE_TARGET_NOT_FOUND', message: 'لا توجد حالة أصل نشطة مطابقة للتحديث.' });
+        const code = value('code');
+        const description = value('description');
+        assertFieldLength(errors, rowNumber, 'code', code, 60);
+        assertFieldLength(errors, rowNumber, 'description', description, 1000);
         if (errors.length === before) {
           if (mode === 'create') fileNames.add(normalizedName);
-          rows.push({ row: rowNumber, name, color: color || undefined, update_id: updateId });
+          rows.push({
+            row: rowNumber, name, color: color || undefined,
+            code: code || undefined, description: description || undefined,
+            update_id: updateId,
+          });
         }
       } else {
         const email = value('email');
@@ -243,9 +341,18 @@ export class MasterDataImportService {
           : undefined;
         if (mode === 'create' && (existing.names.has(normalizedName) || fileNames.has(normalizedName))) errors.push({ row: rowNumber, field: 'name', code: 'IMPORT_DUPLICATE', message: 'يوجد موظف نشط بالاسم نفسه.' });
         if (mode === 'update' && !updateId) errors.push({ row: rowNumber, field: 'name', code: 'IMPORT_UPDATE_TARGET_NOT_FOUND', message: 'لا يوجد موظف نشط مطابق للتحديث (البريد أو الاسم).' });
+        const jobTitle = value('job_title');
+        const employeeCode = value('employee_code');
+        assertFieldLength(errors, rowNumber, 'job_title', jobTitle, 120);
+        assertFieldLength(errors, rowNumber, 'employee_code', employeeCode, 60);
         if (errors.length === before) {
           if (mode === 'create') fileNames.add(normalizedName);
-          rows.push({ row: rowNumber, name, department: value('department') || undefined, phone: value('phone') || undefined, email: email || undefined, update_id: updateId });
+          rows.push({
+            row: rowNumber, name, department: value('department') || undefined,
+            phone: value('phone') || undefined, email: email || undefined,
+            job_title: jobTitle || undefined, employee_code: employeeCode || undefined,
+            update_id: updateId,
+          });
         }
       }
     }
@@ -313,6 +420,12 @@ export class MasterDataImportService {
         if (row.department !== undefined) values.department = row.department;
         if (row.phone !== undefined) values.phone = row.phone;
         if (row.email !== undefined) values.email = row.email;
+        if (row.code !== undefined) values.code = row.code;
+        if (row.description !== undefined) values.description = row.description;
+        if (row.responsible_person !== undefined) values.responsible_person = row.responsible_person;
+        if (row.contact_info !== undefined) values.contact_info = row.contact_info;
+        if (row.job_title !== undefined) values.job_title = row.job_title;
+        if (row.employee_code !== undefined) values.employee_code = row.employee_code;
         return { row: row.row, values };
       }),
       errors,

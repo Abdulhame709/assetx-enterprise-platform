@@ -29,9 +29,9 @@ export class CategoryRepository implements CategoryPort {
     const level = parent ? (parent.level_number ?? 0) + 1 : 0;
     const fullPath = parent ? `${parent.full_path ?? ''} / ${input.name}` : input.name;
     const { rows } = await this.db.query<Category>(
-      `INSERT INTO asset_categories (tenant_id, name, parent_id, full_path, level_number)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [input.tenant_id, input.name, input.parent_id ?? null, fullPath, level],
+      `INSERT INTO asset_categories (tenant_id, name, parent_id, full_path, level_number, code)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [input.tenant_id, input.name, input.parent_id ?? null, fullPath, level, input.code ?? null],
     );
     return rows[0];
   }
@@ -70,13 +70,16 @@ export class CategoryRepository implements CategoryPort {
               parent_id = CASE WHEN target.id = $1::uuid
                                THEN CASE WHEN $5::boolean THEN $4::uuid ELSE target.parent_id END
                                ELSE target.parent_id END,
+              code = CASE WHEN target.id = $1::uuid
+                          THEN COALESCE($6::text, target.code)
+                          ELSE target.code END,
               full_path = tree.new_full_path,
               level_number = tree.new_level,
               updated_at = now()
          FROM tree
         WHERE target.id = tree.id AND target.tenant_id = $2
         RETURNING target.*`,
-      [id, tenantId, input.name ?? null, input.parent_id ?? null, parentProvided],
+      [id, tenantId, input.name ?? null, input.parent_id ?? null, parentProvided, input.code ?? null],
     );
     return rows[0] ?? null;
   }

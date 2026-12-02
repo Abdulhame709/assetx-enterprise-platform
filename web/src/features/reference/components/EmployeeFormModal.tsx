@@ -22,6 +22,8 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }: Props) {
   const [department, setDepartment] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [jobTitle, setJobTitle] = useState('');
+  const [employeeCode, setEmployeeCode] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,6 +33,8 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }: Props) {
     setDepartment(employee?.department ?? '');
     setPhone(employee?.phone ?? '');
     setEmail(employee?.email ?? '');
+    setJobTitle(employee?.job_title ?? '');
+    setEmployeeCode(employee?.employee_code ?? '');
     setError(null);
   }, [open, employee]);
 
@@ -39,7 +43,11 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }: Props) {
     if (name.trim().length < 2) { setError(t('employees.nameTooShort')); return; }
     setSaving(true);
     setError(null);
-    const input = { name: name.trim(), department: department.trim() || undefined, phone: phone.trim() || undefined, email: email.trim() || undefined };
+    const input = {
+      name: name.trim(), department: department.trim() || undefined,
+      phone: phone.trim() || undefined, email: email.trim() || undefined,
+      job_title: jobTitle.trim() || undefined, employee_code: employeeCode.trim() || undefined,
+    };
     try {
       if (employee) await updateEmployee(employee.id, input);
       else await createEmployee(input);
@@ -58,6 +66,8 @@ export function EmployeeFormModal({ open, employee, onClose, onSaved }: Props) {
       <Field label={t('employees.department')}><Input value={department} onChange={(event) => setDepartment(event.target.value)} /></Field>
       <Field label={t('employees.phone')}><Input value={phone} onChange={(event) => setPhone(event.target.value)} /></Field>
       <Field label={t('employees.email')}><Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></Field>
+      <Field label={t('employees.jobTitle')}><Input value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} maxLength={120} /></Field>
+      <Field label={t('employees.employeeCode')}><Input value={employeeCode} onChange={(event) => setEmployeeCode(event.target.value)} maxLength={60} /></Field>
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="secondary" size="sm" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" variant="primary" size="sm" loading={saving}>{t('assetForm.save')}</Button></div>
     </form>

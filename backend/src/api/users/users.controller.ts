@@ -49,6 +49,9 @@ export class UsersController {
       email: dto.email,
       password: dto.password,
       roleIds: dto.role_ids,
+      full_name: dto.full_name,
+      department: dto.department,
+      phone: dto.phone,
     });
   }
 

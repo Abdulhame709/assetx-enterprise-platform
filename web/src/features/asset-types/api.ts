@@ -11,6 +11,7 @@ export interface AssetTypeNode {
   name: string;
   full_path: string;
   level_number: number;
+  code?: string | null;
   is_active: boolean;
 }
 
@@ -30,6 +31,7 @@ export function mapAssetType(raw: unknown): AssetTypeNode | null {
     name: String(r.name ?? ''),
     full_path: String(r.full_path ?? r.name ?? ''),
     level_number: Number(r.level_number ?? 0),
+    code: r.code != null ? String(r.code) : null,
     is_active: r.is_active !== false,
   };
 }
@@ -39,17 +41,18 @@ export async function getAssetTypes(): Promise<AssetTypeNode[]> {
   return asArray(raw).map(mapAssetType).filter((c): c is AssetTypeNode => c !== null);
 }
 
-export async function createAssetType(input: { name: string; parent_id?: string | null }): Promise<AssetTypeNode> {
+export async function createAssetType(input: { name: string; parent_id?: string | null; code?: string }): Promise<AssetTypeNode> {
   const raw = await http.post<unknown>('/categories', {
     name: input.name.trim(),
     ...(input.parent_id ? { parent_id: input.parent_id } : {}),
+    ...(input.code ? { code: input.code } : {}),
   });
   const mapped = mapAssetType(raw);
   if (!mapped) throw new Error('Unexpected server response');
   return mapped;
 }
 
-export async function updateAssetType(id: string, input: { name?: string; parent_id?: string | null }): Promise<AssetTypeNode> {
+export async function updateAssetType(id: string, input: { name?: string; parent_id?: string | null; code?: string }): Promise<AssetTypeNode> {
   const raw = await http.patch<unknown>(`/categories/${id}`, input);
   const mapped = mapAssetType(raw);
   if (!mapped) throw new Error('Unexpected server response');

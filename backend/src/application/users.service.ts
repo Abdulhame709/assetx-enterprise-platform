@@ -22,6 +22,9 @@ export class UsersService {
     id: string;
     username: string;
     email: string | null;
+    full_name: string | null;
+    department: string | null;
+    phone: string | null;
     tenant_id: string;
     last_login: Date | null;
     roles: string[];
@@ -33,6 +36,9 @@ export class UsersService {
       id: user.id,
       username: user.username,
       email: user.email,
+      full_name: user.full_name,
+      department: user.department,
+      phone: user.phone,
       tenant_id: user.tenant_id,
       last_login: user.last_login,
       roles,
@@ -55,7 +61,15 @@ export class UsersService {
    */
   async createTenantUser(
     tenantId: string,
-    input: { username: string; email?: string; password: string; roleIds?: string[] },
+    input: {
+      username: string;
+      email?: string;
+      password: string;
+      roleIds?: string[];
+      full_name?: string;
+      department?: string;
+      phone?: string;
+    },
   ) {
     const roleIds = [...new Set(input.roleIds ?? [])];
     if (roleIds.length) {
@@ -67,6 +81,9 @@ export class UsersService {
       username: input.username,
       email: input.email,
       password: input.password,
+      full_name: input.full_name,
+      department: input.department,
+      phone: input.phone,
     });
     if (roleIds.length) {
       await this.users.replaceTenantUserRoles(created.user.id, tenantId, roleIds);

@@ -11,6 +11,9 @@ export interface AdminUser {
   id: string;
   username: string;
   email: string | null;
+  full_name: string | null;
+  department: string | null;
+  phone: string | null;
   employee_id: string | null;
   is_active: boolean;
   last_login: string | null;
@@ -40,6 +43,9 @@ function mapUser(raw: Record<string, unknown>): AdminUser {
     id: String(raw.id ?? ''),
     username: String(raw.username ?? ''),
     email: raw.email == null ? null : String(raw.email),
+    full_name: raw.full_name == null ? null : String(raw.full_name),
+    department: raw.department == null ? null : String(raw.department),
+    phone: raw.phone == null ? null : String(raw.phone),
     employee_id: raw.employee_id == null ? null : String(raw.employee_id),
     is_active: raw.is_active !== false,
     last_login: raw.last_login == null ? null : String(raw.last_login),
@@ -68,11 +74,17 @@ export interface NewAdminUser {
   email?: string;
   password: string;
   role_ids?: string[];
+  full_name?: string;
+  department?: string;
+  phone?: string;
 }
 
 export async function createAdminUser(input: NewAdminUser): Promise<{ id: string; username: string; role_ids: string[] }> {
   const body: Record<string, unknown> = { username: input.username, password: input.password };
   if (input.email) body.email = input.email;
+  if (input.full_name) body.full_name = input.full_name;
+  if (input.department) body.department = input.department;
+  if (input.phone) body.phone = input.phone;
   if (input.role_ids?.length) body.role_ids = input.role_ids;
   const raw = await http.post<unknown>('/users/admin/users', body);
   const value = (raw ?? {}) as Record<string, unknown>;
