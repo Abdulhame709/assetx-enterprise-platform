@@ -1,0 +1,22 @@
+# Shared verbatim by production and the isolated TLS rehearsal.
+(assetx_routes) {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	@api path /api /api/*
+	handle @api {
+		uri strip_prefix /api
+		# Do not compress/buffer event streams. Caddy replaces untrusted
+		# forwarded headers; the backend trusts exactly this one hop.
+		reverse_proxy backend:3001 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}

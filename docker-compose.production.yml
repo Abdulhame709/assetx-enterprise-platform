@@ -1,0 +1,125 @@
+# Single-host production bundle. Run with an explicit private --env-file.
+# Database credentials here belong ONLY to the restricted HTTP role.
+x-logging: &bounded-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  gateway:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    environment:
+      ASSETX_DOMAIN: ${ASSETX_DOMAIN:?ASSETX_DOMAIN is required}
+      ASSETX_PUBLIC_ORIGIN: ${ASSETX_PUBLIC_ORIGIN:?ASSETX_PUBLIC_ORIGIN must identify the public HTTPS origin}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+    ports:
+      - "${ASSETX_BIND_IP:-0.0.0.0}:${ASSETX_HTTP_PORT:-80}:80"
+      - "${ASSETX_BIND_IP:-0.0.0.0}:${ASSETX_HTTPS_PORT:-443}:443"
+    volumes:
+      - type: bind
+        source: ./ops/production/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./ops/production/routes.caddy
+        target: /etc/caddy/routes.caddy
+        read_only: true
+        bind:
+          create_host_path: false
+      - gateway_data:/data
+      - gateway_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    networks: [public, application]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 45s
+    mem_limit: 256m
+    pids_limit: 128
+    logging: *bounded-logging
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  backend:
+    image: assetx-backend:${ASSETX_RELEASE:?ASSETX_RELEASE must identify the reviewed release}
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      CORS_ORIGIN: ${ASSETX_PUBLIC_ORIGIN:?ASSETX_PUBLIC_ORIGIN must identify the public HTTPS origin}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must use the runtime role and verified TLS}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      RUN_MIGRATIONS: "false"
+      TRUST_PROXY_HOPS: "1"
+      DB_POOL_MAX: ${DB_POOL_MAX:-20}
+      DB_MIGRATOR_ROLE: ${DB_MIGRATOR_ROLE:-assetx_migrator}
+    volumes:
+      - type: bind
+        source: ${POSTGRES_CA_FILE:?POSTGRES_CA_FILE must name the database CA file}
+        target: /run/secrets/postgres-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [application, database]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    stop_grace_period: 45s
+    mem_limit: 1g
+    pids_limit: 256
+    logging: *bounded-logging
+
+  web:
+    image: assetx-web:${ASSETX_RELEASE:?ASSETX_RELEASE must identify the reviewed release}
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        API_PROXY_TARGET: http://backend:3001
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      API_PROXY_TARGET: http://backend:3001
+    networks: [application]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /app/.next/cache:rw,noexec,nosuid,uid=1000,gid=1000,mode=0700,size=128m
+    stop_grace_period: 45s
+    mem_limit: 768m
+    pids_limit: 256
+    logging: *bounded-logging
+
+networks:
+  public:
+  application:
+    internal: true
+  database:
+
+volumes:
+  gateway_data:
+  gateway_config:

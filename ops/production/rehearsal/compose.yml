@@ -1,0 +1,75 @@
+# Isolated test override, never a production deployment configuration.
+services:
+  # Never share mutable image tags between concurrent fixture projects.
+  backend:
+    image: ${COMPOSE_PROJECT_NAME:?Use the guarded rehearsal script}-backend:${ASSETX_RELEASE:?A full reviewed commit is required}
+  web:
+    image: ${COMPOSE_PROJECT_NAME:?Use the guarded rehearsal script}-web:${ASSETX_RELEASE:?A full reviewed commit is required}
+
+  gateway:
+    volumes:
+      - type: bind
+        source: ./ops/production/rehearsal/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./ops/production/Caddyfile
+        target: /etc/caddy/Production.Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+
+  database:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: assetx_fixture
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/database-admin-password
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/var/lib/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/var/lib/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+    volumes:
+      - rehearsal_database:/var/lib/postgresql
+      - type: bind
+        source: ${REHEARSAL_PRIVATE_DIR:?Use the guarded rehearsal script}/tls
+        target: /var/lib/postgresql/tls
+        read_only: true
+      - type: bind
+        source: ${REHEARSAL_PRIVATE_DIR:?Use the guarded rehearsal script}/database-admin-password
+        target: /run/secrets/database-admin-password
+        read_only: true
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "assetx_fixture"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  tools:
+    image: postgres:18-bookworm
+    profiles: [maintenance]
+    entrypoint: [bash]
+    working_dir: /workspace
+    env_file:
+      - ${REHEARSAL_PRIVATE_DIR:?Use the guarded rehearsal script}/tools.env
+    volumes:
+      - ./ops:/workspace/ops:ro
+      - ./db:/workspace/db:ro
+      - type: bind
+        source: ${POSTGRES_CA_FILE:?Use the guarded rehearsal script}
+        target: /run/secrets/postgres-ca.pem
+        read_only: true
+    networks: [database]
+
+volumes:
+  rehearsal_database:
