@@ -147,3 +147,31 @@ curl.exe https://<project>.vercel.app/health/ready
 | `No Output Directory named "public"` | لا يوجد مجلد إخراج ثابت | أبقِ `backend/public/.gitkeep` |
 | `404` على كل مسارات Netlify | محوّل Next لم يُشغَّل | تأكد من `[[plugins]] package = "@netlify/plugin-nextjs"` |
 | `401` بعد إعادة النشر | تغيّر أسرار JWT | سجّل الدخول من جديد |
+
+---
+
+## 6. حالة النشر الفعلي (2026-12-02)
+
+| المكوّن | العنوان |
+| --- | --- |
+| الويب | https://assetx-enterprise-platform.netlify.app |
+| الباكند | https://assetx-api-five.vercel.app |
+| فحص الصحة | `https://assetx-api-five.vercel.app/health/ready` → `200` |
+| مشروع Vercel | `assetx-api` (`prj_fRt6qpsUchiVszaxXQxzmgh7rW62`) |
+| موقع Netlify | `cd4a3f8d-bfae-4ef8-b96e-c2c26cfb4054` |
+| قاعدة Neon | `tiny-leaf-09083542` — Frankfurt |
+
+نتائج التحقق:
+
+- 22 ترحيلًا مطبّقًا، مستأجر `demo` مع 7 أدوار و63 صلاحية و180 ربط دور-صلاحية.
+- `/health/ready` يعيد `{"status":"ok","database":"ok"}`.
+- تسجيل الدخول من واجهة Netlify بـ`admin` ينجح وينتقل إلى `/dashboard`.
+- صفحة `/assets` تستدعي الـAPI مباشرة وتعيد قائمة (فارغة حاليًا) بحالة 200.
+- CORS: طلب `OPTIONS` من أصل Netlify يعيد `204`.
+
+أتمتة النشر:
+
+- **Vercel**: مشروع مرتبط بـGitHub (فرع الإنتاج `main`)؛ أي دفع إلى `main` ينشر إنتاجًا تلقائيًا.
+- **Netlify**: Build Hook + Webhook GitHub على حدث `push`؛ أي دفع إلى `main` يعيد البناء تلقائيًا.
+
+> قاعدة العرض فارغة من الأصول (Inspection/Inventory) لأنها لم تُبذر ببيانات تشغيلية.
