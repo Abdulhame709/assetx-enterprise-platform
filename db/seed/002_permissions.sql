@@ -24,7 +24,7 @@ BEGIN
         "inventory.view", "inventory.create", "inventory.execute", "inventory.verify", "inventory.close",
         "dashboard.view",
         "export.assets", "export.movements", "export.inventory", "export.audit", "export.dashboard",
-        "report.view", "report.export", "audit.export",
+        "report.view", "report.create", "report.delete", "report.export", "ai.use", "audit.export",
         "audit.view", "compliance.view",
         "admin.user", "admin.role",
         "notification.view", "notification.manage",
@@ -43,9 +43,11 @@ BEGIN
         "movement.view", "movement.create", "movement.approve", "movement.reject",
         "inventory.view", "inventory.create", "inventory.execute", "inventory.close", "dashboard.view",
         "export.assets", "export.movements", "export.inventory", "export.dashboard",
+        "report.view", "report.create", "report.delete", "ai.use",
         "notification.view", "search.global", "search.save",
         "maintenance.view", "maintenance.create", "maintenance.manage",
         "location.view", "location.create", "location.update", "location.delete",
+        "settings.view", "settings.update",
         "category.view", "category.create", "category.update", "category.delete",
         "model.view", "model.create", "model.update", "model.delete",
         "employee.view", "employee.create", "employee.update", "employee.delete",
@@ -55,17 +57,19 @@ BEGIN
       "Auditor": [
         "asset.view", "movement.view", "inventory.view", "inventory.verify", "dashboard.view",
         "export.assets", "export.movements", "export.inventory", "export.audit", "export.dashboard",
-        "report.view", "report.export", "audit.export", "audit.view", "compliance.view",
+        "report.view", "report.export", "ai.use", "audit.export", "audit.view", "compliance.view",
         "notification.view", "search.global", "search.save",
         "location.view", "category.view", "model.view", "employee.view", "status.view", "location_type.view"
       ],
       "Department Manager": [
         "asset.view", "movement.view", "inventory.view", "dashboard.view",
+        "report.view", "ai.use",
         "notification.view", "search.global", "search.save",
         "location.view", "category.view", "model.view", "employee.view", "status.view", "location_type.view"
       ],
       "Inventory Team": [
-        "inventory.view", "inventory.execute", "asset.view", "location.view", "status.view", "notification.view", "location_type.view"
+        "inventory.view", "inventory.execute", "asset.view", "location.view", "location_type.view",
+        "status.view", "notification.view", "report.view", "ai.use"
       ],
       "Maintenance": [
         "asset.view", "movement.view", "location.view", "status.view", "notification.view", "location_type.view",

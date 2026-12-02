@@ -72,6 +72,32 @@ jobs:
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
 
+  production-rehearsal:
+    name: Isolated production release rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout a clean disposable release
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check operational shell syntax
+        run: |
+          sh -n web/scripts/prepare-standalone.sh
+          bash -n ops/staging/backup-restore-smoke.sh
+          bash -n ops/production/release-smoke.sh
+          bash -n ops/production/rehearsal/run.sh
+      - name: Test deployment and restore refusal guards
+        run: node --test ops/production/*.test.js ops/production/rehearsal/*.test.js ops/staging/backup-restore-smoke.test.js
+      # Generated credentials, internal CA, loopback ports and a unique project
+      # only. Never use repository/environment production database secrets here.
+      - name: Build images and exercise HTTPS, PostgreSQL and recovery
+        env:
+          ALLOW_ISOLATED_REHEARSAL: "true"
+        run: bash ops/production/rehearsal/run.sh
+
   mobile:
     name: Mobile typecheck and tests
     runs-on: ubuntu-latest

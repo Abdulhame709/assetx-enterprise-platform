@@ -17,6 +17,11 @@ export interface InventoryCycle {
   end_date: string | null;
   created_at: Date;
   updated_at: Date;
+  /** Persisted snapshot scope (BR-INV-001) so the field client can recover it. */
+  scope_location_id: string | null;
+  scope_category_id: string | null;
+  include_descendants: boolean;
+  scope_all: boolean;
 }
 
 /** Scope definition for snapshot creation (BR-INV-001). */
@@ -24,6 +29,7 @@ export interface CycleScope {
   all?: boolean;
   location_id?: string;   // include descendants (LTREE)
   category_id?: string;
+  include_descendants?: boolean;
 }
 
 /** Inventory record — expected vs actual. Result is COMPUTED (ADL-006). */

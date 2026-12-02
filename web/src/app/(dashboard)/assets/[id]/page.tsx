@@ -18,13 +18,15 @@ import { humanId, formatCurrency, formatDate, formatDateTimeStamp } from '@/lib/
 import { useToast } from '@/components/ui/Toast';
 import { useCan } from '@/lib/auth/session-context';
 import { PERMISSIONS } from '@/lib/auth/permissions';
+import { getAssetLocations } from '@/features/assets/api';
+import type { AssetLocations } from '@/features/assets/types';
 import { AssetFormModal } from '@/features/assets/components/AssetFormModal';
 import { TransferAssetModal, EndOfLifeModal } from '@/features/assets/components/AssetLifecycleModals';
 import { MaintenanceOrderPanel } from '@/features/maintenance/components/MaintenanceOrderPanel';
 import { getAssetMaintenanceOrders } from '@/features/maintenance/api';
 import { useAsync } from '@/lib/use-async';
 
-type Tab = 'overview' | 'lifecycle' | 'movements' | 'maintenance' | 'audit' | 'attachments';
+type Tab = 'overview' | 'locations' | 'lifecycle' | 'movements' | 'maintenance' | 'audit' | 'attachments';
 
 const TONE: Record<string, BadgeTone> = {
   approved: 'success', pending: 'warning', rejected: 'danger',
@@ -43,6 +45,7 @@ export default function AssetDetailPage() {
   const can = useCan();
   const tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: t('assetDetail.overview') },
+    { id: 'locations', label: t('assetDetail.locations') },
     { id: 'lifecycle', label: t('assetDetail.lifecycle') },
     { id: 'movements', label: t('assetDetail.movements') },
     { id: 'maintenance', label: t('assetDetail.maintenance') },
@@ -136,6 +139,11 @@ export default function AssetDetailPage() {
                   </CardBody>
                 </Card>
               </div>
+            )}
+
+            {/* Locations & quantities */}
+            {tab === 'locations' && (
+              <AssetLocationsTab assetId={detail.id} />
             )}
 
             {/* Lifecycle */}
@@ -279,6 +287,104 @@ export default function AssetDetailPage() {
         )}
       </AsyncBoundary>
     </div>
+  );
+}
+
+function AssetLocationsTab({ assetId }: { assetId: string }) {
+  const { t, label, locale } = useI18n();
+  const state = useAsync(() => getAssetLocations(assetId), [assetId]);
+  return (
+    <Card>
+      <CardHeader title={t('assetDetail.locations')} subtitle={t('assetDetail.locationsSubtitle')} />
+      <CardBody>
+        <AsyncBoundary state={state}>
+          {(data: AssetLocations) => (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-line bg-surface-subtle p-3">
+                  <p className="text-xs text-ink-muted">{t('assetDetail.currentLocation')}</p>
+                  <p className="mt-1 text-sm font-semibold text-ink"><bdi dir="auto">{data.current.full_path ?? data.current.location_name ?? '—'}</bdi></p>
+                </div>
+                <div className="rounded-lg border border-line bg-surface-subtle p-3">
+                  <p className="text-xs text-ink-muted">{t('assetDetail.quantityAtLocation')}</p>
+                  <p className="mt-1 text-sm font-semibold text-ink">{data.current.quantity}</p>
+                </div>
+              </div>
+
+              <section>
+                <h3 className="mb-2 text-sm font-semibold text-ink">{t('assetDetail.inventorySightings')}</h3>
+                {data.inventory.length === 0 ? (
+                  <EmptyState title={t('assetDetail.noInventorySightings')} />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[44rem] text-sm">
+                      <thead>
+                        <tr className="border-b border-line text-xs text-ink-muted">
+                          <th className="px-2 py-2 text-start">{t('assetDetail.cycle')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.expectedLocation')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.actualLocation')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.expectedQuantity')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.actualQuantity')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.result')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.inventoryDate')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.inventory.map((row) => (
+                          <tr key={row.record_id} className="border-b border-line/60">
+                            <td className="px-2 py-2 font-medium text-ink">{row.cycle_year}</td>
+                            <td className="px-2 py-2 text-ink-muted"><bdi dir="auto">{row.expected_location ?? '—'}</bdi></td>
+                            <td className="px-2 py-2 text-ink-muted"><bdi dir="auto">{row.actual_location ?? '—'}</bdi></td>
+                            <td className="px-2 py-2 text-ink-muted">{row.expected_quantity ?? '—'}</td>
+                            <td className="px-2 py-2 text-ink-muted">{row.actual_quantity ?? '—'}</td>
+                            <td className="px-2 py-2"><Badge tone={row.result === 'matched' ? 'success' : row.result === 'transferred' ? 'info' : 'warning'}>{label(row.result)}</Badge></td>
+                            <td className="px-2 py-2 text-xs text-ink-faint">{row.inventory_date ? formatDate(row.inventory_date, locale) : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <h3 className="mb-2 text-sm font-semibold text-ink">{t('assetDetail.movementHistory')}</h3>
+                {data.movements.length === 0 ? (
+                  <EmptyState title={t('assetDetail.noMovements')} />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[38rem] text-sm">
+                      <thead>
+                        <tr className="border-b border-line text-xs text-ink-muted">
+                          <th className="px-2 py-2 text-start">{t('assetDetail.movementType')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.fromLocation')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.toLocation')}</th>
+                          <th className="px-2 py-2 text-start">{t('common.quantity')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.status')}</th>
+                          <th className="px-2 py-2 text-start">{t('assetDetail.date')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.movements.map((row) => (
+                          <tr key={row.id} className="border-b border-line/60">
+                            <td className="px-2 py-2 font-medium text-ink">{label(row.movement_type)}</td>
+                            <td className="px-2 py-2 text-ink-muted"><bdi dir="auto">{row.from_location ?? '—'}</bdi></td>
+                            <td className="px-2 py-2 text-ink-muted"><bdi dir="auto">{row.to_location ?? '—'}</bdi></td>
+                            <td className="px-2 py-2 text-ink-muted">{row.quantity ?? '—'}</td>
+                            <td className="px-2 py-2"><Badge tone={TONE[row.status] ?? 'neutral'}>{label(row.status)}</Badge></td>
+                            <td className="px-2 py-2 text-xs text-ink-faint">{formatDateTimeStamp(row.created_at, locale)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </AsyncBoundary>
+      </CardBody>
+    </Card>
   );
 }
 

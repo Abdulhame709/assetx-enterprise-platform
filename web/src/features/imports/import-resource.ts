@@ -13,3 +13,12 @@ export const IMPORT_RESOURCE_COLUMNS: Record<DataImportResource, Array<{ key: st
 export const IMPORT_RESOURCE_LABELS: Record<DataImportResource, string> = {
   assets: 'importData.resourceAssets', locations: 'importData.resourceLocations', categories: 'importData.resourceCategories', statuses: 'importData.resourceStatuses', employees: 'importData.resourceEmployees',
 };
+
+/** Maps backend issue fields to human labels; unknown fields fall back to the raw key. */
+export const IMPORT_FIELD_LABELS: Record<string, string> = {
+  name: 'common.name', category: 'common.type', location: 'common.location', status: 'common.status',
+  quantity: 'common.quantity', purchase_price: 'importData.purchasePrice', purchase_date: 'importData.purchaseDate',
+  employee: 'importData.employee', model: 'importData.model', notes: 'importData.notes', identifier: 'importData.identifier',
+  parent: 'importData.parent', color: 'importData.color', email: 'importData.email', phone: 'importData.phone',
+  department: 'employees.department', location_type: 'importData.locationType',
+};

@@ -14,6 +14,7 @@ export type DqLang = 'ar' | 'en';
 export type DqIssueCode =
   | 'dup_serial' | 'dup_barcode'
   | 'missing_location' | 'missing_type' | 'missing_status' | 'missing_price' | 'missing_date' | 'missing_custodian'
+  | 'missing_serial' | 'missing_barcode'
   | 'name_multi_codes' | 'name_multi_types' | 'name_embedded_code'
   | 'qty_not_positive' | 'price_negative' | 'price_high' | 'price_low' | 'date_future' | 'date_too_old'
   | 'stale'
@@ -36,6 +37,8 @@ export const ISSUE_TEXT: Record<DqIssueCode, Record<DqLang, string>> = {
   missing_price: { ar: 'سعر الشراء غير مدخل', en: 'No purchase price' },
   missing_date: { ar: 'تاريخ الشراء غير مدخل', en: 'No purchase date' },
   missing_custodian: { ar: 'الحالة تعني مسلَّم لكن لا يوجد موظف', en: 'Status implies assigned but no custodian' },
+  missing_serial: { ar: 'الرقم التسلسلي غير مدخل', en: 'No serial number' },
+  missing_barcode: { ar: 'الباركود غير مدخل', en: 'No barcode' },
   name_multi_codes: { ar: 'نفس الاسم برموز أساسية مختلفة ({count})', en: 'Same name with different base codes ({count})' },
   name_multi_types: { ar: 'نفس الاسم بأنواع مختلفة ({count})', en: 'Same name under different types ({count})' },
   name_embedded_code: { ar: 'الاسم يحتوي رمزاً قديماً ({code})', en: 'Name contains an old code ({code})' },
@@ -186,6 +189,8 @@ export function findMissingEssentials(assets: DqAsset[], ctx: MissingEssentialsC
     if (!a.status_id) issues.push({ code: 'missing_status' });
     if (!(Number(a.purchase_price) > 0)) issues.push({ code: 'missing_price' });
     if (!a.purchase_date) issues.push({ code: 'missing_date' });
+    if (!a.serial_number?.trim()) issues.push({ code: 'missing_serial' });
+    if (!a.barcode?.trim()) issues.push({ code: 'missing_barcode' });
     if (a.status_id && ctx.assignedStatusIds.has(a.status_id) && !a.employee_id) issues.push({ code: 'missing_custodian' });
     if (issues.length > 0) out.push({ item: a, issues });
   }

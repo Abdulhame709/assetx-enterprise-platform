@@ -3,7 +3,7 @@ import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "r
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { AppScreen, EmptyState, PageHeader, PrimaryButton, StatusBadge, colors } from "@/components/mobile-ui";
-import { createPendingTransferRequest, getEmployees, getLocations, getStatuses } from "@/features/assetx/api";
+import { getEmployees, getLocations, getStatuses } from "@/features/assetx/api";
 import { buildConditionNotes, dominantCondition, parseConditionNotes, statusIdByName, type CachedInventoryRecord, type EmployeeOption, type LocationOption, friendlyError } from "@/features/assetx/domain";
 import { getStoredSnapshot, queueInventoryMutation } from "@/features/assetx/offline-store";
 
@@ -49,7 +49,37 @@ export default function ActualLocationScreen() {
     if (!dominant) return null;
     try { return statusIdByName(await getStatuses(), dominant); } catch { return null; }
   }
-  async function submit() { if (!record || !selected) return; setSubmitting(true); try { const notes = `${reason.trim() || "اختلاف موقع ميداني"}\nالموقع الفعلي: ${selected.full_path}`; const breakdown = buildConditionNotes(parseConditionNotes(record.notes).counts); const recordNotes = breakdown ? `${notes}\n${breakdown}` : notes; const toStatusId = await resolveTargetStatusId(); let sentStatusName: string | null = null; if (toStatusId) { try { sentStatusName = (await getStatuses()).find((s) => s.id === toStatusId)?.name ?? null; } catch { sentStatusName = null; } } await queueInventoryMutation(String(cycleId), record.record_id, { actual_quantity: record.actual_quantity ?? record.expected_quantity ?? 1, actual_location_id: selected.id, actual_employee_id: employeeId, actual_status_id: toStatusId, notes: recordNotes }); const movement = await createPendingTransferRequest({ asset_id: record.asset_id, from_location_id: record.expected_location_id, to_location_id: selected.id, quantity: record.actual_quantity ?? record.expected_quantity, reason: reason.trim() || "اختلاف موقع ميداني", notes, to_employee_id: employeeId, to_status_id: toStatusId }); if (movement.status !== "pending") throw new Error("REQUEST_FAILED"); Alert.alert("تم إنشاء اقتراح النقل", `ما أُرسل إلى الخادم:\nالمستلم: ${selectedEmployee?.name ?? (employeeId ? "محفوظ مسبقاً" : "لم يُحدد")}\nالحالة: ${sentStatusName ?? "لم تُحدد"}\n\nالاعتماد عبر AssetX Web فقط — لم يتغير موقع الأصل تلقائياً.`, [{ text: "حسناً", onPress: () => router.back() }]); } catch (error) { Alert.alert("تعذر إنشاء الاقتراح", friendlyError(error)); } finally { setSubmitting(false); } }
+  async function submit() {
+    if (!record || !selected) return;
+    setSubmitting(true);
+    try {
+      const notes = `${reason.trim() || "اختلاف موقع ميداني"}\nالموقع الفعلي: ${selected.full_path}`;
+      const breakdown = buildConditionNotes(parseConditionNotes(record.notes).counts);
+      const recordNotes = breakdown ? `${notes}\n${breakdown}` : notes;
+      const toStatusId = await resolveTargetStatusId();
+      // The count and its transfer proposal travel together in the offline
+      // queue. The server creates the linked pending movement on sync, so this
+      // works with no connection and never moves the asset automatically.
+      await queueInventoryMutation(String(cycleId), record.record_id, {
+        actual_quantity: record.actual_quantity ?? record.expected_quantity ?? 1,
+        actual_location_id: selected.id,
+        actual_employee_id: employeeId,
+        actual_status_id: toStatusId,
+        notes: recordNotes,
+        propose_transfer: true,
+        transfer_reason: reason.trim() || "اختلاف موقع ميداني",
+      });
+      Alert.alert(
+        "تم حفظ اقتراح النقل",
+        `سيُنشأ طلب نقل بحالة معلقة عند مزامنة هذا الجهاز.\nالمستلم: ${selectedEmployee?.name ?? (employeeId ? "محفوظ مسبقاً" : "لم يُحدد")}\n\nالاعتماد عبر AssetX Web فقط — لم يتغير موقع الأصل تلقائياً.`,
+        [{ text: "حسناً", onPress: () => router.back() }],
+      );
+    } catch (error) {
+      Alert.alert("تعذر حفظ الاقتراح", friendlyError(error));
+    } finally {
+      setSubmitting(false);
+    }
+  }
   const isLocationTab = tab === "location";
   const tabs = <View style={styles.tabs}><Pressable onPress={() => setTab("location")} style={[styles.tab, isLocationTab && styles.tabActive]}><Text style={[styles.tabText, isLocationTab && styles.tabTextActive]} numberOfLines={1}>{selected ? `الموقع: ${selected.name}` : "الموقع الفعلي"}</Text></Pressable><Pressable onPress={() => setTab("employee")} style={[styles.tab, !isLocationTab && styles.tabActive]}><Text style={[styles.tabText, !isLocationTab && styles.tabTextActive]} numberOfLines={1}>{selectedEmployee ? `المستلم: ${selectedEmployee.name}` : employeeId ? "المستلم: محفوظ" : "المستلم (اختياري)"}</Text></Pressable></View>;
   const locationList = <FlatList key="locations" data={available} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list} keyExtractor={(item) => item.id} ListEmptyComponent={<EmptyState icon="location-off" title={loading ? "يجري تحميل المواقع" : "لا توجد مواقع مطابقة"} detail="تحقق من اتصال Backend أو غيّر عبارة البحث." />} renderItem={({ item }) => <Pressable onPress={() => setSelected(item)} style={({ pressed }) => [styles.row, selected?.id === item.id && styles.rowSelected, pressed && styles.pressed]}><MaterialIcons name={selected?.id === item.id ? "radio-button-checked" : "radio-button-unchecked"} color={selected?.id === item.id ? colors.blue : colors.muted} size={23} /><View style={styles.rowText}><Text style={styles.rowTitle}>{item.full_path}</Text><Text style={styles.rowDetail}>{item.name}</Text></View></Pressable>} />;

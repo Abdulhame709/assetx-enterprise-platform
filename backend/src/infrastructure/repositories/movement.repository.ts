@@ -19,8 +19,8 @@ export class MovementRepository implements MovementPort {
          (tenant_id, asset_id, movement_type,
           from_location_id, to_location_id, from_employee_id, to_employee_id,
           from_status_id, to_status_id, reason, reference_number, quantity, notes,
-          performed_by, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'pending')
+          performed_by, inventory_cycle_id, inventory_record_id, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'pending')
        RETURNING *`,
       [
         input.tenant_id, input.asset_id, input.movement_type,
@@ -29,6 +29,7 @@ export class MovementRepository implements MovementPort {
         input.from_status_id ?? null, input.to_status_id ?? null,
         input.reason ?? null, input.reference_number ?? null,
         input.quantity ?? null, input.notes ?? null, input.performed_by ?? null,
+        input.inventory_cycle_id ?? null, input.inventory_record_id ?? null,
       ],
     );
     return rows[0];
@@ -115,5 +116,25 @@ export class MovementRepository implements MovementPort {
       [assetId, tenantId, type, excludeId ?? null],
     );
     return Number(rows[0]?.c ?? 0) > 0;
+  }
+
+  async findByInventoryRecord(recordId: string, tenantId: string): Promise<AssetMovement | null> {
+    const { rows } = await this.db.query<AssetMovement>(
+      `SELECT * FROM asset_movements
+       WHERE inventory_record_id = $1 AND tenant_id = $2
+       ORDER BY created_at DESC LIMIT 1`,
+      [recordId, tenantId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async listByInventoryCycle(cycleId: string, tenantId: string): Promise<AssetMovement[]> {
+    const { rows } = await this.db.query<AssetMovement>(
+      `SELECT * FROM asset_movements
+       WHERE inventory_cycle_id = $1 AND tenant_id = $2
+       ORDER BY created_at DESC LIMIT $3`,
+      [cycleId, tenantId, maxExportRows()],
+    );
+    return rows;
   }
 }

@@ -64,6 +64,55 @@ export interface AssetQuery {
   limit?: number;
 }
 
+/** Live duplicate/similarity candidate from GET /assets/similar (P1-2). */
+export interface SimilarAsset {
+  id: string;
+  name: string;
+  full_asset_code: string | null;
+  location_name: string | null;
+  /** 0..1 similarity; warning is true from 0.75 and a suggestion from 0.5. */
+  similarity: number;
+  warning: boolean;
+}
+
+/** Asset-centric locations + quantities panel (P1-4). */
+export interface AssetLocationInventoryRow {
+  record_id: string;
+  cycle_id: string;
+  cycle_year: number;
+  expected_location_id: string | null;
+  expected_location: string | null;
+  actual_location_id: string | null;
+  actual_location: string | null;
+  expected_quantity: number | null;
+  actual_quantity: number | null;
+  result: string;
+  inventory_date: string | null;
+}
+
+export interface AssetLocationMovementRow {
+  id: string;
+  movement_type: string;
+  status: string;
+  from_location: string | null;
+  to_location: string | null;
+  quantity: number | null;
+  created_at: string;
+}
+
+export interface AssetLocations {
+  asset_id: string;
+  total_quantity: number;
+  current: {
+    location_id: string | null;
+    location_name: string | null;
+    full_path: string | null;
+    quantity: number;
+  };
+  inventory: AssetLocationInventoryRow[];
+  movements: AssetLocationMovementRow[];
+}
+
 export interface PagedAssets {
   items: AssetSummary[];
   total: number;

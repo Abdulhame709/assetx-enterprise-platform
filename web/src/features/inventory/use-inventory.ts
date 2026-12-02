@@ -8,11 +8,13 @@ import {
   getRecords,
   getInventoryLookups,
   getLocationSuggestions,
+  getCycleLocations,
   enrichRecords,
   InventoryCycle,
   CycleSummary,
   InventoryRecordRow,
   InventoryLookups,
+  InventoryLocationProgress,
   LocationInventorySuggestion,
   InventoryResult,
 } from './api';
@@ -45,6 +47,8 @@ export interface CycleDetailData {
   records: InventoryRecordRow[];
   lookups: InventoryLookups;
   locationSuggestions: LocationInventorySuggestion[];
+  locations: InventoryLocationProgress[];
+  unassignedLocations: number;
 }
 
 /** Match the database view's result classification for a locally changed row. */
@@ -95,16 +99,25 @@ export function mergeStoredRecords(id: string, records: InventoryRecordRow[]): I
 export function useCycleDetail(id: string): AsyncState<CycleDetailData> {
   return useAsync<CycleDetailData>(
     async () => {
-      const [cycle, summary, records, lookups, locationSuggestions] = await Promise.all([
+      const [cycle, summary, records, lookups, locationSuggestions, locationProgress] = await Promise.all([
         getCycle(id),
         getSummary(id).catch(() => null),
         getRecords(id),
         getInventoryLookups(),
-        getLocationSuggestions(id),
+        getLocationSuggestions(id).catch(() => []),
+        getCycleLocations(id).catch(() => ({ locations: [], unassigned: 0 })),
       ]);
       if (!cycle) throw new Error('CYCLE_NOT_FOUND');
       const mergedRecords = mergeStoredRecords(id, records);
-      return { cycle, summary, records: enrichRecords(mergedRecords, lookups), lookups, locationSuggestions };
+      return {
+        cycle,
+        summary,
+        records: enrichRecords(mergedRecords, lookups),
+        lookups,
+        locationSuggestions,
+        locations: locationProgress.locations,
+        unassignedLocations: locationProgress.unassigned,
+      };
     },
     [id],
   );

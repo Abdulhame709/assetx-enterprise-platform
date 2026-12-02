@@ -89,6 +89,18 @@ describe('Export — E2E HTTP', () => {
     expect(noAuth.status).toBe(401);
   });
 
+  it('preview reports the resolved orientation: auto uses the 7-column threshold, explicit wins', async () => {
+    const token = await login('admin', 'AdminPass123');
+    const keys = ['name', 'base_asset_code', 'category_name', 'status_name', 'location_name', 'employee_name', 'quantity', 'purchase_price'];
+    const columns = (list: string[]) => encodeURIComponent(JSON.stringify(list.map((key, order) => ({ key, order: order + 1 }))));
+    const preview = async (qs: string) => JSON.parse((await req('GET', `/exports/preview/assets?${qs}`, token)).body);
+
+    expect((await preview(`columns=${columns(keys.slice(0, 7))}`)).orientation).toBe('portrait');
+    expect((await preview(`columns=${columns(keys)}`)).orientation).toBe('landscape');
+    expect((await preview(`columns=${columns(keys.slice(0, 7))}&orientation=landscape`)).orientation).toBe('landscape');
+    expect((await preview(`columns=${columns(keys)}&orientation=portrait`)).orientation).toBe('portrait');
+  });
+
   it('a user without export.assets permission → 403', async () => {
     // register + assign Employee role (has no export.assets)
     const adminToken = await login('admin', 'AdminPass123');

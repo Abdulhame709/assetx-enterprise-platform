@@ -9,7 +9,7 @@ import { DatabasePort } from '../core/ports/database.port';
 import { CyclePort, ResultPort } from '../core/ports/inventory.port';
 import { InventoryRecordResult, InventorySummary } from '../core/entities/inventory.entity';
 import { CYCLE_PORT, DATABASE_PORT, RESULT_PORT } from '../core/ports/tokens';
-import { assessLocationAnomaly } from './asset-algorithms';
+import { assessLocationAnomaly, calculateSimilarity, normalizeText } from './asset-algorithms';
 
 export interface MobileInventorySnapshotRecord {
   record_id: string;
@@ -95,11 +95,38 @@ export class InventoryResultService {
    * Field-mobile download payload. The snapshot remains scoped to the selected
    * cycle and tenant; it includes only operational fields needed for offline
    * counting, never credentials or unrelated tenant data.
+   *
+   * Optional filters implement the location-centric worklist: a work location
+   * (with or without descendants) and/or only records that are still uncounted.
    */
-  async getMobileSnapshot(cycleId: string, tenantId: string) {
+  async getMobileSnapshot(
+    cycleId: string,
+    tenantId: string,
+    options: { locationId?: string | null; includeChildren?: boolean; uncountedOnly?: boolean } = {},
+  ) {
     await this.db.setTenant(tenantId);
     const cycle = await this.cycles.findById(cycleId, tenantId);
     if (!cycle) throw new Error('CYCLE_NOT_FOUND');
+
+    const filters: string[] = [];
+    const params: unknown[] = [tenantId, cycleId];
+    if (options.locationId) {
+      params.push(options.locationId);
+      const locationParam = `$${params.length}`;
+      if (options.includeChildren === false) {
+        filters.push(`ir.expected_location_id = ${locationParam}`);
+      } else {
+        // Text-equivalent of LTREE `<@`: the location itself plus its descendants.
+        filters.push(`ir.expected_location_id IN (
+          SELECT id FROM locations WHERE tenant_id = $1 AND (
+            id = ${locationParam}
+            OR path = (SELECT path FROM locations WHERE id = ${locationParam} AND tenant_id = $1)
+            OR path LIKE (SELECT path FROM locations WHERE id = ${locationParam} AND tenant_id = $1) || '.%'
+          )
+        )`);
+      }
+    }
+    if (options.uncountedOnly) filters.push('ir.actual_quantity IS NULL');
 
     const { rows } = await this.db.query<MobileInventorySnapshotRecord>(
       `SELECT
@@ -129,11 +156,198 @@ export class InventoryResultService {
        LEFT JOIN locations actual_location ON actual_location.id = ir.actual_location_id
        JOIN v_inventory_result result ON result.id = ir.id
        WHERE ir.tenant_id = $1 AND ir.cycle_id = $2
+         ${filters.length ? `AND ${filters.join(' AND ')}` : ''}
        ORDER BY a.name ASC, a.full_asset_code ASC`,
-      [tenantId, cycleId],
+      params,
     );
 
     return { cycle, records: rows };
+  }
+
+  /**
+   * Location worklist: expected assets in one work location (optionally its
+   * subtree), with a separate bucket for records that are still uncounted.
+   */
+  async getLocationWorklist(
+    cycleId: string,
+    tenantId: string,
+    options: { locationId?: string | null; includeChildren?: boolean } = {},
+  ) {
+    const snapshot = await this.getMobileSnapshot(cycleId, tenantId, {
+      locationId: options.locationId,
+      includeChildren: options.includeChildren,
+    });
+    const uncounted = snapshot.records.filter((record) => record.actual_quantity === null);
+    const counted = snapshot.records.filter((record) => record.actual_quantity !== null);
+    return {
+      cycle: snapshot.cycle,
+      location_id: options.locationId ?? null,
+      include_children: options.includeChildren !== false,
+      total: snapshot.records.length,
+      counted: counted.length,
+      uncounted: uncounted.length,
+      records: snapshot.records,
+      uncounted_records: uncounted,
+      counted_records: counted,
+    };
+  }
+
+  /**
+   * Quick match for the web/mobile scan box (P1-3). Resolves an exact printed
+   * identifier (full/base code, barcode, serial or reference) to snapshot rows,
+   * optionally limited to one work location and its subtree.
+   */
+  async matchRecord(
+    cycleId: string,
+    tenantId: string,
+    code: string,
+    options: { locationId?: string | null; includeChildren?: boolean } = {},
+  ) {
+    const worklist = await this.getLocationWorklist(cycleId, tenantId, {
+      locationId: options.locationId,
+      includeChildren: options.includeChildren,
+    });
+    const term = (code ?? '').trim();
+    if (term.length === 0) {
+      return { cycle: worklist.cycle, query: term, total: 0, records: [] };
+    }
+    const { rows } = await this.db.query<{ id: string }>(
+      `SELECT id FROM assets
+        WHERE tenant_id = $1 AND is_active = true
+          AND (
+            lower(coalesce(full_asset_code, '')) = lower($2)
+            OR lower(coalesce(base_asset_code, '')) = lower($2)
+            OR lower(coalesce(barcode, '')) = lower($2)
+            OR lower(coalesce(serial_number, '')) = lower($2)
+            OR lower(coalesce(reference_number, '')) = lower($2)
+          )
+        LIMIT 25`,
+      [tenantId, term],
+    );
+    const assetIds = new Set(rows.map((row) => row.id));
+    const records = worklist.records.filter((record) => assetIds.has(record.asset_id));
+    return {
+      cycle: worklist.cycle,
+      query: term,
+      location_id: options.locationId ?? null,
+      include_children: options.includeChildren !== false,
+      total: records.length,
+      records,
+    };
+  }
+
+  /** Distinct expected locations in a cycle, with counting progress per location. */
+  async getLocationBreakdown(cycleId: string, tenantId: string) {
+    await this.db.setTenant(tenantId);
+    const cycle = await this.cycles.findById(cycleId, tenantId);
+    if (!cycle) throw new Error('CYCLE_NOT_FOUND');
+    const { rows } = await this.db.query<{
+      id: string; name: string; path: string; full_path: string; level_number: number;
+      expected: number; counted: number; uncounted: number; transferred: number;
+    }>(
+      `SELECT l.id, l.name, l.path, l.full_path, l.level_number,
+              count(*)::int AS expected,
+              count(*) FILTER (WHERE ir.actual_quantity IS NOT NULL)::int AS counted,
+              count(*) FILTER (WHERE ir.actual_quantity IS NULL)::int AS uncounted,
+              count(*) FILTER (
+                WHERE ir.actual_quantity IS NOT NULL
+                  AND ir.actual_location_id IS DISTINCT FROM ir.expected_location_id
+              )::int AS transferred
+       FROM inventory_records ir
+       JOIN locations l ON l.id = ir.expected_location_id
+       WHERE ir.tenant_id = $1 AND ir.cycle_id = $2
+       GROUP BY l.id, l.name, l.path, l.full_path, l.level_number
+       ORDER BY l.full_path ASC`,
+      [tenantId, cycleId],
+    );
+    const { rows: unassignedRows } = await this.db.query<{ c: string }>(
+      `SELECT count(*) AS c FROM inventory_records
+       WHERE tenant_id = $1 AND cycle_id = $2 AND expected_location_id IS NULL`,
+      [tenantId, cycleId],
+    );
+    return {
+      cycle,
+      locations: rows.map((row) => ({
+        ...row,
+        expected: Number(row.expected),
+        counted: Number(row.counted),
+        uncounted: Number(row.uncounted),
+        transferred: Number(row.transferred),
+      })),
+      unassigned: Number(unassignedRows[0]?.c ?? 0),
+    };
+  }
+
+  /**
+   * L1 duplicate/similarity candidates for the field worklist. This is a
+   * read-only warning: the collector still decides which asset is correct.
+   */
+  async getDuplicateCandidates(
+    cycleId: string,
+    tenantId: string,
+    options: { assetId?: string | null; locationId?: string | null; includeChildren?: boolean; threshold?: number } = {},
+  ) {
+    const snapshot = await this.getMobileSnapshot(cycleId, tenantId, {
+      locationId: options.locationId,
+      includeChildren: options.includeChildren,
+    });
+    const targets = snapshot.records
+      .filter((record) => !options.assetId || record.asset_id === options.assetId)
+      .slice(0, 200);
+    if (targets.length === 0) return { cycle: snapshot.cycle, items: [] };
+
+    const { rows: assets } = await this.db.query<{
+      id: string; name: string; base_asset_code: string | null; full_asset_code: string | null;
+      serial_number: string | null; barcode: string | null; location_name: string | null;
+    }>(
+      `SELECT a.id, a.name, a.base_asset_code, a.full_asset_code, a.serial_number, a.barcode,
+              l.full_path AS location_name
+       FROM assets a
+       LEFT JOIN locations l ON l.id = a.location_id
+       WHERE a.tenant_id = $1 AND a.is_active = true
+       ORDER BY a.name ASC
+       LIMIT 5000`,
+      [tenantId],
+    );
+    const threshold = Math.min(0.99, Math.max(0.5, options.threshold ?? 0.8));
+
+    const items = targets.map((target) => {
+      const targetAsset = assets.find((asset) => asset.id === target.asset_id);
+      const targetName = targetAsset?.name ?? target.asset_name;
+      const candidates = assets
+        .filter((asset) => asset.id !== target.asset_id)
+        .map((asset) => {
+          const reasons: Array<'identifier_match' | 'name_similarity'> = [];
+          if (
+            (targetAsset?.barcode && asset.barcode && targetAsset.barcode === asset.barcode)
+            || (targetAsset?.serial_number && asset.serial_number && targetAsset.serial_number === asset.serial_number)
+            || (targetAsset?.base_asset_code && asset.base_asset_code && targetAsset.base_asset_code === asset.base_asset_code)
+          ) reasons.push('identifier_match');
+          const similarity = calculateSimilarity(targetName, asset.name);
+          if (similarity >= threshold) reasons.push('name_similarity');
+          if (reasons.length === 0) return null;
+          return {
+            asset_id: asset.id,
+            asset_name: asset.name,
+            asset_code: asset.base_asset_code ?? '',
+            location: asset.location_name,
+            similarity: reasons.includes('identifier_match') ? 1 : Number(similarity.toFixed(3)),
+            reasons,
+          };
+        })
+        .filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null)
+        .sort((left, right) => right.similarity - left.similarity || normalizeText(left.asset_name).localeCompare(normalizeText(right.asset_name)))
+        .slice(0, 5);
+      return candidates.length ? {
+        record_id: target.record_id,
+        asset_id: target.asset_id,
+        asset_name: target.asset_name,
+        asset_code: target.asset_code,
+        candidates,
+      } : null;
+    }).filter((item): item is NonNullable<typeof item> => item !== null);
+
+    return { cycle: snapshot.cycle, items };
   }
 
   /**

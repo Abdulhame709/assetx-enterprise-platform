@@ -4,7 +4,7 @@
  * Contains NO database, permission logic, or notification creation.
  * Reference: Phase 11.2 · RealtimePort
  */
-import { Injectable } from '@nestjs/common';
+import { BeforeApplicationShutdown, Injectable } from '@nestjs/common';
 import { Response } from 'express';
 import { RealtimeConnection, RealtimePort } from '../../core/ports/realtime.port';
 
@@ -14,8 +14,14 @@ interface ManagedConnection extends RealtimeConnection {
 }
 
 @Injectable()
-export class SSEManager implements RealtimePort {
+export class SSEManager implements RealtimePort, BeforeApplicationShutdown {
   private readonly connections = new Map<string, ManagedConnection[]>();
+
+  /** End SSE responses before Nest waits for the HTTP server to close. */
+  beforeApplicationShutdown(): void {
+    const snapshot = [...this.connections.values()].flat();
+    for (const connection of snapshot) connection.close();
+  }
 
   /** Register a user/tenant intent; bind() attaches the real response. */
   connect(userId: string, tenantId: string, onClose?: () => void): RealtimeConnection {

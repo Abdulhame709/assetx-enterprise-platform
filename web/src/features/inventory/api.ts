@@ -84,6 +84,71 @@ export interface LocationInventorySuggestion {
   requiresHumanConfirmation: true;
 }
 
+/** Counting progress for one expected location in a cycle. */
+export interface InventoryLocationProgress {
+  id: string;
+  name: string;
+  /** Materialized path used to resolve descendants client-side. */
+  path: string;
+  full_path: string;
+  level_number: number;
+  expected: number;
+  counted: number;
+  uncounted: number;
+  transferred: number;
+}
+
+export interface DuplicateCandidate {
+  asset_id: string;
+  asset_name: string;
+  asset_code: string;
+  location: string | null;
+  similarity: number;
+  reasons: Array<'identifier_match' | 'name_similarity'>;
+}
+
+export interface DuplicateGroup {
+  record_id: string;
+  asset_id: string;
+  asset_name: string;
+  asset_code: string;
+  candidates: DuplicateCandidate[];
+}
+
+/** L1 report assistance for a cycle (deterministic or LLM-rephrased). */
+export interface InventoryInsight {
+  cycle_id: string;
+  source: 'llm' | 'deterministic';
+  provider: string;
+  model: string | null;
+  summary: string;
+  key_findings: string[];
+  warnings: string[];
+  top_locations: Array<{
+    location: string;
+    expected: number;
+    counted: number;
+    uncounted: number;
+    transferred: number;
+  }>;
+  confidence: number;
+  evidence: string[];
+  generated_at: string;
+}
+
+export interface TransferProposal {
+  id: string;
+  asset_id: string;
+  movement_type: string;
+  from_location_id: string | null;
+  to_location_id: string | null;
+  status: string;
+  reason: string | null;
+  inventory_cycle_id: string | null;
+  inventory_record_id: string | null;
+  created_at: string;
+}
+
 export interface InventoryRecordRow {
   id: string;
   cycle_id: string;
@@ -305,6 +370,109 @@ export async function getLocationSuggestions(cycleId: string): Promise<LocationI
   }).filter((suggestion) => suggestion.record_id !== '');
 }
 
+/** Expected-location progress list for the location-centric field workflow. */
+export async function getCycleLocations(cycleId: string): Promise<{ locations: InventoryLocationProgress[]; unassigned: number }> {
+  const raw = await http.get<unknown>(`/inventory/cycles/${cycleId}/locations`);
+  const payload = raw as { locations?: unknown[]; unassigned?: unknown } | null;
+  const locations = (payload?.locations ?? []).map((value) => {
+    const row = value as Record<string, unknown>;
+    return {
+      id: String(row.id ?? ''),
+      name: String(row.name ?? ''),
+      path: String(row.path ?? ''),
+      full_path: String(row.full_path ?? row.name ?? ''),
+      level_number: toNumber(row.level_number),
+      expected: toNumber(row.expected),
+      counted: toNumber(row.counted),
+      uncounted: toNumber(row.uncounted),
+      transferred: toNumber(row.transferred),
+    };
+  }).filter((location) => location.id !== '');
+  return { locations, unassigned: toNumber(payload?.unassigned) };
+}
+
+/** L1 duplicate/similarity candidates for one asset or a work location. */
+export async function getDuplicateCandidates(
+  cycleId: string,
+  options: { assetId?: string | null; locationId?: string | null; includeChildren?: boolean; threshold?: number } = {},
+): Promise<DuplicateGroup[]> {
+  const params = new URLSearchParams();
+  if (options.assetId) params.set('asset_id', options.assetId);
+  if (options.locationId) params.set('location_id', options.locationId);
+  if (options.includeChildren === false) params.set('include_children', 'false');
+  if (options.threshold != null) params.set('threshold', String(options.threshold));
+  const query = params.toString();
+  const raw = await http.get<unknown>(`/inventory/cycles/${cycleId}/duplicates${query ? `?${query}` : ''}`);
+  return ((raw as { items?: unknown[] } | null)?.items ?? []).map((value) => {
+    const row = value as Record<string, unknown>;
+    const candidates = (Array.isArray(row.candidates) ? row.candidates : []).map((candidateValue) => {
+      const candidate = candidateValue as Record<string, unknown>;
+      return {
+        asset_id: String(candidate.asset_id ?? ''),
+        asset_name: String(candidate.asset_name ?? ''),
+        asset_code: String(candidate.asset_code ?? ''),
+        location: candidate.location != null ? String(candidate.location) : null,
+        similarity: toNumber(candidate.similarity),
+        reasons: (Array.isArray(candidate.reasons) ? candidate.reasons : [])
+          .filter((reason): reason is DuplicateCandidate['reasons'][number] => reason === 'identifier_match' || reason === 'name_similarity'),
+      };
+    }).filter((candidate: DuplicateCandidate) => candidate.asset_id !== '');
+    return {
+      record_id: String(row.record_id ?? ''),
+      asset_id: String(row.asset_id ?? ''),
+      asset_name: String(row.asset_name ?? ''),
+      asset_code: String(row.asset_code ?? ''),
+      candidates,
+    };
+  }).filter((group) => group.record_id !== '' && group.candidates.length > 0);
+}
+
+/** Explainable L1 summary of the cycle discrepancies (requires inventory.view + ai.use). */
+export async function getCycleInsights(cycleId: string): Promise<InventoryInsight> {
+  const raw = await http.get<unknown>(`/inventory/cycles/${cycleId}/insights`);
+  const row = raw as Record<string, unknown>;
+  return {
+    cycle_id: String(row.cycle_id ?? cycleId),
+    source: row.source === 'llm' ? 'llm' : 'deterministic',
+    provider: String(row.provider ?? 'assetx-rules'),
+    model: row.model != null ? String(row.model) : null,
+    summary: String(row.summary ?? ''),
+    key_findings: Array.isArray(row.key_findings) ? row.key_findings.map(String) : [],
+    warnings: Array.isArray(row.warnings) ? row.warnings.map(String) : [],
+    top_locations: (Array.isArray(row.top_locations) ? row.top_locations : []).map((value) => {
+      const location = value as Record<string, unknown>;
+      return {
+        location: String(location.location ?? ''),
+        expected: toNumber(location.expected),
+        counted: toNumber(location.counted),
+        uncounted: toNumber(location.uncounted),
+        transferred: toNumber(location.transferred),
+      };
+    }),
+    confidence: toNumber(row.confidence, 1),
+    evidence: Array.isArray(row.evidence) ? row.evidence.map(String) : [],
+    generated_at: String(row.generated_at ?? new Date().toISOString()),
+  };
+}
+
+/** Human-confirmed transfer proposal linked to the inventory record (pending movement). */
+export async function createTransferProposal(recordId: string, reason?: string): Promise<TransferProposal> {
+  const raw = await http.post<unknown>(`/inventory/records/${recordId}/transfer-proposal`, reason ? { reason } : {});
+  const row = (raw as { movement?: Record<string, unknown> } | null)?.movement ?? (raw as Record<string, unknown>);
+  return {
+    id: String(row.id ?? ''),
+    asset_id: String(row.asset_id ?? ''),
+    movement_type: String(row.movement_type ?? 'transfer'),
+    from_location_id: row.from_location_id != null ? String(row.from_location_id) : null,
+    to_location_id: row.to_location_id != null ? String(row.to_location_id) : null,
+    status: String(row.status ?? 'pending'),
+    reason: row.reason != null ? String(row.reason) : null,
+    inventory_cycle_id: row.inventory_cycle_id != null ? String(row.inventory_cycle_id) : null,
+    inventory_record_id: row.inventory_record_id != null ? String(row.inventory_record_id) : null,
+    created_at: String(row.created_at ?? ''),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Records
 // ---------------------------------------------------------------------------
@@ -314,12 +482,46 @@ export async function getRecords(cycleId: string): Promise<InventoryRecordRow[]>
   return asArray(raw).map(mapRecord).filter((r): r is InventoryRecordRow => r !== null);
 }
 
+export interface InventoryMatchResult {
+  query: string;
+  total: number;
+  records: InventoryRecordRow[];
+}
+
+/**
+ * Quick match (P1-3): resolve a scanned/typed full code, base code, barcode,
+ * serial or reference to the matching snapshot rows, optionally inside one
+ * work location and its subtree.
+ */
+export async function matchInventoryRecord(
+  cycleId: string,
+  code: string,
+  options: { locationId?: string | null; includeChildren?: boolean } = {},
+): Promise<InventoryMatchResult> {
+  const params = new URLSearchParams({ code });
+  if (options.locationId) params.set('location_id', options.locationId);
+  params.set('include_children', String(options.includeChildren !== false));
+  const raw = await http.get<unknown>(`/inventory/cycles/${cycleId}/records/match?${params}`);
+  const payload = (raw ?? {}) as { query?: unknown; total?: unknown; records?: unknown };
+  const records = asArray(payload.records)
+    .map((row) => mapRecord({ ...row, id: row.record_id ?? row.id }))
+    .filter((record): record is InventoryRecordRow => record !== null);
+  return {
+    query: String(payload.query ?? code),
+    total: payload.total != null ? toNumber(payload.total) : records.length,
+    records,
+  };
+}
+
 export interface RecordCountInput {
   actual_quantity: number | null;
   actual_location_id?: string | null;
   actual_status_id?: string | null;
   actual_employee_id?: string | null;
   notes?: string | null;
+  /** Field confirmation: also create a pending transfer proposal on sync. */
+  propose_transfer?: boolean;
+  transfer_reason?: string | null;
 }
 
 /** Record the actual count for a snapshot record of this asset (BR-INV flow). */

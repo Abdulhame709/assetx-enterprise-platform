@@ -38,8 +38,8 @@ type FilterKey = keyof ReportFilterInput;
 
 /** Which filters each asset-derived report understands (others are ignored, never printed). */
 const FILTER_KEYS: Partial<Record<ExportResource, FilterKey[]>> = {
-  assets: ['location_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'group_by', 'sort_by', 'sort_dir'],
-  'inventory-form': ['location_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
+  assets: ['location_id', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
+  'inventory-form': ['location_id', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
   'asset-locations': ['location_id', 'location_scope'],
   'asset-types': ['location_id', 'status_id'],
   duplicates: ['category_id'],
@@ -191,11 +191,19 @@ export class ExportController {
         : Object.keys(firstDetail ?? {}).map((key) => ({ key }));
       const keys = shown.map((c) => c.key);
       const detailShown = rows.filter((row) => !isGroupRow(row)).length;
+      // The preview mirrors the printed sheet, so resolve "auto" the same way PDF/Excel do.
+      const orientation = meta.orientation === 'landscape' || meta.orientation === 'portrait'
+        ? meta.orientation
+        : shown.length > 7 ? 'landscape' : 'portrait';
       return {
         resource: res,
         title: meta.title ?? RESOURCE_TITLES[res]?.[lang] ?? res,
         organizationName: meta.organizationName ?? '',
         filtersText: meta.filtersText ?? '',
+        orientation,
+        signatures: meta.signatures === true,
+        userName: meta.userName ?? '',
+        generatedAt: meta.generatedAt ?? '',
         columns: shown.map((c) => ({ key: c.key, label: columnLabel(c.key, c.label, lang) })),
         // Location bands travel as { __group, __level, __count } so the screen can draw them like the file does.
         rows: rows.map((row) => (isGroupRow(row)
@@ -256,6 +264,7 @@ export class ExportController {
     const grouping = this.parseGrouping(str(q.grouping));
     const filters = this.parseFilters(resource, q);
     const summary = this.parseSummary(q.summary);
+    const orientation = this.parseOrientation(str(q.orientation));
     const meta = await this.reportMeta.build({
       tenantId: u.tenant_id,
       userName: u.username,
@@ -267,6 +276,7 @@ export class ExportController {
       grouping,
       filters,
       summary,
+      orientation,
     });
     // No columns named (and no summary-style grouping): print the ones set in the Report Designer.
     if (!columns && !profile && !(grouping && grouping.length > 0)) {
@@ -318,13 +328,15 @@ export class ExportController {
     if (!allowed) return {};
     const out: ReportFilterInput = {};
     const bad = () => new BadRequestException('INVALID_EXPORT_FILTER');
-    const uuid = (key: 'location_id' | 'category_id' | 'status_id') => {
+    const uuid = (key: 'location_id' | 'location_from_id' | 'location_to_id' | 'category_id' | 'status_id') => {
       const value = str(q[key]);
       if (!value || !allowed.includes(key)) return;
       if (!UUID.test(value)) throw bad();
       out[key] = value;
     };
     uuid('location_id');
+    uuid('location_from_id');
+    uuid('location_to_id');
     uuid('category_id');
     uuid('status_id');
     const employee = str(q.employee_id);
@@ -383,6 +395,15 @@ export class ExportController {
     const allowed: ExportProfileId[] = ['executive', 'finance', 'auditor', 'inventory', 'compliance'];
     if (!allowed.includes(value as ExportProfileId)) throw new BadRequestException('INVALID_EXPORT_PROFILE');
     return value as ExportProfileId;
+  }
+
+  /** Per-request page orientation (portrait / landscape / auto); invalid values are rejected. */
+  private parseOrientation(value?: string): 'auto' | 'portrait' | 'landscape' | undefined {
+    if (!value) return undefined;
+    if (value !== 'auto' && value !== 'portrait' && value !== 'landscape') {
+      throw new BadRequestException('INVALID_EXPORT_ORIENTATION');
+    }
+    return value;
   }
 
   private parseSorting(value?: string): ReportSort[] | undefined {

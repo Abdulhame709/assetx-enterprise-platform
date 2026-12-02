@@ -20,6 +20,7 @@ FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
 ENV API_PROXY_TARGET=http://backend:3001
 WORKDIR /app
 COPY --from=build /app/web/public ./public

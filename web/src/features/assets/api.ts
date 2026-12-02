@@ -12,6 +12,7 @@ import {
   AssetAnalyticsSummary,
   AssetDepreciation,
   AssetDetail,
+  AssetLocations,
   AssetMovement,
   AssetQuery,
   AssetSummary,
@@ -19,6 +20,7 @@ import {
   LifecycleState,
   LifecycleTransitions,
   PagedAssets,
+  SimilarAsset,
 } from './types';
 import {
   mapAnalytics,
@@ -107,6 +109,40 @@ export async function getAsset(id: string, token?: string | null, names: NameLoo
   // "not found" — the page renders its standard error state with retry.
   if (!mapped) throw new ApiError(404, 'Asset not found or no longer active.', 'ASSET_NOT_FOUND');
   return mapped;
+}
+
+/** Live duplicate warning for the asset form (50% suggestion / 75% warning). */
+export async function getSimilarAssets(name: string, excludeId?: string | null): Promise<SimilarAsset[]> {
+  if (AUTH_MODE !== 'real') return [];
+  const params = new URLSearchParams({ name });
+  if (excludeId) params.set('exclude_id', excludeId);
+  const raw = await http.get<unknown>(`/assets/similar?${params}`);
+  const list = Array.isArray(raw) ? raw : (raw as { items?: unknown[] } | null)?.items ?? [];
+  return (Array.isArray(list) ? list : []).map((item) => {
+    const row = item as Record<string, unknown>;
+    return {
+      id: String(row.id ?? ''),
+      name: String(row.name ?? ''),
+      full_asset_code: row.full_asset_code != null ? String(row.full_asset_code) : null,
+      location_name: row.location_name != null ? String(row.location_name) : null,
+      similarity: Number(row.similarity ?? 0),
+      warning: Boolean(row.warning),
+    };
+  }).filter((item) => item.id !== '');
+}
+
+/** Asset-centric locations: current location, inventory observations and movements. */
+export async function getAssetLocations(id: string): Promise<AssetLocations> {
+  if (AUTH_MODE !== 'real') {
+    return {
+      asset_id: id,
+      total_quantity: 1,
+      current: { location_id: null, location_name: null, full_path: null, quantity: 1 },
+      inventory: [],
+      movements: [],
+    };
+  }
+  return http.get<AssetLocations>(`/assets/${id}/locations`);
 }
 
 /** Load the live depreciation calculation from the backend for an asset. */

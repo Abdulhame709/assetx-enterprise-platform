@@ -19,7 +19,7 @@ describe('Master-data Excel import — integration', () => {
   beforeAll(async () => {
     h = await createHarness();
     const statuses = new StatusService(new StatusRepository(h.db), h.db, h.audit);
-    importer = new MasterDataImportService(h.categories, h.locations, statuses, h.employees);
+    importer = new MasterDataImportService(h.categories, h.locations, statuses, h.employees, h.audit);
   });
 
   async function preview(resource: 'categories' | 'locations' | 'statuses' | 'employees', headers: string[], rows: Array<Array<string | number>>) {
@@ -81,5 +81,66 @@ describe('Master-data Excel import — integration', () => {
     expect((await h.employees.list(h.tenantA)).find((item) => item.name === 'موظف استيراد Excel')?.email).toBe('excel.employee@example.com');
     const invalid = await preview('employees', ['اسم الموظف', 'البريد الإلكتروني'], [['موظف بريد غير صالح', 'not-an-email']]);
     expect(invalid.errors.some((issue) => issue.code === 'IMPORT_EMAIL_INVALID')).toBe(true);
+  });
+
+  it('reports master-data errors with the responsible field', async () => {
+    const invalidEmail = await preview('employees', ['اسم الموظف', 'البريد الإلكتروني'], [['موظف بريد غير صالح', 'not-an-email']]);
+    expect(invalidEmail.errors[0]).toMatchObject({ field: 'email', code: 'IMPORT_EMAIL_INVALID' });
+
+    const invalidColor = await preview('statuses', ['اسم الحالة', 'اللون'], [['حالة بلون غير صالح', 'blue']]);
+    expect(invalidColor.errors[0]).toMatchObject({ field: 'color', code: 'IMPORT_COLOR_INVALID' });
+  });
+
+  it('updates an existing status by name in update mode and audits the run', async () => {
+    const createRows: Array<Array<string | number>> = [['حالة تحديث الاستيراد', '#112233']];
+    await importer.importSelected('statuses', { originalname: 'statuses.xlsx', buffer: await workbook(['اسم الحالة', 'اللون'], createRows) }, h.tenantA);
+    const headers = ['اسم الحالة', 'اللون'];
+    const updateRows: Array<Array<string | number>> = [['حالة تحديث الاستيراد', '#aabbcc']];
+
+    const inspected = await importer.preview('statuses', { originalname: 'statuses.xlsx', buffer: await workbook(headers, updateRows) }, h.tenantA, 'update');
+    expect(inspected.mode).toBe('update');
+    expect(inspected.valid_rows).toBe(1);
+    expect(inspected.invalid_rows).toBe(0);
+
+    const result = await importer.importSelected('statuses', { originalname: 'statuses.xlsx', buffer: await workbook(headers, updateRows) }, h.tenantA, 'update');
+    expect(result).toMatchObject({ imported: 0, updated: 1, skipped: 0 });
+    await h.db.setTenant(h.tenantA);
+    const saved = await h.db.query<{ color: string | null }>(
+      `SELECT color FROM statuses WHERE tenant_id = $1 AND name = $2`, [h.tenantA, 'حالة تحديث الاستيراد']);
+    expect(saved.rows[0]?.color).toBe('#aabbcc');
+
+    const events = await h.db.query<{ action_type: string }>(
+      `SELECT action_type FROM audit_events WHERE tenant_id = $1 AND table_name = 'statuses_import' AND action_type = 'IMPORT_EXECUTED'`,
+      [h.tenantA]);
+    expect(events.rows.length).toBeGreaterThan(0);
+  });
+
+  it('updates a nested location identified by its parent name in update mode', async () => {
+    const createRows: Array<Array<string | number>> = [
+      ['أب تحديث المواقع', '', 'مبنى'],
+      ['غرفة تحديث المواقع', 'أب تحديث المواقع', 'غرفة'],
+    ];
+    await importer.importSelected('locations', { originalname: 'locations.xlsx', buffer: await workbook(['اسم الموقع', 'الموقع الأب', 'نوع الموقع'], createRows) }, h.tenantA);
+    const headers = ['اسم الموقع', 'الموقع الأب', 'نوع الموقع'];
+    const updateRows: Array<Array<string | number>> = [['غرفة تحديث المواقع', 'أب تحديث المواقع', 'ورشة']];
+
+    const inspected = await importer.preview('locations', { originalname: 'locations.xlsx', buffer: await workbook(headers, updateRows) }, h.tenantA, 'update');
+    expect(inspected).toMatchObject({ valid_rows: 1, invalid_rows: 0, mode: 'update' });
+
+    const result = await importer.importSelected('locations', { originalname: 'locations.xlsx', buffer: await workbook(headers, updateRows) }, h.tenantA, 'update');
+    expect(result).toMatchObject({ imported: 0, updated: 1 });
+    const locations = await h.locations.list(h.tenantA);
+    expect(locations.find((item) => item.name === 'غرفة تحديث المواقع')?.location_type).toBe('workshop');
+  });
+
+  it('refuses an update-mode row that matches no existing record', async () => {
+    const inspected = await importer.preview(
+      'statuses',
+      { originalname: 'statuses.xlsx', buffer: await workbook(['اسم الحالة'], [['حالة غير موجودة للتحديث']]) },
+      h.tenantA,
+      'update',
+    );
+    expect(inspected.valid_rows).toBe(0);
+    expect(inspected.errors[0]).toMatchObject({ field: 'name', code: 'IMPORT_UPDATE_TARGET_NOT_FOUND' });
   });
 });

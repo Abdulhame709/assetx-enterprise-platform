@@ -62,6 +62,22 @@ describe('Report center — integration', () => {
       expect(sub).toEqual(['RC Alpha']);
     });
 
+    it('prints an inclusive location range with both endpoints’ descendants', async () => {
+      const range = (await preview('assets', { location_from_id: mainA, location_to_id: mainB })).map((r) => r.name);
+      expect(range).toEqual(expect.arrayContaining(['RC Zeta', 'RC Alpha', 'RC Mid', 'RC Dup One', 'RC Dup Two']));
+      const subRange = (await preview('assets', { location_from_id: subA1, location_to_id: mainB })).map((r) => r.name);
+      expect(subRange).toEqual(expect.arrayContaining(['RC Alpha', 'RC Mid', 'RC Dup One', 'RC Dup Two']));
+      expect(subRange).not.toContain('RC Zeta');
+    });
+
+    it('appends blank numbered rows after the assets when asked', async () => {
+      const assets = await preview('assets', {});
+      const rows = await preview('assets', { blank_rows: 3 });
+      expect(rows).toHaveLength(assets.length + 3);
+      expect(rows[assets.length].name).toBe('');
+      expect(rows[rows.length - 1].name).toBe('');
+    });
+
     it('filters by asset type and by free-text name', async () => {
       expect((await preview('assets', { category_id: typeB })).map((r) => r.name)).toEqual(['RC Mid']);
       expect((await preview('assets', { q: 'Zeta' })).map((r) => r.name)).toEqual(['RC Zeta']);
@@ -126,19 +142,22 @@ describe('Report center — integration', () => {
   });
 
   describe('field inventory form', () => {
-    it('blank rows: numbered empty lines', async () => {
+    it('blank rows: numbered empty lines appended after the assets', async () => {
+      const assets = await preview('inventory-form', {});
       const rows = await preview('inventory-form', { blank_rows: 12 });
-      expect(rows).toHaveLength(12);
-      expect(rows[0].row_no).toBe(1);
-      expect(rows[11].row_no).toBe(12);
-      expect(rows[0].name).toBe('');
+      expect(rows).toHaveLength(assets.length + 12);
+      const firstBlank = rows[assets.length];
+      expect(firstBlank.row_no).toBe(assets.length + 1);
+      expect(rows[rows.length - 1].row_no).toBe(assets.length + 12);
+      expect(firstBlank.name).toBe('');
     });
 
     it('caps blank rows', async () => {
+      const assets = await preview('inventory-form', {});
       const { rows } = await h.exportService.preview({
         tenant_id: h.tenantA, resource: 'inventory-form', options: { limit: 10000, filters: { blank_rows: 100000 } },
       }, 1000);
-      expect(rows.length).toBe(500);
+      expect(rows.length).toBe(assets.length + 500);
     });
 
     it('with assets: expected quantity filled, count columns empty, sorted by location', async () => {
@@ -194,11 +213,12 @@ describe('Report center — integration', () => {
       expect(keys(ctrl.withFilterColumns(withLoc, undefined, { employee_id: emp }))).toEqual(['name', 'location_name', 'employee_name']);
     });
 
-    it('form: landscape, no totals, formMode', async () => {
+    it('form: keeps the requested orientation for the renderer, no totals, formMode', async () => {
       const built = await meta.build({ tenantId: h.tenantA, userName: 'u', resource: 'inventory-form', lang: 'ar' });
       expect(built.formMode).toBe(true);
       expect(built.showTotals).toBe(false);
-      expect(built.orientation).not.toBe('portrait');
+      // auto resolves to landscape/portrait at render time from the final column count.
+      expect(built.orientation).toBe('auto');
     });
   });
 

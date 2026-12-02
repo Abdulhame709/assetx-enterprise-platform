@@ -8,6 +8,9 @@ export interface CreateMovementInput {
   tenant_id: string;
   asset_id: string;
   movement_type: MovementType;
+  /** Optional inventory linkage for field transfer proposals. */
+  inventory_cycle_id?: string | null;
+  inventory_record_id?: string | null;
   from_location_id?: string | null;
   to_location_id?: string | null;
   from_employee_id?: string | null;
@@ -40,4 +43,8 @@ export interface MovementPort {
   setStatus(id: string, tenantId: string, status: MovementStatus, approverId: string): Promise<AssetMovement | null>;
   /** Whether there is a pending movement of the same type for the asset (validation). */
   hasPending(id: string, assetId: string, tenantId: string, type: MovementType, excludeId?: string): Promise<boolean>;
+  /** The (at most one) movement created from an inventory record, if any. */
+  findByInventoryRecord(recordId: string, tenantId: string): Promise<AssetMovement | null>;
+  /** All movements proposed by a field inventory cycle. */
+  listByInventoryCycle(cycleId: string, tenantId: string): Promise<AssetMovement[]>;
 }

@@ -9,6 +9,9 @@ export type MovementTypeDto =
 export interface CreateMovementDto {
   asset_id: string;
   movement_type: MovementTypeDto;
+  /** Optional field-inventory linkage (a proposal created from a count). */
+  inventory_cycle_id?: string;
+  inventory_record_id?: string;
   to_location_id?: string;
   to_employee_id?: string;
   from_location_id?: string;

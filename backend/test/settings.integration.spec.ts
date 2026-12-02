@@ -21,20 +21,20 @@ describe('Settings — integration', () => {
     meta = new ReportMetaService(settings, h.db);
   });
 
-  it('falls back to the tenant name, no logo, signatures off, auto orientation', async () => {
+  it('falls back to the tenant name, no logo, signatures on by default, auto orientation', async () => {
     const s = await settings.get(h.tenantA);
     expect(s.organization_name.length).toBeGreaterThan(0);
     expect(s.logo).toBeNull();
-    expect(s.report_signatures).toBe(false);
+    expect(s.report_signatures).toBe(true);
     expect(s.report_orientation).toBe('auto');
   });
 
   it('updates the official name and report options', async () => {
     const s = await settings.update(h.tenantA, {
-      organization_name: '  شركة المثال القابضة ', report_signatures: true, report_orientation: 'landscape',
+      organization_name: '  شركة المثال القابضة ', report_signatures: false, report_orientation: 'landscape',
     });
     expect(s.organization_name).toBe('شركة المثال القابضة');
-    expect(s.report_signatures).toBe(true);
+    expect(s.report_signatures).toBe(false);
     expect(s.report_orientation).toBe('landscape');
   });
 
@@ -55,7 +55,7 @@ describe('Settings — integration', () => {
     expect(built.organizationName).toBe('شركة المثال القابضة');
     expect(Buffer.isBuffer(built.logo)).toBe(true);
     expect(built.orientation).toBe('landscape');
-    expect(built.signatures).toBe(true);
+    expect(built.signatures).toBeUndefined();
 
     const cleared = await settings.clearLogo(h.tenantA);
     expect(cleared.logo).toBeNull();
@@ -74,6 +74,6 @@ describe('Settings — integration', () => {
   it('keeps settings separate per tenant', async () => {
     const b = await settings.get(h.tenantB);
     expect(b.organization_name).not.toBe('شركة المثال القابضة');
-    expect(b.report_signatures).toBe(false);
+    expect(b.report_signatures).toBe(true);
   });
 });

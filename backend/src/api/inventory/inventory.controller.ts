@@ -4,11 +4,13 @@
  * RBAC: Administrator (full) · Asset Manager (create/manage) · Auditor (read+verify)
  */
 import {
-  Body, Controller, Delete, Get, Param, Patch, Post, UseGuards,
+  Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards,
 } from '@nestjs/common';
 import { CycleService } from '../../application/cycle.service';
 import { RecordService } from '../../application/record.service';
 import { InventoryResultService } from '../../application/inventory-result.service';
+import { InventoryProposalService } from '../../application/inventory-proposal.service';
+import { InventoryInsightService } from '../../application/ai/inventory-insight.service';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -29,7 +31,15 @@ export class InventoryController {
     private readonly cycles: CycleService,
     private readonly records: RecordService,
     private readonly results: InventoryResultService,
+    private readonly proposals: InventoryProposalService,
+    private readonly insights: InventoryInsightService,
   ) {}
+
+  /** Query flags accept true/false/1/0; anything else keeps the safe default. */
+  private flag(value: unknown, fallback: boolean): boolean {
+    if (value === undefined || value === null || value === '') return fallback;
+    return value === true || value === 'true' || value === '1' || value === 1;
+  }
 
   // ---- Cycles ----
   @Post('cycles')
@@ -104,10 +114,73 @@ export class InventoryController {
 
   /** Read-only L1 assistant suggestions; review and movement approval stay human-led. */
   @Get('cycles/:id/location-suggestions')
-  @RequirePermission('inventory.view')
+  @RequirePermission({ permissions: ['inventory.view', 'ai.use'], mode: 'ALL' })
   locationSuggestions(@Param('id') id: string, @CurrentUser() user: RequestUser) {
     assertUuid(id);
     return this.results.getLocationSuggestions(id, user.tenant_id);
+  }
+
+  /** Location-centric field workflow: choose a work location and see expected assets. */
+  @Get('cycles/:id/locations')
+  @RequirePermission('inventory.view')
+  locations(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    assertUuid(id);
+    return this.results.getLocationBreakdown(id, user.tenant_id);
+  }
+
+  @Get('cycles/:id/worklist')
+  @RequirePermission('inventory.view')
+  worklist(
+    @Param('id') id: string,
+    @Query('location_id') locationId: string | undefined,
+    @Query('include_children') includeChildren: string | undefined,
+    @CurrentUser() user: RequestUser,
+  ) {
+    assertUuid(id);
+    assertOptionalUuid(locationId);
+    return this.results.getLocationWorklist(id, user.tenant_id, {
+      locationId: locationId ?? null,
+      includeChildren: this.flag(includeChildren, true),
+    });
+  }
+
+  /** L1 duplicate/similarity warning for one asset or a whole work location. */
+  @Get('cycles/:id/duplicates')
+  @RequirePermission('inventory.view')
+  duplicates(
+    @Param('id') id: string,
+    @Query('asset_id') assetId: string | undefined,
+    @Query('location_id') locationId: string | undefined,
+    @Query('include_children') includeChildren: string | undefined,
+    @Query('threshold') threshold: string | undefined,
+    @CurrentUser() user: RequestUser,
+  ) {
+    assertUuid(id);
+    assertOptionalUuid(assetId);
+    assertOptionalUuid(locationId);
+    const parsedThreshold = threshold === undefined ? undefined : Number(threshold);
+    return this.results.getDuplicateCandidates(id, user.tenant_id, {
+      assetId: assetId ?? null,
+      locationId: locationId ?? null,
+      includeChildren: this.flag(includeChildren, true),
+      ...(Number.isFinite(parsedThreshold) ? { threshold: parsedThreshold } : {}),
+    });
+  }
+
+  /** Pending transfer proposals created from this cycle's field counts. */
+  @Get('cycles/:id/transfer-proposals')
+  @RequirePermission('inventory.view')
+  transferProposals(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    assertUuid(id);
+    return this.proposals.listByCycle(id, user.tenant_id);
+  }
+
+  /** L1 report assistance: explainable summary of the cycle discrepancies. */
+  @Get('cycles/:id/insights')
+  @RequirePermission({ permissions: ['inventory.view', 'ai.use'], mode: 'ALL' })
+  cycleInsights(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    assertUuid(id);
+    return this.insights.generate(id, user.tenant_id, user.sub);
   }
 
   // ---- Offline field synchronization ----
@@ -141,6 +214,7 @@ export class InventoryController {
           status: 'synced' as const,
           updated_at: applied.updated_at,
           ...(applied.replayed ? { replayed: true } : {}),
+          ...(applied.proposal ? { proposal: applied.proposal } : {}),
         });
       } catch (error) {
         const code = error instanceof Error ? error.message : 'SYNC_FAILED';
@@ -173,6 +247,24 @@ export class InventoryController {
     }, user.sub);
   }
 
+  /** Quick match: resolve a scanned/typed code to snapshot rows (P1-3). */
+  @Get('cycles/:id/records/match')
+  @RequirePermission('inventory.view')
+  matchRecord(
+    @Param('id') id: string,
+    @Query('code') code: string | undefined,
+    @Query('location_id') locationId: string | undefined,
+    @Query('include_children') includeChildren: string | undefined,
+    @CurrentUser() user: RequestUser,
+  ) {
+    assertUuid(id);
+    assertOptionalUuid(locationId);
+    return this.results.matchRecord(id, user.tenant_id, code ?? '', {
+      locationId: locationId ?? null,
+      includeChildren: this.flag(includeChildren, true),
+    });
+  }
+
   @Get('cycles/:id/records')
   @RequirePermission('inventory.view')
   listRecords(@Param('id') id: string, @CurrentUser() user: RequestUser) {
@@ -195,5 +287,20 @@ export class InventoryController {
   verify(@Param('id') id: string, @Body() dto: VerifyRecordDto, @CurrentUser() user: RequestUser) {
     assertUuid(id);
     return this.records.verify(id, user.tenant_id, dto.verified, user.sub);
+  }
+
+  /**
+   * Human-confirmed transfer proposal. Creates a pending transfer movement
+   * linked to the record; approving it remains a separate movement action.
+   */
+  @Post('records/:id/transfer-proposal')
+  @RequirePermission('movement.create')
+  createTransferProposal(
+    @Param('id') id: string,
+    @Body() dto: { reason?: string | null } | undefined,
+    @CurrentUser() user: RequestUser,
+  ) {
+    assertUuid(id);
+    return this.proposals.propose(id, user.tenant_id, user.sub, dto?.reason);
   }
 }

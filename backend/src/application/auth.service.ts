@@ -10,6 +10,7 @@ import { UserRepository } from '../infrastructure/repositories/user.repository';
 import { DATABASE_PORT, PASSWORD_HASHER, TOKEN_MANAGER } from '../core/ports/tokens';
 import { getPermissionVersion } from '../bootstrap/permission-version';
 import { AuditService } from './audit.service';
+import { validatePassword } from './password-policy';
 import { AUDIT_EVENTS } from '../core/constants/audit-events';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 
@@ -45,22 +46,6 @@ export class AuthService {
   ) {}
 
   /**
-   * Password policy: at least 10 characters, containing a letter and a digit,
-   * and not equal to the username.
-   */
-  private validatePassword(password: string, username?: string): void {
-    if (
-      !password ||
-      password.length < 10 ||
-      !/\p{L}/u.test(password) ||
-      !/\d/.test(password) ||
-      (username && password.toLowerCase() === username.toLowerCase())
-    ) {
-      throw new Error('PASSWORD_TOO_WEAK');
-    }
-  }
-
-  /**
    * True when the user failed LOGIN_MAX_FAILED_ATTEMPTS logins within the
    * lockout window and has not logged in successfully since. Derived from the
    * audit trail so it holds across restarts and multiple server instances.
@@ -83,7 +68,7 @@ export class AuthService {
   }
 
   async register(input: RegisterInput): Promise<{ user: { id: string; username: string }; message: string }> {
-    this.validatePassword(input.password, input.username);
+    validatePassword(input.password, input.username);
     if (!input.tenantId) throw new Error('TENANT_REQUIRED');
     await this.db.setTenant(input.tenantId);
     const existing = await this.users.findByUsername(input.username);
@@ -317,7 +302,7 @@ export class AuthService {
 
   /** Complete a reset with a valid, unexpired, one-time token. */
   async completePasswordReset(resetToken: string, newPassword: string): Promise<void> {
-    this.validatePassword(newPassword);
+    validatePassword(newPassword);
     if (!resetToken || resetToken.length < 40) {
       throw new Error('PASSWORD_RESET_TOKEN_INVALID');
     }
@@ -339,7 +324,7 @@ export class AuthService {
     await this.db.setTenant(token.tenant_id);
     const user = await this.users.findById(token.user_id);
     if (!user || !user.is_active) throw new Error('PASSWORD_RESET_TOKEN_INVALID');
-    this.validatePassword(newPassword, user.username);
+    validatePassword(newPassword, user.username);
 
     const passwordHash = await this.hasher.hash(newPassword);
     await this.db.query(

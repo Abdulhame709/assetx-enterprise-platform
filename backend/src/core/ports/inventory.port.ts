@@ -11,7 +11,7 @@ import {
 
 // ---- Cycle ----
 export interface CyclePort {
-  create(tenantId: string, year: number): Promise<InventoryCycle>;
+  create(tenantId: string, year: number, scope?: CycleScope): Promise<InventoryCycle>;
   findById(id: string, tenantId: string): Promise<InventoryCycle | null>;
   list(tenantId: string): Promise<InventoryCycle[]>;
   updateStatus(id: string, tenantId: string, status: InventoryCycle['status'], endDate?: boolean): Promise<InventoryCycle | null>;
@@ -27,6 +27,12 @@ export interface RecordInput {
   actual_status_id?: string | null;
   actual_employee_id?: string | null;
   notes?: string | null;
+  /**
+   * Field workflow flag: when true, the sync applies the count and then creates
+   * (or reuses) a pending transfer proposal linked to this inventory record.
+   */
+  propose_transfer?: boolean;
+  transfer_reason?: string | null;
 }
 
 export interface RecordPort {

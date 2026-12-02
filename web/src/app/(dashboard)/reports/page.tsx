@@ -13,7 +13,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { CommandToolbar } from '@/components/ui/CommandToolbar';
 import { useToast } from '@/components/ui/Toast';
 import { useAnalytics } from '@/features/assets/use-assets';
-import { AnyReportResource, AssetSortKey, DATA_QUALITY_RESOURCES, DataQualityResource, DataQualitySummary, downloadReportExport, generateReportAiSummary, getDataQualitySummary, getReportPreview, isDataQualityResource, isBandRow, printReportExport, ReportAggregation, ReportAiSummary, ReportCenterResource, ReportColumn, ReportDefinition, ReportFilters, ReportFormat, ReportGroup, ReportPreview, ReportProfileId, ReportResource, ReportSort } from '@/features/reports/api';
+import { AnyReportResource, AssetSortKey, DATA_QUALITY_RESOURCES, DataQualityResource, DataQualitySummary, downloadReportExport, generateReportAiSummary, getDataQualitySummary, getReportPreview, isDataQualityResource, isBandRow, printReportExport, ReportAggregation, ReportAiSummary, ReportCenterResource, ReportColumn, ReportDefinition, ReportFilters, ReportFormat, ReportGroup, ReportOrientation, ReportPreview, ReportProfileId, ReportSort } from '@/features/reports/api';
 import { getCategories, getLocationsTree } from '@/features/assets/components/reference-selects';
 import { getEmployees, getStatuses } from '@/features/reference/api';
 import { SearchableSelect, SelectOption } from '@/components/ui/SearchableSelect';
@@ -56,17 +56,17 @@ const DATA_QUALITY_ICONS: Record<DataQualityResource, LucideIcon> = {
 };
 
 /** Reports with their own column list, profiles, sorting, grouping and saved templates. */
-const DESIGNER_RESOURCES: ReportResource[] = ['assets', 'movements', 'inventory', 'audit', 'dashboard'];
+const DESIGNER_RESOURCES: AnyReportResource[] = ['assets', 'movements', 'inventory', 'audit', 'dashboard', 'inventory-form'];
 
 /** Reports that can be viewed on screen before printing (the server previews these). */
 const PREVIEW_RESOURCES: ReportCenterResource[] = ['assets', 'asset-locations', 'asset-types', 'duplicates', 'inventory-form', ...DATA_QUALITY_RESOURCES];
 
-type FilterKey = 'location' | 'scope' | 'category' | 'status' | 'employee' | 'search' | 'sort' | 'blank' | 'group' | 'days';
+type FilterKey = 'location' | 'range' | 'scope' | 'category' | 'status' | 'employee' | 'search' | 'sort' | 'blank' | 'group' | 'days';
 
 /** Which filters each report understands (mirrors the server's allow-list). */
 const RESOURCE_FILTERS: Partial<Record<AnyReportResource, FilterKey[]>> = {
-  assets: ['location', 'category', 'status', 'employee', 'search', 'group'],
-  'inventory-form': ['location', 'category', 'status', 'employee', 'search', 'sort', 'blank', 'group'],
+  assets: ['location', 'range', 'category', 'status', 'employee', 'search', 'blank', 'group'],
+  'inventory-form': ['location', 'range', 'category', 'status', 'employee', 'search', 'sort', 'blank', 'group'],
   'asset-locations': ['location', 'scope'],
   'asset-types': ['location', 'status'],
   duplicates: ['category'],
@@ -85,6 +85,8 @@ const MAX_BLANK_ROWS = 500;
 /** What the filter lists hold; an empty value always means "All". */
 interface FilterForm {
   location_id: string;
+  location_from_id: string;
+  location_to_id: string;
   location_scope: '' | 'main' | 'sub';
   category_id: string;
   status_id: string;
@@ -98,7 +100,7 @@ interface FilterForm {
 }
 
 const EMPTY_FILTERS: FilterForm = {
-  location_id: '', location_scope: '', category_id: '', status_id: '', employee_id: '',
+  location_id: '', location_from_id: '', location_to_id: '', location_scope: '', category_id: '', status_id: '', employee_id: '',
   q: '', sort_by: '', sort_dir: 'asc', blank_rows: '0', days: '', group: false,
 };
 
@@ -109,6 +111,7 @@ type PreviewState =
   | { status: 'error'; message: string };
 
 const REPORT_FORMATS: ReportFormat[] = ['csv', 'xlsx', 'pdf'];
+const REPORT_ORIENTATIONS: ReportOrientation[] = ['auto', 'portrait', 'landscape'];
 const REPORT_AGGREGATIONS: ReportAggregation[] = ['count', 'sum', 'avg', 'min', 'max'];
 
 const REPORT_PROFILES: Array<{ value: ReportProfileId; labelKey: string; descriptionKey: string; preferredFormat: ReportFormat }> = [
@@ -121,7 +124,7 @@ const REPORT_PROFILES: Array<{ value: ReportProfileId; labelKey: string; descrip
 
 type ReportColumnOption = ReportColumn & { labelKey: string };
 
-const REPORT_COLUMN_CATALOG: Record<ReportResource, ReportColumnOption[]> = {
+const REPORT_COLUMN_CATALOG: Partial<Record<AnyReportResource, ReportColumnOption[]>> = {
   assets: [
     { key: 'name', label: '', labelKey: 'module.reportsColumnName', order: 1 },
     { key: 'base_asset_code', label: '', labelKey: 'module.reportsColumnCode', order: 2 },
@@ -185,6 +188,31 @@ const REPORT_COLUMN_CATALOG: Record<ReportResource, ReportColumnOption[]> = {
     { key: 'section', label: '', labelKey: 'module.reportsColumnSection', order: 1 },
     { key: 'metric', label: '', labelKey: 'module.reportsColumnMetric', order: 2 },
     { key: 'value', label: '', labelKey: 'module.reportsColumnValue', order: 3 },
+  ],
+  'inventory-form': [
+    { key: 'row_no', label: '', labelKey: 'module.reportsColumnRowNo', order: 1 },
+    { key: 'base_asset_code', label: '', labelKey: 'module.reportsColumnCode', order: 2 },
+    { key: 'name', label: '', labelKey: 'module.reportsColumnName', order: 3 },
+    { key: 'category_name', label: '', labelKey: 'module.reportsColumnCategory', order: 4 },
+    { key: 'location_name', label: '', labelKey: 'module.reportsColumnLocation', order: 5 },
+    { key: 'expected_location_name', label: '', labelKey: 'module.reportsColumnExpectedLocationPath', order: 6 },
+    { key: 'expected_employee_name', label: '', labelKey: 'module.reportsColumnExpectedEmployee', order: 7 },
+    { key: 'expected_status_name', label: '', labelKey: 'module.reportsColumnExpectedStatus', order: 8 },
+    { key: 'expected_quantity', label: '', labelKey: 'module.reportsColumnExpectedQuantity', order: 9 },
+    { key: 'actual_location_name', label: '', labelKey: 'module.reportsColumnActualLocationPath', order: 10 },
+    { key: 'actual_employee_name', label: '', labelKey: 'module.reportsColumnActualEmployee', order: 11 },
+    { key: 'actual_status_name', label: '', labelKey: 'module.reportsColumnActualStatus', order: 12 },
+    { key: 'actual_quantity', label: '', labelKey: 'module.reportsColumnActualQuantity', order: 13 },
+    { key: 'checked', label: '', labelKey: 'module.reportsColumnChecked', order: 14 },
+    { key: 'notes', label: '', labelKey: 'module.reportsColumnNotes', order: 15 },
+  ],
+};
+
+/** Reports whose useful default layout is more than the first columns of the catalog. Mirrors the backend catalog. */
+const REPORT_DEFAULT_COLUMN_KEYS: Partial<Record<AnyReportResource, string[]>> = {
+  'inventory-form': [
+    'row_no', 'base_asset_code', 'name', 'expected_location_name', 'expected_status_name', 'expected_quantity',
+    'actual_location_name', 'actual_status_name', 'actual_quantity', 'checked', 'notes',
   ],
 };
 
@@ -312,7 +340,7 @@ function LifecyclePanel({ title, subtitle, buckets, emptyLabel }: LifecyclePanel
 }
 
 /** On-screen view of a report: the same columns, filters and location bands as the printed file. */
-function ReportPreviewCard({ state, onRetry }: { state: PreviewState; onRetry: () => void }) {
+function ReportPreviewCard({ state, orientation, onRetry }: { state: PreviewState; orientation: ReportOrientation; onRetry: () => void }) {
   const { t } = useI18n();
   return (
     <Card aria-live="polite">
@@ -328,27 +356,38 @@ function ReportPreviewCard({ state, onRetry }: { state: PreviewState; onRetry: (
             <Button variant="secondary" size="sm" onClick={onRetry}><RefreshCw className="h-4 w-4" /> {t('common.refresh')}</Button>
           </div>
         )}
-        {state.status === 'ready' && <PreviewTable data={state.data} />}
+        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} />}
       </CardBody>
     </Card>
   );
 }
 
-function PreviewTable({ data }: { data: ReportPreview }) {
+function PreviewTable({ data, orientation }: { data: ReportPreview; orientation: ReportOrientation }) {
   const { t } = useI18n();
   const detail = data.rows.filter((row) => !isBandRow(row)).length;
   const numericColumns = useMemo(() => numericColumnKeys(data), [data]);
+  const effectiveOrientation = data.orientation && data.orientation !== 'auto' ? data.orientation : orientation;
+  const paperClass = effectiveOrientation === 'portrait'
+    ? 'max-w-3xl'
+    : effectiveOrientation === 'landscape'
+      ? 'max-w-6xl'
+      : 'max-w-full';
   if (data.rows.length === 0) return <p className="rounded-lg bg-surface-muted/50 px-3 py-4 text-sm text-ink-muted">{t('rc.empty')}</p>;
   return (
     <>
-      <p className="text-xs text-ink-faint">{detail} {t('rc.of')} {data.total} {t('rc.rows')}</p>
-      <div className="max-h-[32rem] overflow-auto rounded-lg border border-line">
-        <table className="w-full text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
+        <span>{detail} {t('rc.of')} {data.total} {t('rc.rows')}</span>
+        <span className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5">
+          {t('module.reportsOrientation')}: <bdi className="font-medium text-ink">{t(`module.reportsOrientation.${effectiveOrientation}`)}</bdi>
+        </span>
+      </div>
+      <div className={`mx-auto w-full ${paperClass} max-h-[32rem] overflow-auto rounded-lg border border-line bg-surface`}>
+        <table className="w-full border-collapse text-sm [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line">
           <caption className="sr-only">{data.title}</caption>
           <thead className="sticky top-0 z-10 bg-surface-muted text-xs text-ink-muted shadow-[inset_0_-1px_0_rgb(0_0_0/0.1)]">
             <tr>{data.columns.map((column) => <th key={column.key} scope="col" className={`whitespace-nowrap px-3 py-2 font-semibold ${numericColumns.has(column.key) ? 'text-end' : 'text-start'}`}>{column.label}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody>
             {data.rows.map((row, index) => isBandRow(row) ? (
               <tr key={index} className={row.__level === 0 ? 'bg-brand/10' : 'bg-surface-muted/60'}>
                 <td colSpan={Math.max(data.columns.length, 1)} className="py-1.5 pe-3 font-semibold text-ink" style={{ paddingInlineStart: `${0.75 + row.__level * 1.25}rem` }}>
@@ -363,6 +402,7 @@ function PreviewTable({ data }: { data: ReportPreview }) {
           </tbody>
         </table>
       </div>
+      {data.signatures && <PreviewSignatures data={data} />}
       {data.truncated && <p className="text-xs text-warning">{t('rc.truncated')}</p>}
     </>
   );
@@ -403,6 +443,31 @@ function PreviewCell({ value, numeric }: { value: unknown; numeric: boolean }) {
   return <td className="whitespace-nowrap px-3 py-1.5 text-ink"><bdi dir="auto">{String(value)}</bdi></td>;
 }
 
+/** On-screen copy of the printed signature strip and footer. */
+function PreviewSignatures({ data }: { data: ReportPreview }) {
+  const { t, locale } = useI18n();
+  const slots = [1, 2, 3, 4].map((n) => `${t('module.reportsSignatureMember')} ${n}`).concat(t('module.reportsSignatureChair'));
+  const when = data.generatedAt ? new Date(data.generatedAt).toLocaleString(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  return (
+    <div className="rounded-lg border border-line bg-surface p-3">
+      <div className="grid grid-cols-5 gap-2 text-center text-[11px]">
+        {slots.map((label) => (
+          <div key={label} className="space-y-2">
+            <p className="font-semibold text-ink">{label}</p>
+            <div className="border-b border-ink-faint/60 pb-1" />
+            <p className="text-ink-muted">{t('module.reportsSignature')}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap justify-between gap-2 border-t border-line pt-2 text-[11px] text-ink-muted">
+        <span>{t('module.reportsGeneratedBy')}: {data.userName || '-'}</span>
+        {when && <span>{t('module.reportsPrintGeneratedAt')}: {when}</span>}
+        <span>{t('module.reportsPage')} 1 {t('module.reportsPageOf')} 1</span>
+      </div>
+    </div>
+  );
+}
+
 export default function ReportsPage() {
   const state = useAnalytics();
   const toast = useToast();
@@ -412,9 +477,11 @@ export default function ReportsPage() {
   const { session } = useSession();
   const [resource, setResource] = useState<AnyReportResource>('assets');
   const [format, setFormat] = useState<ReportFormat>('csv');
+  const [orientation, setOrientation] = useState<ReportOrientation>('auto');
   const [limit, setLimit] = useState('10000');
   const [profile, setProfile] = useState<ReportProfileId | ''>('');
   const [selectedColumns, setSelectedColumns] = useState<ReportColumn[]>([]);
+  const lastDesignerResourceRef = useRef<string>('');
   const [sorting, setSorting] = useState<ReportSort[]>([]);
   const [grouping, setGrouping] = useState<ReportGroup[]>([]);
   const [templates, setTemplates] = useState<ReportTemplateRecord[]>([]);
@@ -440,8 +507,8 @@ export default function ReportsPage() {
   const [dqOpenCount, setDqOpenCount] = useState(0);
   const availableResources = useMemo(() => REPORT_RESOURCES.filter((item) => can(item.permission)), [can]);
   const selectedResource = availableResources.find((item) => item.resource === resource) ?? availableResources[0] ?? null;
-  const designerResource = (DESIGNER_RESOURCES as string[]).includes(resource) ? (resource as ReportResource) : null;
-  const columnCatalog = designerResource ? REPORT_COLUMN_CATALOG[designerResource] : NO_COLUMNS;
+  const designerResource = DESIGNER_RESOURCES.includes(resource) ? resource : null;
+  const columnCatalog = designerResource ? (REPORT_COLUMN_CATALOG[designerResource] ?? NO_COLUMNS) : NO_COLUMNS;
   const filterKeys = RESOURCE_FILTERS[resource] ?? NO_FILTERS;
   const has = (key: FilterKey) => filterKeys.includes(key);
   const canPreview = (PREVIEW_RESOURCES as string[]).includes(resource);
@@ -507,8 +574,18 @@ export default function ReportsPage() {
   }, [designerResource]);
 
   useEffect(() => {
-    const defaults = columnCatalog.slice(0, Math.min(columnCatalog.length, 8)).map((column) => ({ key: column.key, label: t(column.labelKey), order: column.order }));
+    const resourceChanged = lastDesignerResourceRef.current !== resource;
+    lastDesignerResourceRef.current = resource;
+    const preferredKeys = REPORT_DEFAULT_COLUMN_KEYS[resource];
+    const defaults = preferredKeys
+      ? preferredKeys.flatMap((key, index) => {
+        const option = columnCatalog.find((column) => column.key === key);
+        return option ? [{ key, label: t(option.labelKey), order: index + 1 }] : [];
+      })
+      : columnCatalog.slice(0, Math.min(columnCatalog.length, 8)).map((column) => ({ key: column.key, label: t(column.labelKey), order: column.order }));
     setSelectedColumns((current) => {
+      // Columns belong to one report: switching source starts from that report's own layout.
+      if (resourceChanged) return defaults;
       const allowed = new Set(columnCatalog.map((column) => column.key));
       const retained = current.filter((column) => allowed.has(column.key));
       return retained.length > 0
@@ -608,7 +685,7 @@ export default function ReportsPage() {
     setGrouping((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
   };
 
-  const currentDefinition = (name: string, source: ReportResource): ReportDefinition => ({
+  const currentDefinition = (name: string, source: AnyReportResource): ReportDefinition => ({
     id: `designer-${source}-${Date.now()}`,
     name,
     resource: source,
@@ -620,7 +697,7 @@ export default function ReportsPage() {
 
   const loadTemplate = (template: ReportTemplateRecord) => {
     const definition = template.definition;
-    const catalog = REPORT_COLUMN_CATALOG[definition.resource];
+    const catalog = REPORT_COLUMN_CATALOG[definition.resource] ?? NO_COLUMNS;
     const restoredColumns = definition.columns
       .map((column) => ({ ...column, field: migrateKey(column.field) }))
       .filter((column, index, all) => catalog.some((option) => option.key === column.field) && all.findIndex((other) => other.field === column.field) === index)
@@ -701,7 +778,15 @@ export default function ReportsPage() {
   /** The filters this report understands; nothing chosen = all (nothing is sent). */
   const buildFilters = (): ReportFilters => {
     const out: ReportFilters = {};
-    if (has('location') && filterForm.location_id) out.location_id = filterForm.location_id;
+    const from = filterForm.location_from_id;
+    const to = filterForm.location_to_id;
+    if (has('range') && (from || to)) {
+      // One endpoint chosen means "that location only"; both mean the inclusive range.
+      out.location_from_id = from || to;
+      out.location_to_id = to || from;
+    } else if (has('location') && filterForm.location_id) {
+      out.location_id = filterForm.location_id;
+    }
     if (has('scope') && filterForm.location_scope) out.location_scope = filterForm.location_scope;
     if (has('category') && filterForm.category_id) out.category_id = filterForm.category_id;
     if (has('status') && filterForm.status_id) out.status_id = filterForm.status_id;
@@ -738,7 +823,7 @@ export default function ReportsPage() {
     setPreview({ status: 'loading' });
     window.requestAnimationFrame(() => previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     try {
-      const data = await getReportPreview(resource as ReportCenterResource, { filters: buildFilters(), ...buildDefinition() });
+      const data = await getReportPreview(resource as ReportCenterResource, { filters: buildFilters(), ...buildDefinition(), orientation });
       setPreview({ status: 'ready', data });
     } catch (error) {
       setPreview({ status: 'error', message: humanError(error, undefined, locale) });
@@ -764,7 +849,7 @@ export default function ReportsPage() {
     const safeLimit = Number.isInteger(parsedLimit) && parsedLimit >= 1 && parsedLimit <= 100000 ? parsedLimit : 10000;
     try {
       toast.info(t('rc.printing'));
-      await printReportExport(selectedResource.resource, safeLimit, { filters: buildFilters(), ...buildDefinition(), summary: aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
+      await printReportExport(selectedResource.resource, safeLimit, { filters: buildFilters(), ...buildDefinition(), orientation, summary: aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
     } catch (error) {
       toast.error(t('module.reportsExportFailed'), humanError(error));
     }
@@ -779,7 +864,7 @@ export default function ReportsPage() {
     }
     setExporting(true);
     try {
-      await downloadReportExport({ resource: selectedResource.resource, format, limit: parsedLimit, filters: buildFilters(), ...buildDefinition(), summary: format === 'pdf' && aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
+      await downloadReportExport({ resource: selectedResource.resource, format, limit: parsedLimit, filters: buildFilters(), ...buildDefinition(), orientation, summary: format === 'pdf' && aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
       toast.success(t('module.reportsExportReady'), t('module.reportsExportMessage'));
     } catch (error) {
       toast.error(t('module.reportsExportFailed'), humanError(error));
@@ -810,9 +895,10 @@ export default function ReportsPage() {
           <h1 className="mt-1 text-2xl font-bold text-ink">{t('module.reportsPrintTitle')}</h1>
           <p className="mt-1 text-sm text-ink-muted">{t('module.reportsPrintSubtitle')}</p>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
           <div><span className="font-semibold text-ink">{t('module.reportsPrintSource')}:</span> {selectedResource ? t(selectedResource.labelKey) : t('module.reportsPrintNoSource')}</div>
           <div><span className="font-semibold text-ink">{t('module.reportsPrintFormat')}:</span> {t(`module.reportsFormat.${format}`)}</div>
+          <div><span className="font-semibold text-ink">{t('module.reportsOrientation')}:</span> {t(`module.reportsOrientation.${orientation}`)}</div>
           <div><span className="font-semibold text-ink">{t('module.reportsPrintLimit')}:</span> {Number(limit || 0).toLocaleString(intlLocale(locale))}</div>
           <div><span className="font-semibold text-ink">{t('module.reportsPrintGeneratedAt')}:</span> {printGeneratedAt}</div>
         </div>
@@ -899,7 +985,7 @@ export default function ReportsPage() {
                       {t('module.reportsNoExportAccess')}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                       <Field label={t('module.reportsResource')}>
                         <Select value={selectedResource?.resource ?? ''} onChange={(event) => setResource(event.target.value as AnyReportResource)} aria-label={t('module.reportsResource')}>
                           {availableResources.filter((item) => !isDataQualityResource(item.resource)).map((item) => <option key={item.resource} value={item.resource}>{t(item.labelKey)}</option>)}
@@ -916,6 +1002,11 @@ export default function ReportsPage() {
                           {REPORT_FORMATS.map((item) => <option key={item} value={item}>{t(`module.reportsFormat.${item}`)}</option>)}
                         </Select>
                       </Field>
+                      <Field label={t('module.reportsOrientation')} hint={t('module.reportsOrientationHint')}>
+                        <Select value={orientation} onChange={(event) => setOrientation(event.target.value as ReportOrientation)} aria-label={t('module.reportsOrientation')}>
+                          {REPORT_ORIENTATIONS.map((item) => <option key={item} value={item}>{t(`module.reportsOrientation.${item}`)}</option>)}
+                        </Select>
+                      </Field>
                       <Field label={t('module.reportsLimit')} hint={t('module.reportsLimitHint')}>
                         <Input type="number" min={1} max={100000} step={1} value={limit} onChange={(event) => setLimit(event.target.value)} aria-label={t('module.reportsLimit')} />
                       </Field>
@@ -930,8 +1021,18 @@ export default function ReportsPage() {
                       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                         {has('location') && (
                           <Field label={t('rc.f.location')} hint={t('rc.f.locationHint')}>
-                            <SearchableSelect options={locations} value={filterForm.location_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_id: value ?? '', group: value && !current.location_id ? true : current.group }))} />
+                            <SearchableSelect options={locations} value={filterForm.location_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_id: value ?? '', location_from_id: '', location_to_id: '', group: value && !current.location_id ? true : current.group }))} />
                           </Field>
+                        )}
+                        {has('range') && (
+                          <>
+                            <Field label={t('rc.f.locationFrom')} hint={t('rc.f.locationRangeHint')}>
+                              <SearchableSelect options={locations} value={filterForm.location_from_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_from_id: value ?? '', location_id: '', group: value && !current.location_from_id && !current.location_to_id && !current.location_id ? true : current.group }))} />
+                            </Field>
+                            <Field label={t('rc.f.locationTo')}>
+                              <SearchableSelect options={locations} value={filterForm.location_to_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_to_id: value ?? '', location_id: '', group: value && !current.location_from_id && !current.location_to_id && !current.location_id ? true : current.group }))} />
+                            </Field>
+                          </>
                         )}
                         {has('scope') && (
                           <Field label={t('rc.f.scope')}>
@@ -1033,7 +1134,7 @@ export default function ReportsPage() {
 
               {preview.status !== 'idle' && (
                 <div ref={previewRef} className="scroll-mt-4 print-hide">
-                  <ReportPreviewCard state={preview} onRetry={() => void viewReport()} />
+                  <ReportPreviewCard state={preview} orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation} onRetry={() => void viewReport()} />
                 </div>
               )}
 
@@ -1086,12 +1187,14 @@ export default function ReportsPage() {
                   />
                   <CardBody className="space-y-4">
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                      <Field label={t('module.reportsProfile')} hint={selectedProfile ? t(selectedProfile.descriptionKey) : t('module.reportsProfileHint')}>
-                        <Select value={profile} onChange={(event) => applyProfile(event.target.value as ReportProfileId | '')} aria-label={t('module.reportsProfile')}>
-                          <option value="">{t('module.reportsNoProfile')}</option>
-                          {REPORT_PROFILES.map((item) => <option key={item.value} value={item.value}>{t(item.labelKey)}</option>)}
-                        </Select>
-                      </Field>
+                      {designerResource === 'assets' && (
+                        <Field label={t('module.reportsProfile')} hint={selectedProfile ? t(selectedProfile.descriptionKey) : t('module.reportsProfileHint')}>
+                          <Select value={profile} onChange={(event) => applyProfile(event.target.value as ReportProfileId | '')} aria-label={t('module.reportsProfile')}>
+                            <option value="">{t('module.reportsNoProfile')}</option>
+                            {REPORT_PROFILES.map((item) => <option key={item.value} value={item.value}>{t(item.labelKey)}</option>)}
+                          </Select>
+                        </Field>
+                      )}
                       <div className="rounded-lg border border-line bg-surface-muted/30 px-3 py-2 text-sm text-ink-muted">
                         <p className="font-medium text-ink">{t('module.reportsSelectedColumns')}: {selectedColumns.length}</p>
                         <p className="mt-1 text-xs">{t('module.reportsColumnsHint')}</p>

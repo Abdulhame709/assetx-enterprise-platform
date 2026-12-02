@@ -69,6 +69,9 @@ export async function initLocalDatabase(pg: PGlite): Promise<void> {
   await db.exec(migration015);
   const migration016 = fs.readFileSync(path.join(migrationsDir, '016_asset_legacy_code.sql'), 'utf8');
   await db.exec(migration016);
+  for (const file of ['018_report_template_resources.sql', '019_align_permission_catalog.sql', '020_merge_legacy_status_names.sql', '021_inventory_location_workflow.sql', '022_wpf_missing_fields.sql']) {
+    await db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
+  }
   await db.exec(`
     GRANT SELECT, INSERT, UPDATE, DELETE ON
       tenants, organizations, employees, users, roles, permissions, role_permissions,

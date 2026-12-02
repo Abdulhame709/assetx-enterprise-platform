@@ -1,0 +1,14 @@
+{
+	email {$ACME_EMAIL}
+	auto_https disable_redirects
+}
+
+import /etc/caddy/routes.caddy
+
+http://{$ASSETX_DOMAIN}:80 {
+	redir {$ASSETX_PUBLIC_ORIGIN}{uri} 308
+}
+
+https://{$ASSETX_DOMAIN}:443 {
+	import assetx_routes
+}

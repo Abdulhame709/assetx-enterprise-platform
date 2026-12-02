@@ -27,6 +27,7 @@ import { RecordRepository } from '../../src/infrastructure/repositories/record.r
 import { ResultRepository } from '../../src/infrastructure/repositories/result.repository';
 import { CycleService } from '../../src/application/cycle.service';
 import { RecordService } from '../../src/application/record.service';
+import { InventoryProposalService } from '../../src/application/inventory-proposal.service';
 import { InventoryResultService } from '../../src/application/inventory-result.service';
 import { MovementRepository } from '../../src/infrastructure/repositories/movement.repository';
 import { MovementService } from '../../src/application/movement.service';
@@ -109,6 +110,7 @@ export interface Harness {
   employees: EmployeeService;
   cycles: CycleService;
   records: RecordService;
+  inventoryProposals: InventoryProposalService;
   inventoryResult: InventoryResultService;
   movements: MovementService;
   maintenance: MaintenanceService;
@@ -196,7 +198,7 @@ export async function createHarness(): Promise<Harness> {
   `);
   const migration012 = fs.readFileSync(path.join(migrationsDir, '012_location_types_catalog.sql'), 'utf8');
   await db.exec(migration012);
-  for (const file of ['013_sync_mutations.sql', '015_sync_mutations_cascade.sql', '016_asset_legacy_code.sql']) {
+  for (const file of ['013_sync_mutations.sql', '015_sync_mutations_cascade.sql', '016_asset_legacy_code.sql', '018_report_template_resources.sql', '019_align_permission_catalog.sql', '020_merge_legacy_status_names.sql', '021_inventory_location_workflow.sql', '022_wpf_missing_fields.sql']) {
     await db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
   }
   await db.exec(`
@@ -283,9 +285,10 @@ export async function createHarness(): Promise<Harness> {
   const recordRepo = new RecordRepository(db);
   const resultRepo = new ResultRepository(db);
   const cycles = new CycleService(cycleRepo, recordRepo, db, audit, bus);
-  const records = new RecordService(cycleRepo, recordRepo, db);
-  const inventoryResult = new InventoryResultService(cycleRepo, resultRepo, db);
   const movements = new MovementService(new MovementRepository(db), assetRepo, db, audit, bus);
+  const inventoryProposals = new InventoryProposalService(cycleRepo, recordRepo, db, movements, audit);
+  const records = new RecordService(cycleRepo, recordRepo, db, inventoryProposals);
+  const inventoryResult = new InventoryResultService(cycleRepo, resultRepo, db);
   const maintenance = new MaintenanceService(new MaintenanceRepository(db), db, audit);
   const reporting = new ReportingService(new ReportingRepository(db), db);
   const compliance = new ComplianceService(db, audit, bus);
@@ -345,6 +348,6 @@ export async function createHarness(): Promise<Harness> {
   const reportTemplates = new ReportTemplateService();
   const analytics = new AnalyticsService();
 
-  return { db, repo, auth, users, tokens, hasher, assetRepo, assets,     locations, locationTypes, categories, models, employees, cycles, records, inventoryResult, movements, maintenance, reporting, audit, compliance, integrity,
+  return { db, repo, auth, users, tokens, hasher, assetRepo, assets,     locations, locationTypes, categories, models, employees, cycles, records, inventoryProposals, inventoryResult, movements, maintenance, reporting, audit, compliance, integrity,
  notificationService, realtime, sse, bus, exportService, dataQuality, exportStrategyFactory, exportProfiles, exportMetrics, exportPipeline, lifecycle, lifecycleConfig, lifecycleAdapter, lifecycleRead, assetAnalytics, lifecycleEvents, workflow, rules, scheduledReports, reportBuilder, reportTemplates, analytics, searchService, savedSearches, tenantA, tenantB, refA, refB };
 }

@@ -4,7 +4,7 @@
  */
 import { Inject, Injectable } from '@nestjs/common';
 import { DatabasePort } from '../../core/ports/database.port';
-import { InventoryCycle } from '../../core/entities/inventory.entity';
+import { CycleScope, InventoryCycle } from '../../core/entities/inventory.entity';
 import { CyclePort } from '../../core/ports/inventory.port';
 import { DATABASE_PORT } from '../../core/ports/tokens';
 
@@ -12,11 +12,15 @@ import { DATABASE_PORT } from '../../core/ports/tokens';
 export class CycleRepository implements CyclePort {
   constructor(@Inject(DATABASE_PORT) private readonly db: DatabasePort) {}
 
-  async create(tenantId: string, year: number): Promise<InventoryCycle> {
+  async create(tenantId: string, year: number, scope?: CycleScope): Promise<InventoryCycle> {
+    // Persist the snapshot scope so the field client can recover the work
+    // location later (the records themselves remain the immutable snapshot).
+    const scopeAll = scope?.all === true || (!scope?.location_id && !scope?.category_id);
     const { rows } = await this.db.query<InventoryCycle>(
-      `INSERT INTO inventory_cycles (tenant_id, year, status)
-       VALUES ($1, $2, 'new') RETURNING *`,
-      [tenantId, year],
+      `INSERT INTO inventory_cycles
+         (tenant_id, year, status, scope_all, scope_location_id, scope_category_id, include_descendants)
+       VALUES ($1, $2, 'new', $3, $4, $5, $6) RETURNING *`,
+      [tenantId, year, scopeAll, scope?.location_id ?? null, scope?.category_id ?? null, scope?.include_descendants !== false],
     );
     return rows[0];
   }

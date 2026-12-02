@@ -1,0 +1,16 @@
+# Test-only certificate authority: no ACME request, public DNS or trust install.
+{
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+import /etc/caddy/routes.caddy
+
+http://assetx.test:80 {
+	redir {$ASSETX_PUBLIC_ORIGIN}{uri} 308
+}
+
+https://assetx.test:443 {
+	tls internal
+	import assetx_routes
+}

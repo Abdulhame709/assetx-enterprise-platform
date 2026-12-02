@@ -32,6 +32,9 @@ export interface AssetMovement {
   quantity: number | null;
   notes: string | null;
   performed_by: string | null;
+  /** Field-inventory linkage: the proposal originated from this cycle/record. */
+  inventory_cycle_id: string | null;
+  inventory_record_id: string | null;
   status: MovementStatus;      // ADR-007
   approved_at: Date | null;    // ADR-007
   created_at: Date;

@@ -56,7 +56,7 @@ function findFonts(): { regular: string; bold: string } | undefined {
 const PALETTE = {
   primary: '#1f3a5f', headerFg: '#ffffff', rowEven: '#f6f8fb', rowOdd: '#ffffff', text: '#111827',
   muted: '#64748b', border: '#dbe2ea', totalBg: '#e6edf5', accent: '#b91c1c', summaryBg: '#f1f5f9',
-  bandMain: '#d9e3f0', bandSub: '#e9eff7',
+  bandMain: '#d9e3f0', bandSub: '#e9eff7', grid: '#8fa0b5', gridHeader: '#c7d2e0',
 };
 
 const ARABIC_RANGE = /[؀-ۿ]/;
@@ -329,7 +329,11 @@ export class PdfGenerator implements FileGenerator {
     const contentWidth = pageW - margins.left - margins.right;
     const start: Side = rtl ? 'right' : 'left';
     const end: Side = rtl ? 'left' : 'right';
-    const limit = pageH - margins.bottom - 6;
+    // Signatures sit at the bottom of every page, just above the footer.
+    const signatureHeight = meta?.signatures ? 42 : 0;
+    const footerTop = pageH - margins.bottom + 6;
+    const signatureTop = footerTop - signatureHeight - 4;
+    const limit = signatureTop - 6;
     const padX = 5;
     const padY = 3;
     const pitch = tableSize * 1.5;
@@ -421,8 +425,11 @@ export class PdfGenerator implements FileGenerator {
     // Location bands are drawn as their own lines; counts, widths and totals only look at real rows.
     const rows = data.filter((row) => !isGroupRow(row)).map((row) => (row ?? {}) as Record<string, unknown>);
     const cells: string[][] = rows.map((rec) => keys.map((k) => displayText(k, rec[k])));
-    // A blank value prints as "-" (the form keeps its cells empty: they are for writing in).
-    const shown: string[][] = formMode ? cells : cells.map((r) => r.map((t) => (t.trim() === '' ? '-' : t)));
+    // A blank value prints as "-" (the form and extra count lines keep their cells empty: they are for writing in).
+    const isBlank = (row: Record<string, unknown> | undefined): boolean => row?.__blank === true;
+    const shown: string[][] = formMode
+      ? cells
+      : cells.map((r, i) => (isBlank(rows[i]) ? r : r.map((t) => (t.trim() === '' ? '-' : t))));
     const numeric = keys.map((k) => isNumericColumn(k, rows));
     const totals = columnTotals(keys, rows);
     const hasTotals = meta?.showTotals !== false && rows.length > 0 && Object.keys(totals).length > 0;
@@ -473,11 +480,12 @@ export class PdfGenerator implements FileGenerator {
     };
 
     type RowKind = 'header' | 'body' | 'total';
-    const drawRow = (texts: string[], kind: RowKind, index: number): void => {
+    const drawRow = (texts: string[], kind: RowKind, index: number, blank = false): void => {
       const isBold = kind !== 'body';
       const wrapped = texts.map((t, i) => painter.wrap(t, isBold, tableSize, colWidths[i] - padX * 2));
       const lineCount = Math.max(1, ...wrapped.map((l) => l.length));
-      const rowH = Math.max(minRowHeight, lineCount * pitch + padY * 2);
+      // Extra count lines are left tall so someone can write in them with a pen.
+      const rowH = Math.max(blank || formMode ? Math.max(minRowHeight, 26) : minRowHeight, lineCount * pitch + padY * 2);
       const pageFull = kind === 'body' && rowsPerPage > 0 && bodyOnPage >= rowsPerPage;
       if (pageFull || (y > margins.top + 40 && y + rowH > limit)) {
         newPage();
@@ -486,17 +494,21 @@ export class PdfGenerator implements FileGenerator {
       const top = y;
       const bg = kind === 'header' ? pal.primary
         : kind === 'total' ? PALETTE.totalBg
-          : (alternating && index % 2 === 0 ? pal.rowEven : pal.rowOdd);
+          : blank ? pal.rowOdd
+            : (alternating && index % 2 === 0 ? pal.rowEven : pal.rowOdd);
       if (kind === 'body') bodyOnPage += 1;
       doc.save().rect(left, top, contentWidth, rowH).fill(bg).restore();
-      if (formMode && kind === 'body') {
-        // Cell borders so the empty cells read as boxes to write in.
-        doc.save().lineWidth(0.4).strokeColor(PALETTE.border);
-        for (const x of [...colX, left + contentWidth]) doc.moveTo(x, top).lineTo(x, top + rowH).stroke();
-        doc.restore();
+      // Full cell grid: every column and every row has a clearly visible border.
+      const gridColor = kind === 'header' ? PALETTE.gridHeader : PALETTE.grid;
+      doc.save().lineWidth(kind === 'header' ? 0.7 : 0.6).strokeColor(gridColor);
+      for (const x of [...colX, left + contentWidth]) doc.moveTo(x, top).lineTo(x, top + rowH).stroke();
+      doc.moveTo(left, top).lineTo(left + contentWidth, top).stroke();
+      doc.moveTo(left, top + rowH).lineTo(left + contentWidth, top + rowH).stroke();
+      doc.restore();
+      if (kind === 'total') {
+        doc.save().lineWidth(0.9).strokeColor(pal.primary)
+          .moveTo(left, top).lineTo(left + contentWidth, top).stroke().restore();
       }
-      doc.save().lineWidth(kind === 'total' ? 0.9 : 0.4).strokeColor(kind === 'total' ? pal.primary : PALETTE.border)
-        .moveTo(left, kind === 'total' ? top : top + rowH).lineTo(left + contentWidth, kind === 'total' ? top : top + rowH).stroke().restore();
       const fg = kind === 'header' ? pal.headerFg : pal.text;
       for (let i = 0; i < keys.length; i += 1) {
         const side: Side = numeric[i] ? end : start;
@@ -521,35 +533,32 @@ export class PdfGenerator implements FileGenerator {
       let detailIndex = 0;
       for (const item of data) {
         if (isGroupRow(item)) drawBand(item);
-        else { drawRow(shown[detailIndex], 'body', detailIndex); detailIndex += 1; }
+        else { drawRow(shown[detailIndex], 'body', detailIndex, isBlank(rows[detailIndex])); detailIndex += 1; }
       }
       if (hasTotals) drawRow(totalCells, 'total', 0);
     }
     rule(y, 0.9, pal.primary);
     y += 10;
 
-    // ---- signatures (optional) ------------------------------------------------
-    if (meta?.signatures) {
-      const blockH = 78;
-      if (y + blockH > limit) newPage();
-      const labelsSig = [ui.preparedBy, ui.reviewedBy, ui.approvedBy];
-      const slotW = contentWidth / labelsSig.length;
-      const slots = rtl ? [...labelsSig] : labelsSig; // first label at the start edge
+    /** Compact signature row drawn at the bottom of every page: 4 members + committee chair. */
+    const drawSignatureStrip = (top: number): void => {
+      const slots = [`${ui.member} 1`, `${ui.member} 2`, `${ui.member} 3`, `${ui.member} 4`, ui.committeeChair];
+      const slotW = contentWidth / slots.length;
       slots.forEach((label, i) => {
         const x = rtl ? left + contentWidth - slotW * (i + 1) : left + slotW * i;
-        painter.draw(label, { x, width: slotW, baseline: y + 10, side: 'center', bold: true, size: bodySize, color: pal.text });
-        doc.save().lineWidth(0.6).strokeColor(PALETTE.muted).moveTo(x + 24, y + 52).lineTo(x + slotW - 24, y + 52).stroke().restore();
-        painter.draw(`${ui.signature} / ${ui.date}`, { x, width: slotW, baseline: y + 66, side: 'center', size: 7.5, color: pal.muted });
+        painter.draw(label, { x, width: slotW, baseline: top + 9, side: 'center', bold: true, size: 7.5, color: pal.text });
+        doc.save().lineWidth(0.5).strokeColor(PALETTE.muted)
+          .moveTo(x + 10, top + 25).lineTo(x + slotW - 10, top + 25).stroke().restore();
+        painter.draw(ui.signature, { x, width: slotW, baseline: top + 36, side: 'center', size: 6.5, color: pal.muted });
       });
-      y += blockH;
-    }
+    };
 
-    // ---- footer + watermark on every page (needs the final page count) ----------
+    // ---- signatures + footer on every page (needs the final page count) ----------
     const range = doc.bufferedPageRange();
     const showPageNumbers = tpl?.footer?.showPageNumbers ?? true;
     for (let i = 0; i < range.count; i += 1) {
       doc.switchToPage(range.start + i);
-      const footerTop = pageH - margins.bottom + 6;
+      if (meta?.signatures) drawSignatureStrip(signatureTop);
       doc.save().lineWidth(0.5).strokeColor(PALETTE.border).moveTo(left, footerTop).lineTo(left + contentWidth, footerTop).stroke().restore();
       const baseline = footerTop + 13;
       const third = contentWidth / 3;
@@ -557,8 +566,9 @@ export class PdfGenerator implements FileGenerator {
         const pageText = `${ui.page} ${i + 1} ${ui.of} ${range.count}`;
         painter.draw(pageText, { x: rtl ? left : left + third * 2, width: third, baseline, side: end, size: footerSize, color: pal.muted });
       }
-      if (tpl?.footer?.text) painter.draw(tpl.footer.text, { x: left + third, width: third, baseline, side: 'center', size: footerSize, color: pal.muted });
-      painter.draw(organization, { x: rtl ? left + third * 2 : left, width: third, baseline, side: start, size: footerSize, color: pal.muted });
+      const footerStart = meta?.userName ? `${ui.generatedBy}: ${meta.userName}` : organization;
+      painter.draw(footerStart, { x: rtl ? left + third * 2 : left, width: third, baseline, side: start, size: footerSize, color: pal.muted });
+      painter.draw(`${ui.generatedAt}: ${stampText}`, { x: left + third, width: third, baseline, side: 'center', size: footerSize, color: pal.muted });
 
       if (meta?.draft) {
         const cx = pageW / 2;

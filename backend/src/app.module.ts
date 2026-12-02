@@ -67,6 +67,8 @@ import { RecordRepository } from './infrastructure/repositories/record.repositor
 import { RecordService } from './application/record.service';
 import { ResultRepository } from './infrastructure/repositories/result.repository';
 import { InventoryResultService } from './application/inventory-result.service';
+import { InventoryProposalService } from './application/inventory-proposal.service';
+import { InventoryInsightService } from './application/ai/inventory-insight.service';
 import { InventoryController } from './api/inventory/inventory.controller';
 import { MovementService } from './application/movement.service';
 import { MovementRepository } from './infrastructure/repositories/movement.repository';
@@ -331,6 +333,8 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     CycleService,
     RecordService,
     InventoryResultService,
+    InventoryProposalService,
+    InventoryInsightService,
     MovementService,
     MaintenanceService,
     ReportingService,
