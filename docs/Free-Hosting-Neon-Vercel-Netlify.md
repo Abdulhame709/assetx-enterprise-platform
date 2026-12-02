@@ -163,11 +163,12 @@ curl.exe https://<project>.vercel.app/health/ready
 
 نتائج التحقق:
 
-- 22 ترحيلًا مطبّقًا، مستأجر `demo` مع 7 أدوار و63 صلاحية و180 ربط دور-صلاحية.
+- 23 ترحيلًا مطبّقًا (آخرها `023_field_inventory_plans.sql`)، مستأجر `demo` مع 7 أدوار و63 صلاحية و180 ربط دور-صلاحية.
 - `/health/ready` يعيد `{"status":"ok","database":"ok"}`.
 - تسجيل الدخول من واجهة Netlify بـ`admin` ينجح وينتقل إلى `/dashboard`.
 - صفحة `/assets` تستدعي الـAPI مباشرة وتعيد قائمة (فارغة حاليًا) بحالة 200.
 - CORS: طلب `OPTIONS` من أصل Netlify يعيد `204`.
+- الجرد الميداني: `/field-inventory` يعيد `200`، و`GET /field-inventory-plans` بلا توكن `401`. اختبار حي بخطة موقعين وأصلين نجح (عدّادات، ملخص، معاينة ar/en، PDF ar/en، XLSX، CSV).
 
 أتمتة النشر:
 
