@@ -1,0 +1,7 @@
+# Keep the serverless bundle limited to runtime artifacts.
+test/
+coverage/
+*.log
+.env
+.env.*
+dist/**/*.map
