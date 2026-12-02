@@ -1,0 +1,10 @@
+# Netlify configuration for the Next.js frontend in the `web` workspace.
+# Netlify installs its OpenNext adapter automatically because `next` is a
+# dependency of web/package.json.
+[build]
+  base = "web"
+  command = "npm ci && npm run build"
+  publish = ".next"
+
+[build.environment]
+  NEXT_TELEMETRY_DISABLED = "1"
