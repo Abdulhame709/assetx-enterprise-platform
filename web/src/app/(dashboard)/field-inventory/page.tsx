@@ -13,7 +13,7 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
-import { Field, Input, Textarea } from '@/components/ui/form';
+import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Switch } from '@/components/ui/Switch';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
@@ -22,7 +22,7 @@ import { PERMISSIONS } from '@/lib/auth/permissions';
 import { useI18n } from '@/lib/i18n';
 import { humanError } from '@/lib/api/errors';
 import { intlLocale } from '@/lib/format';
-import { isBandRow, ReportPreview } from '@/features/reports/api';
+import { isBandRow, ReportOrientation, ReportPreview } from '@/features/reports/api';
 import {
   createFieldInventoryPlan, deleteFieldInventoryPlan, downloadFieldInventoryPlan,
   FieldInventoryPlan, getFieldInventoryCounts, getFieldInventoryPlanPreview,
@@ -79,6 +79,8 @@ export default function FieldInventoryPlanPage() {
   const [summary, setSummary] = useState<PlanSummary | null>(null);
   const [counts, setCounts] = useState<PlanCounts | null>(null);
   const [preview, setPreview] = useState<ReportPreview | null>(null);
+  /** Page orientation for preview/print; the tenant setting applies when "auto". */
+  const [orientation, setOrientation] = useState<ReportOrientation>('auto');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'save' | 'delete' | 'print' | 'preview' | 'download' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -253,7 +255,7 @@ export default function FieldInventoryPlanPage() {
     setBusy('preview');
     setError(null);
     try {
-      const data = await getFieldInventoryPlanPreview(savedPlan.id);
+      const data = await getFieldInventoryPlanPreview(savedPlan.id, orientation);
       setPreview(data);
     } catch (err) {
       toast.error(t('fieldInventory.previewFailed'), humanError(err));
@@ -266,7 +268,7 @@ export default function FieldInventoryPlanPage() {
     if (!savedPlan) { toast.error(t('fieldInventory.printFailed'), t('fieldInventory.saveFirst')); return; }
     setBusy('print');
     try {
-      await printFieldInventoryPlan(savedPlan.id);
+      await printFieldInventoryPlan(savedPlan.id, orientation);
     } catch (err) {
       toast.error(t('fieldInventory.printFailed'), humanError(err));
     } finally {
@@ -278,7 +280,7 @@ export default function FieldInventoryPlanPage() {
     if (!savedPlan) { toast.error(t('fieldInventory.exportFailed'), t('fieldInventory.saveFirst')); return; }
     setBusy('download');
     try {
-      await downloadFieldInventoryPlan(savedPlan.id, format);
+      await downloadFieldInventoryPlan(savedPlan.id, format, orientation);
     } catch (err) {
       toast.error(t('fieldInventory.exportFailed'), humanError(err));
     } finally {
@@ -497,7 +499,21 @@ export default function FieldInventoryPlanPage() {
                   })}
                 </ul>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-ink-muted">
+                  <span>{t('module.reportsOrientation')}</span>
+                  <Select
+                    className="h-9 w-auto min-w-[8.5rem] py-1 text-xs"
+                    value={orientation}
+                    onChange={(event) => setOrientation(event.target.value as ReportOrientation)}
+                    aria-label={t('module.reportsOrientation')}
+                    disabled={!savedPlan}
+                  >
+                    {(['auto', 'portrait', 'landscape'] as const).map((item) => (
+                      <option key={item} value={item}>{t(`module.reportsOrientation.${item}`)}</option>
+                    ))}
+                  </Select>
+                </label>
                 <Button onClick={save} loading={busy === 'save'} disabled={!canCreate}>
                   <Check className="h-4 w-4" /> {t('fieldInventory.savePlan')}
                 </Button>

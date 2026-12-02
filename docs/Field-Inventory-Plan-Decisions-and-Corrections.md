@@ -197,11 +197,12 @@
 | `GET /field-inventory-plans/locations` | `inventory.view` |
 | `GET /field-inventory-plans/:id/summary` | `inventory.view` |
 | `GET /field-inventory-plans/:id/preview` | `inventory.view` |
-| `GET /field-inventory-plans/:id/export?format=pdf\|xlsx\|csv&lang=ar\|en` | `export.inventory` |
+| `GET /field-inventory-plans/:id/export?format=pdf\|xlsx\|csv&lang=ar\|en&orientation=auto\|portrait\|landscape` | `export.inventory` |
 
 ### 10.3 دلالات التنفيذ
 
 - الطباعة تُبنى من **المواقع المحفوظة في الخطة**، لا من معاملات الطلب، فلا تختلف الورقة عمّا حُفظ.
+- اتجاه الورقة (`orientation`) يُمرَّر لكل طباعة/معاينة ولا يُحفظ في الخطة؛ `auto` يترك إعداد المؤسسة/مصمم التقارير، و`portrait`/`landscape` يفرضان الاتجاه. القيمة غير المعروفة تُرفض بـ`INVALID_EXPORT_ORIENTATION` بدل طباعة اتجاه خاطئ.
 - المعاينة من `GET /field-inventory-plans/:id/preview` بصلاحية `inventory.view`، والطباعة/التصدير من `.../export` بصلاحية `export.inventory` وحدها.
 - قائمة المواقع تأتي من `GET /field-inventory-plans/locations` بصلاحية `inventory.view`، فلا يشترط تبويب الخطة صلاحية إدارة المواقع.
 - `hidden_columns` تُحفظ كقائمة أعمدة مخفية من كتالوج `inventory-form` (15 عمودًا). القائمة الفارغة تعني «افتراضيات النموذج الحالية» (11 عمودًا)، والواجهة تبدأ من هذه الافتراضيات.
@@ -211,13 +212,14 @@
 
 ### 10.4 التحقق المنفَّذ
 
-- `backend`: بناء TypeScript ناجح، و`field-inventory-plan.integration.spec.ts` = 8 اختبارات ناجحة (الفلتر، العدّادات، CRUD، عزل المستأجر، الأعمدة، السقف، المعاينة، التحذيرات، تصدير PDF).
+- `backend`: بناء TypeScript ناجح، و`field-inventory-plan.integration.spec.ts` = 9 اختبارات ناجحة (الفلتر، العدّادات، CRUD، عزل المستأجر، الأعمدة، السقف، المعاينة، التحذيرات، تصدير PDF، واتجاه الورقة طولي/عرضي).
 - انحدار: `location-filter` و`asset.integration` و`export.integration` و`report-export-content` و`report-center` و`search.integration` و`reporting.integration` و`security.integration` ناجحة.
 - `web`: `tsc --noEmit` ناجح، و133 اختبار Vitest ناجح، وبناء Next.js الإنتاجي ناجح مع المسار `/field-inventory`.
 - الترحيل `023` يُطبَّق داخل أداة الاختبار `backend/test/support/db.harness.ts`، ما يضمن اختبار RLS والجداول الجديدة فعليًا.
 - التحقق الحي (2026-12-02) على النشر المجاني: الترحيل `023` مطبَّق على Neon (الجدولان + 4 سياسات RLS لكل جدول)، و`/health/ready` يعيد `{"status":"ok","database":"ok"}`.
 - اختبار حي كامل: خطة بموقعين وأصلين → عدّادات `direct=1,1`، ملخص `total=2` بلا تحذيرات، معاينة ar/en بـ11 عمودًا وصفّي أصول ونطاقي مواقع، وملفات PDF عربي/إنجليزي وXLSX/CSV صالحة. حُذفت بيانات الاختبار المؤقتة وأُعيدت قاعدة العرض إلى حالتها (موقع واحد، بلا أصول أو خطط).
 - سبب عطل حي أُصلح قبل الاختبار: كان اسم النوع المحلي `Body` يجعل TypeScript يُصدر مصمّم `@Body` نفسه كـmetatype، فيرفض `ValidationPipe` كل خصائص الطلب. أُعيدت التسمية إلى `PlanBody` وأُضيف اختبار `field-inventory-controller.unit.spec.ts` (3 حالات).
+- اتجاه الطباعة (2026-12-03): زر/منتقي في صفحة الخطة (`auto` / `portrait` / `landscape`) يمرّر `orientation` إلى المعاينة والطباعة والتصدير. اختبار محلي فعلي: PDF طولي `595×842` وعرضي `842×595`، معاينة `landscape`، و`sideways` رُفض بـ`400`. أُضيف اختبار تكامل لاتجاه الورقة واختبار وحدة للتحقق من القيم واختبار ويب لتمرير المعامل.
 
 ### 10.5 المتبقي (خارج v1)
 

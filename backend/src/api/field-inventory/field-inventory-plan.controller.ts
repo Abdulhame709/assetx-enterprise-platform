@@ -101,10 +101,12 @@ export class FieldInventoryPlanController {
   async preview(
     @Param('id') id: string,
     @Query('lang') langValue: string | undefined,
+    @Query('orientation') orientationValue: string | undefined,
     @CurrentUser() user: RequestUser,
   ) {
     assertUuid(id);
     const lang: ReportLang = langValue === 'en' ? 'en' : 'ar';
+    const orientation = planOrientation(orientationValue);
     const summary = await this.plans.summary(user.tenant_id, id);
     const plan = summary.plan;
     const filters: ReportFilterInput = {
@@ -121,6 +123,7 @@ export class FieldInventoryPlanController {
       lang,
       columns,
       filters,
+      orientation,
     });
     meta.title = `${plan.title} — ${plan.planned_date}`;
     const { rows, total } = await this.exports.preview({
@@ -178,6 +181,7 @@ export class FieldInventoryPlanController {
     @Param('id') id: string,
     @Query('format') formatValue: string | undefined,
     @Query('lang') langValue: string | undefined,
+    @Query('orientation') orientationValue: string | undefined,
     @CurrentUser() user: RequestUser,
     @Res() res: Response,
   ): Promise<void> {
@@ -185,6 +189,7 @@ export class FieldInventoryPlanController {
     const format: ExportFormat = (formatValue as ExportFormat | undefined) ?? 'pdf';
     if (!FORMATS.includes(format)) throw new BadRequestException('UNSUPPORTED_EXPORT_FORMAT');
     const lang = langValue === 'en' ? 'en' : 'ar';
+    const orientation = planOrientation(orientationValue);
 
     const summary = await this.plans.forExport(user.tenant_id, id);
     const plan = summary.plan;
@@ -202,6 +207,7 @@ export class FieldInventoryPlanController {
       lang,
       columns,
       filters,
+      orientation,
     });
     // The plan's own title and day are the document title; the form stays unchanged.
     meta.title = `${plan.title} — ${plan.planned_date}`;
@@ -235,6 +241,21 @@ export class FieldInventoryPlanController {
     }
     return planColumnSelection(plan.hidden_columns);
   }
+}
+
+/**
+ * Per-request page orientation for a printed plan. Unknown values are rejected
+ * instead of silently falling back, so a mistyped query string never prints the
+ * wrong layout. `undefined` keeps the tenant/report-designer setting.
+ */
+export type PlanOrientation = 'auto' | 'portrait' | 'landscape';
+
+export function planOrientation(value: string | undefined): PlanOrientation | undefined {
+  if (!value) return undefined;
+  if (value !== 'auto' && value !== 'portrait' && value !== 'landscape') {
+    throw new BadRequestException('INVALID_EXPORT_ORIENTATION');
+  }
+  return value;
 }
 
 /**

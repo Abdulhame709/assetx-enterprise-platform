@@ -244,4 +244,51 @@ describe('Field inventory plans — integration', () => {
     });
     expect(Buffer.concat(chunks).subarray(0, 4).toString()).toBe('%PDF');
   }, 120000);
+
+  it('prints the saved plan in the requested page orientation', async () => {
+    const plan = await plans.create(h.tenantA, userId, {
+      title: 'Orientation day',
+      planned_date: '2026-12-23',
+      location_ids: [h.refA.location],
+    });
+    const summary = await plans.forExport(h.tenantA, plan.id);
+
+    const pageBox = async (orientation: 'portrait' | 'landscape') => {
+      const result = await h.exportService.generate({
+        tenant_id: h.tenantA,
+        userId,
+        resource: 'inventory-form',
+        format: 'pdf',
+        options: {
+          limit: summary.max_assets,
+          includeHeaders: true,
+          meta: { orientation, lang: 'ar' },
+          filters: {
+            location_ids: [h.refA.location],
+            include_sub_locations: false,
+            group_by: 'location',
+            sort_by: 'location',
+          },
+        },
+      });
+      const chunks: Buffer[] = [];
+      await new Promise<void>((resolve, reject) => {
+        result.stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+        result.stream.on('end', () => resolve());
+        result.stream.on('error', reject);
+      });
+      const pdf = Buffer.concat(chunks).toString('latin1');
+      const match = pdf.match(/\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/);
+      expect(match).not.toBeNull();
+      return {
+        width: Number(match?.[3]) - Number(match?.[1]),
+        height: Number(match?.[4]) - Number(match?.[2]),
+      };
+    };
+
+    const portrait = await pageBox('portrait');
+    const landscape = await pageBox('landscape');
+    expect(portrait.height).toBeGreaterThan(portrait.width);
+    expect(landscape.width).toBeGreaterThan(landscape.height);
+  }, 120000);
 });

@@ -5,7 +5,7 @@
 import { API_BASE_URL, http } from '@/lib/api/client';
 import { currentReportLang } from '@/lib/api/report-lang';
 import { filenameFromDisposition } from '@/lib/download';
-import type { ReportPreview } from '@/features/reports/api';
+import type { ReportOrientation, ReportPreview } from '@/features/reports/api';
 
 export type PlanStatus = 'draft' | 'ready' | 'printed';
 
@@ -94,9 +94,14 @@ export async function getFieldInventoryPlanSummary(id: string): Promise<PlanSumm
 }
 
 /** On-screen preview of the saved plan, available with inventory.view alone. */
-export async function getFieldInventoryPlanPreview(id: string): Promise<ReportPreview> {
+export async function getFieldInventoryPlanPreview(
+  id: string,
+  orientation?: ReportOrientation,
+): Promise<ReportPreview> {
+  const params = new URLSearchParams({ lang: currentReportLang() });
+  if (orientation) params.set('orientation', orientation);
   const raw = await http.get<Record<string, unknown>>(
-    `/field-inventory-plans/${id}/preview?lang=${currentReportLang()}`,
+    `/field-inventory-plans/${id}/preview?${params.toString()}`,
   );
   const columns = Array.isArray(raw.columns) ? raw.columns as Array<Record<string, unknown>> : [];
   return {
@@ -139,10 +144,15 @@ export async function deleteFieldInventoryPlan(id: string): Promise<void> {
   await http.del<unknown>(`/field-inventory-plans/${id}`);
 }
 
-async function planFileResponse(id: string, format: 'pdf' | 'xlsx' | 'csv'): Promise<Response> {
+async function planFileResponse(
+  id: string,
+  format: 'pdf' | 'xlsx' | 'csv',
+  orientation?: ReportOrientation,
+): Promise<Response> {
   const { tokenStore } = await import('@/lib/auth/token-store');
   const token = tokenStore.getAccess();
   const params = new URLSearchParams({ format, lang: currentReportLang() });
+  if (orientation) params.set('orientation', orientation);
   const response = await fetch(`${API_BASE_URL}/field-inventory-plans/${id}/export?${params.toString()}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
@@ -160,8 +170,8 @@ async function planFileResponse(id: string, format: 'pdf' | 'xlsx' | 'csv'): Pro
 }
 
 /** Print the saved plan through the server-made PDF, like the Reports page does. */
-export async function printFieldInventoryPlan(id: string): Promise<void> {
-  const response = await planFileResponse(id, 'pdf');
+export async function printFieldInventoryPlan(id: string, orientation?: ReportOrientation): Promise<void> {
+  const response = await planFileResponse(id, 'pdf', orientation);
   const blob = new Blob([await response.blob()], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const frame = document.createElement('iframe');
@@ -185,8 +195,12 @@ export async function printFieldInventoryPlan(id: string): Promise<void> {
   document.body.appendChild(frame);
 }
 
-export async function downloadFieldInventoryPlan(id: string, format: 'xlsx' | 'csv'): Promise<void> {
-  const response = await planFileResponse(id, format);
+export async function downloadFieldInventoryPlan(
+  id: string,
+  format: 'xlsx' | 'csv',
+  orientation?: ReportOrientation,
+): Promise<void> {
+  const response = await planFileResponse(id, format, orientation);
   const disposition = response.headers.get('Content-Disposition') ?? '';
   const filename = filenameFromDisposition(disposition, `field-inventory-plan.${format}`);
   const url = URL.createObjectURL(await response.blob());
