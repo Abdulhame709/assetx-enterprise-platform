@@ -7,11 +7,12 @@
  * Backend guards are mirrored as UX gates only (it remains the security boundary).
  */
 import { intlLocale } from '@/lib/format';
-import { useMemo, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  ArrowLeft, ArrowRight, Play, Lock, Trash2, CheckCheck, Undo2, ClipboardCheck,
+  ArrowLeft, ArrowRight, Play, Lock, Trash2, Check, CheckCheck, Undo2, ClipboardCheck,
   Boxes, ScanSearch, TrendingUp, ArrowLeftRight, PackageX, Printer, RefreshCw, Download, CloudUpload, FileWarning,
+  Sparkles,
 } from 'lucide-react';
 import { CommandToolbar } from '@/components/ui/CommandToolbar';
 import { Card, CardBody } from '@/components/ui/Card';
@@ -21,6 +22,7 @@ import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
 import { usePublishCrumbTitle } from '@/lib/crumb-title';
 import { EmptyState } from '@/components/ui/states';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/form';
 import { EnterpriseTable, EColumn } from '@/components/ui/EnterpriseTable';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { useToast } from '@/components/ui/Toast';
@@ -31,7 +33,11 @@ import { humanError } from '@/lib/api/errors';
 import { useI18n } from '@/lib/i18n';
 import { useCycleDetail, CycleDetailData, mergeStoredRecords } from '@/features/inventory/use-inventory';
 import { createMovement } from '@/features/movements/api';
-import { enrichRecords, startCycle, closeCycle, deleteCycle, verifyRecord, getMobileSnapshot, InventoryRecordRow, CycleStatus, RecordCountInput } from '@/features/inventory/api';
+import {
+  enrichRecords, startCycle, closeCycle, deleteCycle, verifyRecord, getMobileSnapshot,
+  createTransferProposal, getCycleInsights, matchInventoryRecord, updateRecord,
+  InventoryRecordRow, InventoryInsight, CycleStatus, RecordCountInput,
+} from '@/features/inventory/api';
 import {
   createPendingMutationFromRecord,
   getStoredSnapshot,
@@ -65,6 +71,15 @@ export default function InventoryCyclePage() {
   const [syncing, setSyncing] = useState(false);
   const [movementRequestingId, setMovementRequestingId] = useState<string | null>(null);
   const [movementRequestedIds, setMovementRequestedIds] = useState<Set<string>>(() => new Set());
+  const [locationFilter, setLocationFilter] = useState<string | null>(null);
+  const [includeChildren, setIncludeChildren] = useState(true);
+  const [uncountedOnly, setUncountedOnly] = useState(false);
+  const [insight, setInsight] = useState<InventoryInsight | null>(null);
+  const [insightLoading, setInsightLoading] = useState(false);
+  const [scanCode, setScanCode] = useState('');
+  const [scanLoading, setScanLoading] = useState(false);
+  const [scanMatches, setScanMatches] = useState<string[] | null>(null);
+  const [quickMatchId, setQuickMatchId] = useState<string | null>(null);
   const [offlineRevision, setOfflineRevision] = useState(0);
   const pendingMutations = useMemo(() => listPendingInventoryMutations(id), [id, offlineRevision]);
 
@@ -191,24 +206,39 @@ export default function InventoryCyclePage() {
     if (!ok) return;
     setMovementRequestingId(record.id);
     try {
-      const movement = await createMovement(record.asset_id, {
-        movement_type: movementType,
-        from_location_id: movementType === 'transfer' ? record.expected_location_id ?? undefined : undefined,
-        to_location_id: movementType === 'transfer' ? record.actual_location_id ?? undefined : undefined,
-        from_employee_id: movementType === 'transfer' ? record.expected_employee_id ?? undefined : undefined,
-        to_employee_id: movementType === 'transfer' ? record.actual_employee_id ?? undefined : undefined,
-        reason: t(record.result === 'transferred' ? 'inventory.movementReasonTransferred' : 'inventory.movementReasonMissing'),
-        reference_number: `INV-${id.slice(0, 8)}`,
-        quantity: record.actual_quantity ?? undefined,
-        notes: record.notes ?? undefined,
-      });
-      if (movement.status !== 'pending') throw new Error('MOVEMENT_NOT_PENDING');
+      if (movementType === 'transfer') {
+        // Linked proposal: the pending movement points back to this cycle/record
+        // so reviewers can trace exactly which count produced it.
+        const proposal = await createTransferProposal(record.id, t('inventory.movementReasonTransferred'));
+        if (proposal.status !== 'pending') throw new Error('MOVEMENT_NOT_PENDING');
+      } else {
+        const movement = await createMovement(record.asset_id, {
+          movement_type: 'missing',
+          reason: t('inventory.movementReasonMissing'),
+          reference_number: `INV-${id.slice(0, 8)}`,
+          quantity: record.actual_quantity ?? undefined,
+          notes: record.notes ?? undefined,
+        });
+        if (movement.status !== 'pending') throw new Error('MOVEMENT_NOT_PENDING');
+      }
       setMovementRequestedIds((previous) => new Set(previous).add(record.id));
       toast.success(t('inventory.movementRequestCreated'), t('inventory.movementRequestCreatedMessage'));
     } catch (err) {
       toast.error(t('inventory.movementRequestFailed'), humanError(err));
     } finally {
       setMovementRequestingId(null);
+    }
+  };
+
+  const onGenerateInsight = async () => {
+    setInsightLoading(true);
+    try {
+      const result = await getCycleInsights(id);
+      setInsight(result);
+    } catch (err) {
+      toast.error(t('inventory.insightFailed'), humanError(err));
+    } finally {
+      setInsightLoading(false);
     }
   };
 
@@ -225,6 +255,53 @@ export default function InventoryCyclePage() {
     }
   };
 
+  const onQuickMatch = async (record: InventoryRecordRow) => {
+    if (!record.expected_location_id) {
+      toast.error(t('inventory.quickMatchFailed'), t('inventory.quickMatchNoLocation'));
+      return;
+    }
+    setQuickMatchId(record.id);
+    try {
+      await updateRecord(record.id, {
+        actual_quantity: record.expected_quantity ?? 1,
+        actual_location_id: record.expected_location_id,
+      });
+      toast.success(t('inventory.quickMatchSaved'), record._assetName ?? '');
+      state.reload();
+    } catch (err) {
+      toast.error(t('inventory.quickMatchFailed'), humanError(err));
+    } finally {
+      setQuickMatchId(null);
+    }
+  };
+
+  const onScan = async (event: FormEvent) => {
+    event.preventDefault();
+    const code = scanCode.trim();
+    if (!code) return;
+    setScanLoading(true);
+    try {
+      const result = await matchInventoryRecord(id, code, { locationId: locationFilter, includeChildren });
+      if (result.total === 0) {
+        setScanMatches([]);
+        toast.error(t('inventory.matchNotFound'), code);
+        return;
+      }
+      setScanMatches(result.records.map((record) => record.id));
+      const first = result.records[0];
+      toast.success(t('inventory.matchFound'), `${first._assetName ?? first.asset_id} · ${result.total}`);
+    } catch (err) {
+      toast.error(t('inventory.matchFailed'), humanError(err));
+    } finally {
+      setScanLoading(false);
+    }
+  };
+
+  const clearScan = () => {
+    setScanCode('');
+    setScanMatches(null);
+  };
+
   return (
     <div>
       <AsyncBoundary state={state}>
@@ -232,7 +309,25 @@ export default function InventoryCyclePage() {
           const { cycle, summary, records, locationSuggestions } = data;
           const writableNow = writable(data);
           const displayRecords = enrichRecords(mergeStoredRecords(id, records), data.lookups);
-          const filtered = displayRecords.filter((r) => !resultFilter || r.result === resultFilter);
+          const selectedLocation = locationFilter
+            ? data.locations.find((location) => location.id === locationFilter) ?? null
+            : null;
+          // A work location includes its subtree unless the user opts out; the
+          // prefix comparison mirrors the backend materialized-path rule.
+          const locationIds = selectedLocation
+            ? new Set(
+                data.locations
+                  .filter((location) => (includeChildren
+                    ? location.path === selectedLocation.path || location.path.startsWith(`${selectedLocation.path}.`)
+                    : location.id === selectedLocation.id))
+                  .map((location) => location.id),
+              )
+            : null;
+          const filtered = displayRecords.filter((r) =>
+            (!resultFilter || r.result === resultFilter)
+            && (!uncountedOnly || r.result === 'not_inventoried')
+            && (!scanMatches || scanMatches.includes(r.id))
+            && (!locationIds || (r.expected_location_id != null && locationIds.has(r.expected_location_id))));
 
           return (
             <>
@@ -311,6 +406,116 @@ export default function InventoryCyclePage() {
                 </Card>
               )}
 
+              {/* Location-centric worklist: pick the site being counted. */}
+              <Card className="mb-4">
+                <CardBody>
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="w-64">
+                        <label className="mb-1 block text-xs font-medium text-ink-muted">{t('inventory.workLocation')}</label>
+                        <SearchableSelect
+                          options={data.locations.map((location) => ({
+                            value: location.id,
+                            label: `${location.full_path || location.name} (${location.counted}/${location.expected})`,
+                          }))}
+                          value={locationFilter}
+                          onChange={(value) => setLocationFilter(value)}
+                          placeholder={t('inventory.allLocations')}
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 pb-2 text-sm text-ink-muted">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4"
+                          checked={includeChildren}
+                          onChange={(event) => setIncludeChildren(event.target.checked)}
+                          disabled={!locationFilter}
+                        />
+                        {t('inventory.includeChildren')}
+                      </label>
+                      <label className="flex items-center gap-2 pb-2 text-sm text-ink-muted">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4"
+                          checked={uncountedOnly}
+                          onChange={(event) => setUncountedOnly(event.target.checked)}
+                        />
+                        {t('inventory.uncountedOnly')}
+                      </label>
+                      {(locationFilter || resultFilter || uncountedOnly || scanMatches) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setLocationFilter(null);
+                            setResultFilter(null);
+                            setUncountedOnly(false);
+                            setScanCode('');
+                            setScanMatches(null);
+                          }}
+                        >
+                          <Undo2 className="h-4 w-4" /> {t('inventory.resetFilter')}
+                        </Button>
+                      )}
+                    </div>
+                    {can(PERMISSIONS.AI_USE) && (
+                      <Button variant="secondary" onClick={() => void onGenerateInsight()} loading={insightLoading}>
+                        <Sparkles className="h-4 w-4" /> {t('inventory.generateInsight')}
+                      </Button>
+                    )}
+                  </div>
+                  <form onSubmit={onScan} className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
+                    <div className="w-64">
+                      <label className="mb-1 block text-xs font-medium text-ink-muted">{t('inventory.scanCode')}</label>
+                      <Input
+                        value={scanCode}
+                        onChange={(event) => setScanCode(event.target.value)}
+                        placeholder={t('inventory.scanCodePlaceholder')}
+                        dir="ltr"
+                      />
+                    </div>
+                    <Button type="submit" variant="secondary" loading={scanLoading}>
+                      <ScanSearch className="h-4 w-4" /> {t('inventory.matchAction')}
+                    </Button>
+                    {scanMatches && (
+                      <Button type="button" variant="ghost" size="sm" onClick={clearScan}>
+                        <Undo2 className="h-4 w-4" /> {t('inventory.clearMatch')}
+                      </Button>
+                    )}
+                    <p className="pb-2 text-xs text-ink-faint">{t('inventory.scanHint')}</p>
+                  </form>
+                  <p className="mt-2 text-xs text-ink-muted">
+                    {t('inventory.filteredCount')
+                      .replace('{shown}', String(filtered.length))
+                      .replace('{total}', String(displayRecords.length))}
+                    {selectedLocation ? ` · ${selectedLocation.counted}/${selectedLocation.expected} ${t('inventory.counted')}` : ''}
+                  </p>
+                  {insight && (
+                    <div className="mt-3 rounded-lg border border-info/30 bg-info/5 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-sm font-semibold text-ink">{t('inventory.insightTitle')}</h2>
+                        <Badge tone={insight.source === 'llm' ? 'info' : 'neutral'}>
+                          {insight.source === 'llm'
+                            ? `${insight.provider}${insight.model ? ` · ${insight.model}` : ''}`
+                            : t('inventory.insightDeterministic')}
+                        </Badge>
+                      </div>
+                      <p className="mt-2 text-sm text-ink">{insight.summary}</p>
+                      {insight.key_findings.length > 0 && (
+                        <ul className="mt-2 list-disc space-y-1 ps-5 text-xs text-ink-muted">
+                          {insight.key_findings.map((finding) => <li key={finding}>{finding}</li>)}
+                        </ul>
+                      )}
+                      {insight.warnings.length > 0 && (
+                        <ul className="mt-2 space-y-1 text-xs text-warning">
+                          {insight.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </CardBody>
+              </Card>
+
               {/* Records */}
               <Card className="p-0">
                 <CardBody className="p-0">
@@ -324,9 +529,11 @@ export default function InventoryCyclePage() {
                     canCreateMovement={can(PERMISSIONS.MOVEMENT_CREATE)}
                     movementRequestingId={movementRequestingId}
                     movementRequestedIds={movementRequestedIds}
+                    quickMatchId={quickMatchId}
                     closed={cycle.status === 'closed'}
                     onCount={(r) => setCountRecord(r)}
                     onVerify={(r, v) => void onVerify(r, v)}
+                    onQuickMatch={(r) => void onQuickMatch(r)}
                     onCreateMovement={(r) => void onCreateMovementRequest(r)}
                     label={label}
                     t={t}
@@ -366,7 +573,7 @@ export default function InventoryCyclePage() {
 
 function RecordsTable({
   records, resultFilter, onResultFilter, writable, verifyingId, canVerifyNow, canCreateMovement, movementRequestingId, movementRequestedIds, closed,
-  onCount, onVerify, onCreateMovement, label, t, locale,
+  quickMatchId, onCount, onVerify, onQuickMatch, onCreateMovement, label, t, locale,
 }: {
   records: InventoryRecordRow[];
   resultFilter: string | null;
@@ -377,9 +584,11 @@ function RecordsTable({
   canCreateMovement: boolean;
   movementRequestingId: string | null;
   movementRequestedIds: Set<string>;
+  quickMatchId: string | null;
   closed: boolean;
   onCount: (r: InventoryRecordRow) => void;
   onVerify: (r: InventoryRecordRow, v: boolean) => void;
+  onQuickMatch: (r: InventoryRecordRow) => void;
   onCreateMovement: (r: InventoryRecordRow) => void;
   label: (code?: string | null) => string;
   t: (key: string, fallback?: string) => string;
@@ -456,6 +665,18 @@ function RecordsTable({
           {writable && (
             <Button variant="secondary" size="sm" aria-label={r.result === 'not_inventoried' ? t('inventory.count') : t('inventory.recount')} title={r.result === 'not_inventoried' ? t('inventory.count') : t('inventory.recount')} onClick={() => onCount(r)}>
               <ClipboardCheck className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          {writable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t('inventory.quickMatch')}
+              title={t('inventory.quickMatch')}
+              loading={quickMatchId === r.id}
+              onClick={() => onQuickMatch(r)}
+            >
+              <Check className="h-3.5 w-3.5 text-success" />
             </Button>
           )}
           {canVerifyNow && !closed && r.result !== 'not_inventoried' && !r.is_verified && (

@@ -1,5 +1,5 @@
 import { http } from '@/lib/api/client';
-import type { ReportDefinition, ReportFormat, ReportResource } from './api';
+import type { AnyReportResource, ReportDefinition, ReportFormat } from './api';
 
 export interface ReportTemplateRecord {
   id: string;
@@ -7,7 +7,7 @@ export interface ReportTemplateRecord {
   created_by: string;
   name: string;
   description: string | null;
-  resource: ReportResource;
+  resource: AnyReportResource;
   format: ReportFormat;
   definition: ReportDefinition;
   is_shared: boolean;
@@ -19,7 +19,7 @@ export interface ReportTemplateRecord {
 export interface CreateReportTemplateInput {
   name: string;
   description?: string;
-  resource: ReportResource;
+  resource: AnyReportResource;
   format: ReportFormat;
   definition: ReportDefinition;
   is_shared?: boolean;
@@ -29,7 +29,7 @@ export type UpdateReportTemplateInput = Partial<Omit<CreateReportTemplateInput, 
   definition?: ReportDefinition;
 };
 
-export async function listReportTemplates(resource?: ReportResource): Promise<ReportTemplateRecord[]> {
+export async function listReportTemplates(resource?: AnyReportResource): Promise<ReportTemplateRecord[]> {
   const query = resource ? `?resource=${encodeURIComponent(resource)}` : '';
   return (await http.get<ReportTemplateRecord[]>(`/report-templates${query}`)) ?? [];
 }

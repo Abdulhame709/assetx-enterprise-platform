@@ -7,6 +7,7 @@
  */
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { AlertTriangle, Info, Loader2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -16,7 +17,9 @@ import { humanError } from '@/lib/api/errors';
 import { getStatuses, getEmployees, getModels, ReferenceEmployee, ReferenceModel, ReferenceStatus } from '@/features/reference/api';
 import { getCategories } from '../api';
 import { getLocationsTree } from './reference-selects';
-import { createAsset, updateAsset, AssetDetail } from '../api';
+import { createAsset, getSimilarAssets, updateAsset, AssetDetail } from '../api';
+import type { SimilarAsset } from '../types';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useI18n } from '@/lib/i18n';
 
 interface Props {
@@ -72,7 +75,25 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [createdAsset, setCreatedAsset] = useState<AssetDetail | null>(null);
+  const [similar, setSimilar] = useState<SimilarAsset[]>([]);
+  const [similarLoading, setSimilarLoading] = useState(false);
   const { t, locale, label } = useI18n();
+  const debouncedName = useDebouncedValue(form.name.trim(), 350);
+
+  useEffect(() => {
+    let active = true;
+    if (!open || debouncedName.length < 2) {
+      setSimilar([]);
+      setSimilarLoading(false);
+      return () => { active = false; };
+    }
+    setSimilarLoading(true);
+    getSimilarAssets(debouncedName, mode === 'edit' ? asset?.id : undefined)
+      .then((items) => { if (active) setSimilar(items); })
+      .catch(() => { if (active) setSimilar([]); })
+      .finally(() => { if (active) setSimilarLoading(false); });
+    return () => { active = false; };
+  }, [open, debouncedName, mode, asset?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -207,6 +228,32 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
           <Field label={t('assetForm.assetName')} error={errors.name} className="sm:col-span-2">
             <Input value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus minLength={2} required placeholder={t('assetForm.exampleName')} />
           </Field>
+          {(similarLoading || similar.length > 0) && form.name.trim().length >= 2 && (
+            <div className="rounded-lg border border-line bg-surface-subtle p-3 sm:col-span-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-ink-muted">
+                {similarLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Info className="h-3.5 w-3.5" />}
+                {t('assetForm.similarTitle')}
+              </div>
+              <ul className="mt-2 space-y-1">
+                {similar.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    {item.warning
+                      ? <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
+                      : <Info className="h-3.5 w-3.5 shrink-0 text-ink-faint" />}
+                    <span className="font-medium text-ink"><bdi dir="auto">{item.name}</bdi></span>
+                    {item.full_asset_code && <span dir="ltr" className="font-mono text-xs text-ink-faint">{item.full_asset_code}</span>}
+                    {item.location_name && <span className="text-xs text-ink-muted"><bdi dir="auto">{item.location_name}</bdi></span>}
+                    <span className={item.warning ? 'text-xs font-semibold text-warning' : 'text-xs text-ink-faint'}>
+                      {Math.round(item.similarity * 100)}%
+                    </span>
+                    <span className="text-xs text-ink-faint">
+                      {item.warning ? t('assetForm.similarWarning') : t('assetForm.similarSuggestion')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <Field label={t('assetForm.assetType')} error={errors.category_id}>
             <SearchableSelect
               options={categories}

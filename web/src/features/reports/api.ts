@@ -4,6 +4,8 @@ import { filenameFromDisposition } from '@/lib/download';
 
 export type ReportResource = 'assets' | 'movements' | 'inventory' | 'audit' | 'dashboard';
 export type ReportFormat = 'csv' | 'xlsx' | 'pdf';
+/** Printed page orientation: auto = landscape only for wide tables. */
+export type ReportOrientation = 'auto' | 'portrait' | 'landscape';
 
 /** Data-quality reports: each one lists assets or movements that look like input mistakes. */
 export const DATA_QUALITY_RESOURCES = [
@@ -49,6 +51,9 @@ export type AssetSortKey = 'location' | 'category' | 'name' | 'status' | 'employ
  */
 export interface ReportFilters {
   location_id?: string;
+  /** Inclusive location range: from/to ids (tree order, with descendants of both). */
+  location_from_id?: string;
+  location_to_id?: string;
   location_scope?: 'main' | 'sub';
   category_id?: string;
   status_id?: string;
@@ -68,6 +73,12 @@ export interface ReportPreview {
   title: string;
   organizationName: string;
   filtersText: string;
+  /** page orientation the printed file will use */
+  orientation?: ReportOrientation;
+  /** organization setting: print the signature strip at the bottom of every page */
+  signatures?: boolean;
+  userName?: string;
+  generatedAt?: string;
   columns: Array<{ key: string; label: string }>;
   /** Detail rows, and band rows ({ __group, __level, __count }) when grouped by location. */
   rows: Array<Record<string, unknown>>;
@@ -120,7 +131,7 @@ export interface ReportGroup {
 export interface ReportDefinition {
   id: string;
   name: string;
-  resource: ReportResource;
+  resource: AnyReportResource;
   format: ReportFormat;
   columns: Array<{ field: string; label?: string }>;
   sorting?: ReportSort[];
@@ -138,6 +149,8 @@ export interface ReportExportInput {
   columns?: ReportColumn[];
   sorting?: ReportSort[];
   grouping?: ReportGroup[];
+  /** printed page orientation; omit to use the tenant setting */
+  orientation?: ReportOrientation;
 }
 
 export type AiReportResource = 'assets' | 'dashboard';
@@ -180,12 +193,13 @@ function appendDefinition(
 export async function printReportExport(
   resource: AnyReportResource,
   limit = 10000,
-  extra: Pick<ReportExportInput, 'filters' | 'summary' | 'profile' | 'columns' | 'sorting' | 'grouping'> = {},
+  extra: Pick<ReportExportInput, 'filters' | 'summary' | 'profile' | 'columns' | 'sorting' | 'grouping' | 'orientation'> = {},
 ): Promise<void> {
   const { tokenStore } = await import('@/lib/auth/token-store');
   const token = tokenStore.getAccess();
   const params = new URLSearchParams({ format: 'pdf', limit: String(limit), lang: currentReportLang() });
   appendDefinition(params, extra);
+  if (extra.orientation) params.set('orientation', extra.orientation);
   for (const [key, value] of filterParams(extra.filters)) params.set(key, value);
   if (extra.summary) params.set('summary', extra.summary);
   const response = await fetch(`${API_BASE_URL}/exports/${resource}?${params.toString()}`, {
@@ -218,10 +232,11 @@ export async function printReportExport(
 /** On-screen view of a Report Center report: the same filters and columns as the printed file. */
 export async function getReportPreview(
   resource: ReportCenterResource,
-  query: Pick<ReportExportInput, 'filters' | 'profile' | 'columns' | 'sorting' | 'grouping'> = {},
+  query: Pick<ReportExportInput, 'filters' | 'profile' | 'columns' | 'sorting' | 'grouping' | 'orientation'> = {},
 ): Promise<ReportPreview> {
   const params = new URLSearchParams({ lang: currentReportLang() });
   appendDefinition(params, query);
+  if (query.orientation) params.set('orientation', query.orientation);
   for (const [key, value] of filterParams(query.filters)) params.set(key, value);
   const raw = (await http.get<unknown>(`/exports/preview/${resource}?${params.toString()}`)) as Record<string, unknown>;
   const columns = Array.isArray(raw.columns) ? (raw.columns as Array<Record<string, unknown>>) : [];
@@ -230,6 +245,12 @@ export async function getReportPreview(
     title: String(raw.title ?? ''),
     organizationName: String(raw.organizationName ?? ''),
     filtersText: String(raw.filtersText ?? ''),
+    orientation: raw.orientation === 'portrait' || raw.orientation === 'landscape' || raw.orientation === 'auto'
+      ? raw.orientation
+      : undefined,
+    signatures: raw.signatures === true,
+    userName: typeof raw.userName === 'string' ? raw.userName : undefined,
+    generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : undefined,
     columns: columns.map((c) => ({ key: String(c.key ?? ''), label: String(c.label ?? c.key ?? '') })),
     rows: Array.isArray(raw.rows) ? (raw.rows as Array<Record<string, unknown>>) : [],
     total: Number(raw.total ?? 0),
@@ -238,12 +259,13 @@ export async function getReportPreview(
 }
 
 /** Download a tenant-scoped report from the backend export stream. */
-export async function downloadReportExport({ resource, format, limit = 10000, profile, columns, sorting, grouping, filters, summary }: ReportExportInput): Promise<void> {
+export async function downloadReportExport({ resource, format, limit = 10000, profile, columns, sorting, grouping, filters, summary, orientation }: ReportExportInput): Promise<void> {
   const { tokenStore } = await import('@/lib/auth/token-store');
   const token = tokenStore.getAccess();
   const params = new URLSearchParams({ format, limit: String(limit) });
   appendDefinition(params, { profile, columns, sorting, grouping });
   params.set('lang', currentReportLang());
+  if (orientation) params.set('orientation', orientation);
   for (const [key, value] of filterParams(filters)) params.set(key, value);
   if (summary) params.set('summary', summary);
   const response = await fetch(`${API_BASE_URL}/exports/${resource}?${params.toString()}`, {

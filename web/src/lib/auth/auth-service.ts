@@ -4,7 +4,7 @@
  * AUTH_MODE='mock' uses the P1 demo accounts (controlled dev fallback only).
  */
 import { Session, LoginInput } from '@/types/auth';
-import { http } from '@/lib/api/client';
+import { apiFetch, http } from '@/lib/api/client';
 import { BackendLoginResponse, buildSessionFromLogin, buildSessionFromPayload, decodeJwtPayload, isTokenExpired } from './auth-adapter';
 import { tokenStore } from './token-store';
 
@@ -15,20 +15,34 @@ export async function realLogin(input: LoginInput): Promise<Session> {
   return buildSessionFromLogin(res);
 }
 
-/** Refresh the access token using the stored refresh token. Returns new session or null. */
-export async function refreshSession(): Promise<Session | null> {
+let refreshPromise: Promise<Session | null> | null = null;
+
+/** Rotate the stored token pair, sharing one in-flight refresh across callers. */
+export function refreshSession(): Promise<Session | null> {
+  if (refreshPromise) return refreshPromise;
   const refreshToken = tokenStore.getRefresh();
-  if (!refreshToken) return null;
-  try {
-    const res = await http.post<{ accessToken: string }>('/auth/refresh', { refreshToken });
-    const payload = decodeJwtPayload(res.accessToken);
-    tokenStore.set(res.accessToken, refreshToken);
-    return buildSessionFromPayload(res.accessToken, refreshToken, payload);
-  } catch {
-    // refresh failed → drop stored tokens so we don't retry with a stale refresh token
-    tokenStore.clear();
-    return null;
-  }
+  if (!refreshToken) return Promise.resolve(null);
+
+  refreshPromise = (async () => {
+    try {
+      const res = await apiFetch<{ accessToken: string; refreshToken: string }>('/auth/refresh', {
+        method: 'POST',
+        body: { refreshToken },
+        skipAuthRefresh: true,
+      });
+      const payload = decodeJwtPayload(res.accessToken);
+      tokenStore.set(res.accessToken, res.refreshToken);
+      return buildSessionFromPayload(res.accessToken, res.refreshToken, payload);
+    } catch {
+      // Refresh failed: never reuse a rejected refresh token.
+      tokenStore.clear();
+      return null;
+    }
+  })().finally(() => {
+    refreshPromise = null;
+  });
+
+  return refreshPromise;
 }
 
 /**

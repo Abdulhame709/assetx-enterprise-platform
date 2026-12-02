@@ -6,6 +6,7 @@
 
 const MESSAGES: Record<string, string> = {
   INVALID_EXPORT_FILTER: 'One of the report filters is not valid.',
+  INVALID_EXPORT_ORIENTATION: 'Choose a page orientation: portrait, landscape or automatic.',
   INVALID_EXPORT_SUMMARY: 'The summary text is too long for the report.',
   INVALID_EXPORT_RESOURCE: 'This report cannot be shown on screen.',
   ORGANIZATION_NAME_INVALID: 'The organization name must be between 2 and 120 characters.',
@@ -62,6 +63,11 @@ const MESSAGES: Record<string, string> = {
   RECORD_NOT_FOUND: 'Inventory record not found.',
   ASSET_NOT_IN_CYCLE: 'This asset is not part of the cycle snapshot.',
   CANNOT_VERIFY_UNINVENTORIED: 'Only counted records can be verified.',
+  INVENTORY_RECORD_NOT_FOUND: 'The inventory record for this proposal was not found.',
+  RECORD_NOT_COUNTED: 'Count the record before proposing a transfer.',
+  ACTUAL_LOCATION_REQUIRED: 'Choose the observed location before proposing a transfer.',
+  CYCLE_RECORD_MISMATCH: 'The record does not belong to the selected cycle.',
+  ASSET_RECORD_MISMATCH: 'The asset does not match this inventory record.',
   // Auth
   INVALID_CREDENTIALS: 'Incorrect username or password.',
   UNAUTHORIZED: 'You are not authorized to perform this action.',
@@ -107,6 +113,7 @@ const MESSAGES: Record<string, string> = {
 
 const MESSAGES_AR: Record<string, string> = {
   INVALID_EXPORT_FILTER: 'أحد مرشحات التقرير غير صحيح.',
+  INVALID_EXPORT_ORIENTATION: 'اختر اتجاه الصفحة: طولي أو عرضي أو تلقائي.',
   INVALID_EXPORT_SUMMARY: 'نص الملخص أطول من المسموح في التقرير.',
   INVALID_EXPORT_RESOURCE: 'لا يمكن عرض هذا التقرير على الشاشة.',
   ORGANIZATION_NAME_INVALID: 'يجب أن يتكون اسم الجهة من حرفين إلى 120 حرفاً.',
@@ -159,6 +166,11 @@ const MESSAGES_AR: Record<string, string> = {
   RECORD_NOT_FOUND: 'سجل الجرد غير موجود.',
   ASSET_NOT_IN_CYCLE: 'هذا الأصل ليس ضمن لقطة الدورة.',
   CANNOT_VERIFY_UNINVENTORIED: 'لا يمكن اعتماد إلا السجلات التي تم عدّها.',
+  INVENTORY_RECORD_NOT_FOUND: 'لم يُعثر على سجل الجرد المرتبط بهذا الاقتراح.',
+  RECORD_NOT_COUNTED: 'سجّل نتيجة الجرد قبل إنشاء اقتراح النقل.',
+  ACTUAL_LOCATION_REQUIRED: 'اختر الموقع المرصود قبل إنشاء اقتراح النقل.',
+  CYCLE_RECORD_MISMATCH: 'هذا السجل لا ينتمي إلى الدورة المحددة.',
+  ASSET_RECORD_MISMATCH: 'الأصل لا يطابق سجل الجرد هذا.',
   INVALID_CREDENTIALS: 'اسم المستخدم أو كلمة المرور غير صحيحة.',
   UNAUTHORIZED: 'غير مصرّح لك بتنفيذ هذا الإجراء.',
   FORBIDDEN: 'لا تملك صلاحية تنفيذ هذا الإجراء.',

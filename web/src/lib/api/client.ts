@@ -41,7 +41,7 @@ interface RequestOptions {
   /** explicit token override; auto-attached from store when omitted */
   token?: string | null;
   headers?: Record<string, string>;
-  /** set false to skip the automatic 401-refresh-retry */
+  /** set true to skip the automatic 401-refresh-retry */
   skipAuthRefresh?: boolean;
 }
 
@@ -73,12 +73,19 @@ export async function apiFetch<T = unknown>(
 
   let res = await doRequest(authToken);
 
-  // One-time refresh on 401 (skip when a refresh is already in flight / explicit token).
-  if (res.status === 401 && !skipAuthRefresh && token === undefined) {
+  const isRefreshRequest = path.split(/[?#]/, 1)[0].replace(/\/+$/, '') === '/auth/refresh';
+  // Retry at most once; refresh requests and explicit tokens must never auto-refresh.
+  if (res.status === 401 && !skipAuthRefresh && token === undefined && !isRefreshRequest) {
     const { refreshSession } = await import('../auth/auth-service');
-    const newSession = await refreshSession();
-    if (newSession) {
-      res = await doRequest(newSession.accessToken);
+    // Check after the import: another request may have completed a rotation meanwhile.
+    const currentToken = tokenStore.getAccess();
+    if (currentToken && currentToken !== authToken) {
+      res = await doRequest(currentToken);
+    } else {
+      const newSession = await refreshSession();
+      if (newSession) {
+        res = await doRequest(newSession.accessToken);
+      }
     }
   }
 
