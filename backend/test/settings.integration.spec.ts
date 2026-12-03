@@ -76,4 +76,39 @@ describe('Settings — integration', () => {
     expect(b.organization_name).not.toBe('شركة المثال القابضة');
     expect(b.report_signatures).toBe(true);
   });
+
+  it('saves row height and font size per report and passes them to the report meta', async () => {
+    const view = await settings.updateDesigner(h.tenantA, {
+      row_heights: { assets: 'tall', 'inventory-form': 'compact' },
+      font_sizes: { assets: 12, 'inventory-form': 7 },
+    });
+    expect(view.row_heights).toEqual({ assets: 'tall', 'inventory-form': 'compact' });
+    expect(view.font_sizes).toEqual({ assets: 12, 'inventory-form': 7 });
+
+    const built = await meta.build({ tenantId: h.tenantA, userName: 'x', resource: 'assets', lang: 'en' } as never);
+    expect(built.rowHeight).toBe(34);
+    expect(built.fontSize).toBe(12);
+
+    const form = await meta.build({ tenantId: h.tenantA, userName: 'x', resource: 'inventory-form', lang: 'en' } as never);
+    expect(form.rowHeight).toBe(22);
+    expect(form.fontSize).toBe(7);
+  });
+
+  it('clears a report row height and font size with null', async () => {
+    const cleared = await settings.updateDesigner(h.tenantA, {
+      row_heights: { assets: null },
+      font_sizes: { assets: null },
+    });
+    expect(cleared.row_heights.assets).toBeUndefined();
+    expect(cleared.font_sizes.assets).toBeUndefined();
+    expect(cleared.row_heights['inventory-form']).toBe('compact');
+    expect(cleared.font_sizes['inventory-form']).toBe(7);
+  });
+
+  it('rejects unknown row heights and out-of-range font sizes', async () => {
+    await expect(settings.updateDesigner(h.tenantA, { row_heights: { assets: 'huge' } })).rejects.toThrow('SETTING_VALUE_INVALID');
+    await expect(settings.updateDesigner(h.tenantA, { row_heights: { nope: 'tall' } })).rejects.toThrow('SETTING_VALUE_INVALID');
+    await expect(settings.updateDesigner(h.tenantA, { font_sizes: { assets: 30 } })).rejects.toThrow('SETTING_VALUE_INVALID');
+    await expect(settings.updateDesigner(h.tenantA, { font_sizes: { assets: 9.5 } })).rejects.toThrow('SETTING_VALUE_INVALID');
+  });
 });

@@ -176,6 +176,20 @@ describe('PDF advanced formatting — integration', () => {
     // Amiri TTF is embedded as a TrueType font program.
     expect(buf.toString('latin1')).toContain('FontFile2');
   });
+
+  it('applies the designer font size and row height (larger text needs more pages)', async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ name: `Asset-${i}`, code: `A-${i}`, status: 'Good' }));
+    const gen = new PdfGenerator();
+    const small = await collect(gen.generate(rows, {
+      includeHeaders: true, meta: { fontSize: 7, rowHeight: 22 } as never,
+    }));
+    const large = await collect(gen.generate(rows, {
+      includeHeaders: true, meta: { fontSize: 16, rowHeight: 34 } as never,
+    }));
+    expect(Buffer.from(large, 'binary').subarray(0, 5).toString()).toBe('%PDF-');
+    const pages = (data: Buffer) => (data.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+    expect(pages(Buffer.from(large, 'binary'))).toBeGreaterThan(pages(Buffer.from(small, 'binary')));
+  });
 });
 
 describe('Web inventory export (exact browser request)', () => {

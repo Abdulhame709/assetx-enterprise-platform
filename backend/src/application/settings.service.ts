@@ -31,7 +31,16 @@ export interface OrganizationSettings {
   report_orientation: ReportOrientation;
 }
 
-/** Report Designer — how every printed report looks (page size, totals, which columns). */
+export type ReportRowHeight = 'compact' | 'normal' | 'tall';
+
+/** Row height options, in points, shared by the PDF and Excel generators. */
+export const REPORT_ROW_HEIGHT_POINTS: Record<ReportRowHeight, number> = { compact: 22, normal: 26, tall: 34 };
+export const MIN_FONT_SIZE = 7;
+export const MAX_FONT_SIZE = 16;
+/** The generators' own default when a report has no saved font size. */
+export const DEFAULT_FONT_SIZE = 9;
+
+/** Report Designer — how every printed report looks (page size, totals, which columns, row height, font size). */
 export interface ReportDesignerSettings {
   /** 0 = automatic (fill the page); otherwise a page break after this many rows (PDF) */
   rows_per_page: number;
@@ -41,6 +50,10 @@ export interface ReportDesignerSettings {
   columns: Partial<Record<ExportResource, string[]>>;
   /** per report: column key → share of the table width in percent; a column not listed is sized automatically */
   widths: Partial<Record<ExportResource, Record<string, number>>>;
+  /** per report: printed row height; a missing report keeps the generator default */
+  row_heights: Partial<Record<ExportResource, ReportRowHeight>>;
+  /** per report: table font size in points (7–16); a missing report keeps the generator default */
+  font_sizes: Partial<Record<ExportResource, number>>;
 }
 
 export interface ReportDesignerPatch {
@@ -51,6 +64,10 @@ export interface ReportDesignerPatch {
   columns?: unknown;
   /** report → { column: percent }; the map replaces that report's widths, an empty map resets it to automatic */
   widths?: unknown;
+  /** report → compact|normal|tall; a null value clears that report's row height */
+  row_heights?: unknown;
+  /** report → 7–16; a null value clears that report's font size */
+  font_sizes?: unknown;
 }
 
 /** What the designer screen needs besides the saved values. */
@@ -60,12 +77,22 @@ export interface ReportDesignerView extends ReportDesignerSettings {
   titles: Partial<Record<ExportResource, Record<ReportLang, string>>>;
 }
 
-export const DEFAULT_DESIGNER: ReportDesignerSettings = { rows_per_page: 0, show_totals: true, row_numbers: false, columns: {}, widths: {} };
+export const DEFAULT_DESIGNER: ReportDesignerSettings = {
+  rows_per_page: 0, show_totals: true, row_numbers: false, columns: {}, widths: {}, row_heights: {}, font_sizes: {},
+};
 export const MIN_COLUMN_WIDTH = 3;
 export const MAX_COLUMN_WIDTH = 60;
 
 function isColumnWidth(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= MIN_COLUMN_WIDTH && value <= MAX_COLUMN_WIDTH;
+}
+
+export function isReportRowHeight(value: unknown): value is ReportRowHeight {
+  return value === 'compact' || value === 'normal' || value === 'tall';
+}
+
+export function isFontSize(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= MIN_FONT_SIZE && value <= MAX_FONT_SIZE;
 }
 export const MIN_ROWS_PER_PAGE = 5;
 export const MAX_ROWS_PER_PAGE = 100;
@@ -177,12 +204,24 @@ export class SettingsService {
       }
       if (Object.keys(valid).length > 0) widths[resource] = valid;
     }
+    const rowHeights: ReportDesignerSettings['row_heights'] = {};
+    const savedHeights = parsed.row_heights && typeof parsed.row_heights === 'object' ? parsed.row_heights as Record<string, unknown> : {};
+    for (const [resource, value] of Object.entries(savedHeights)) {
+      if (isDesignableResource(resource) && isReportRowHeight(value)) rowHeights[resource] = value;
+    }
+    const fontSizes: ReportDesignerSettings['font_sizes'] = {};
+    const savedSizes = parsed.font_sizes && typeof parsed.font_sizes === 'object' ? parsed.font_sizes as Record<string, unknown> : {};
+    for (const [resource, value] of Object.entries(savedSizes)) {
+      if (isDesignableResource(resource) && isFontSize(value)) fontSizes[resource] = value;
+    }
     return {
       rows_per_page: Number.isInteger(rowsPerPage) && rowsPerPage >= MIN_ROWS_PER_PAGE && rowsPerPage <= MAX_ROWS_PER_PAGE ? rowsPerPage : 0,
       show_totals: parsed.show_totals !== false,
       row_numbers: parsed.row_numbers === true,
       columns,
       widths,
+      row_heights: rowHeights,
+      font_sizes: fontSizes,
     };
   }
 
@@ -248,6 +287,34 @@ export class SettingsService {
         }
         if (Object.keys(clean).length === 0) delete next.widths[resource];
         else next.widths[resource] = clean;
+      }
+    }
+    if (patch.row_heights !== undefined) {
+      if (!patch.row_heights || typeof patch.row_heights !== 'object' || Array.isArray(patch.row_heights)) {
+        throw new DomainError('SETTING_VALUE_INVALID', { field: 'row_heights' });
+      }
+      for (const [resource, value] of Object.entries(patch.row_heights as Record<string, unknown>)) {
+        if (!isDesignableResource(resource)) throw new DomainError('SETTING_VALUE_INVALID', { field: 'row_heights', resource });
+        // null / "" = back to the generator's automatic row height
+        if (value === null || value === '') { delete next.row_heights[resource]; continue; }
+        if (!isReportRowHeight(value)) {
+          throw new DomainError('SETTING_VALUE_INVALID', { field: 'row_heights', resource, values: 'compact|normal|tall' });
+        }
+        next.row_heights[resource] = value;
+      }
+    }
+    if (patch.font_sizes !== undefined) {
+      if (!patch.font_sizes || typeof patch.font_sizes !== 'object' || Array.isArray(patch.font_sizes)) {
+        throw new DomainError('SETTING_VALUE_INVALID', { field: 'font_sizes' });
+      }
+      for (const [resource, value] of Object.entries(patch.font_sizes as Record<string, unknown>)) {
+        if (!isDesignableResource(resource)) throw new DomainError('SETTING_VALUE_INVALID', { field: 'font_sizes', resource });
+        // null / "" = back to the generator's automatic font size
+        if (value === null || value === '') { delete next.font_sizes[resource]; continue; }
+        if (!isFontSize(value)) {
+          throw new DomainError('SETTING_VALUE_INVALID', { field: 'font_sizes', resource, min: MIN_FONT_SIZE, max: MAX_FONT_SIZE });
+        }
+        next.font_sizes[resource] = value;
       }
     }
     await this.upsert(tenantId, SETTING_KEYS.designer, JSON.stringify(next));

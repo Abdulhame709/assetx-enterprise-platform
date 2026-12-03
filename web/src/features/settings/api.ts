@@ -50,7 +50,9 @@ export async function clearLogo(): Promise<OrganizationSettings> {
   return mapSettings(await http.del<unknown>('/settings/logo'));
 }
 
-/** Report Designer — column widths of each report, rows per page, totals and numbering. */
+export type ReportRowHeight = 'compact' | 'normal' | 'tall';
+
+/** Report Designer — column widths, row height and font size of each report, rows per page, totals and numbering. */
 export interface ReportDesigner {
   rows_per_page: number;
   show_totals: boolean;
@@ -59,13 +61,24 @@ export interface ReportDesigner {
   columns: Record<string, string[]>;
   /** width of a column as a percent of the page, per report; a column that is not listed is sized automatically */
   widths: Record<string, Record<string, number>>;
+  /** printed row height per report; a missing report keeps its built-in height */
+  row_heights: Record<string, ReportRowHeight>;
+  /** table font size in points per report; a missing report keeps its built-in size */
+  font_sizes: Record<string, number>;
   /** every column a report can offer, and the ones shown by default */
   catalog: Record<string, { columns: string[]; defaults: string[] }>;
   labels: Record<string, { ar: string; en: string }>;
   titles: Record<string, { ar: string; en: string }>;
 }
 
-export type ReportDesignerPatch = Partial<Pick<ReportDesigner, 'rows_per_page' | 'show_totals' | 'row_numbers' | 'columns' | 'widths'>>;
+export type ReportDesignerPatch =
+  Partial<Pick<ReportDesigner, 'rows_per_page' | 'show_totals' | 'row_numbers' | 'columns' | 'widths'>>
+  & {
+    /** report → height; null resets that report to its built-in height */
+    row_heights?: Record<string, ReportRowHeight | null>;
+    /** report → points; null resets that report to its built-in size */
+    font_sizes?: Record<string, number | null>;
+  };
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.map((v) => String(v)) : []);
 
@@ -98,6 +111,14 @@ export function mapReportDesigner(raw: unknown): ReportDesigner {
     }
     if (Object.keys(clean).length > 0) widths[resource] = clean;
   }
+  const rowHeights: Record<string, ReportRowHeight> = {};
+  for (const [resource, height] of Object.entries((value.row_heights ?? {}) as Record<string, unknown>)) {
+    if (height === 'compact' || height === 'normal' || height === 'tall') rowHeights[resource] = height;
+  }
+  const fontSizes: Record<string, number> = {};
+  for (const [resource, size] of Object.entries((value.font_sizes ?? {}) as Record<string, unknown>)) {
+    if (typeof size === 'number' && Number.isInteger(size) && size >= 7 && size <= 16) fontSizes[resource] = size;
+  }
   const rows = Number(value.rows_per_page ?? 0);
   return {
     rows_per_page: Number.isInteger(rows) && rows > 0 ? rows : 0,
@@ -105,6 +126,8 @@ export function mapReportDesigner(raw: unknown): ReportDesigner {
     row_numbers: value.row_numbers === true,
     columns,
     widths,
+    row_heights: rowHeights,
+    font_sizes: fontSizes,
     catalog,
     labels: pairs(value.labels),
     titles: pairs(value.titles),

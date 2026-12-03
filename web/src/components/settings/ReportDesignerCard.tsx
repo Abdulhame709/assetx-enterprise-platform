@@ -12,10 +12,14 @@ import { useCan } from '@/lib/auth/session-context';
 import { PERMISSIONS } from '@/lib/auth/permissions';
 import { humanError } from '@/lib/api/errors';
 import { useAsync } from '@/lib/use-async';
-import { ReportDesigner, getReportDesigner, updateReportDesigner } from '@/features/settings/api';
+import { ReportDesigner, ReportRowHeight, getReportDesigner, updateReportDesigner } from '@/features/settings/api';
 
 const MIN_ROWS = 5;
 const MAX_ROWS = 100;
+const MIN_FONT = 7;
+const MAX_FONT = 16;
+const FONT_SIZES = Array.from({ length: MAX_FONT - MIN_FONT + 1 }, (_, i) => MIN_FONT + i);
+const HEIGHTS: ReportRowHeight[] = ['compact', 'normal', 'tall'];
 
 /** Report designer — columns, rows per page, totals and numbering for every report. */
 export function ReportDesignerCard() {
@@ -75,6 +79,11 @@ function DesignerForm({ initial }: { initial: ReportDesigner }) {
   const [numbers, setNumbers] = useState(initial.row_numbers);
   // widths typed per report, edited locally until saved
   const [widths, setWidths] = useState<WidthText>(() => widthText(initial));
+  // row height and font size per report ("" = the report's built-in value)
+  const [heights, setHeights] = useState<Record<string, string>>(() =>
+    Object.fromEntries(resources.map((r) => [r, initial.row_heights[r] ?? ''])));
+  const [sizes, setSizes] = useState<Record<string, string>>(() =>
+    Object.fromEntries(resources.map((r) => [r, initial.font_sizes[r] === undefined ? '' : String(initial.font_sizes[r])])));
   const [busy, setBusy] = useState(false);
 
   const label = (key: string) => initial.labels[key]?.[locale === 'ar' ? 'ar' : 'en'] ?? key;
@@ -102,26 +111,52 @@ function DesignerForm({ initial }: { initial: ReportDesigner }) {
     return out;
   };
 
+  // Only the reports that changed are sent; null tells the server to go back to the built-in value.
+  const changedHeights = (): Record<string, ReportRowHeight | null> => {
+    const out: Record<string, ReportRowHeight | null> = {};
+    for (const r of resources) {
+      const now = heights[r] ?? '';
+      if (now !== (saved.row_heights[r] ?? '')) out[r] = now === '' ? null : now as ReportRowHeight;
+    }
+    return out;
+  };
+  const changedSizes = (): Record<string, number | null> => {
+    const out: Record<string, number | null> = {};
+    for (const r of resources) {
+      const now = sizes[r] ?? '';
+      if (now !== (saved.font_sizes[r] === undefined ? '' : String(saved.font_sizes[r]))) out[r] = now === '' ? null : Number(now);
+    }
+    return out;
+  };
+
   const dirty = rowsValid && allValid && !overflow && (
     rowsNumber !== saved.rows_per_page || totals !== saved.show_totals || numbers !== saved.row_numbers
     || Object.keys(changedWidths()).length > 0
+    || Object.keys(changedHeights()).length > 0
+    || Object.keys(changedSizes()).length > 0
   );
 
   async function save() {
     setBusy(true);
     try {
       const changes = changedWidths();
+      const heightChanges = changedHeights();
+      const sizeChanges = changedSizes();
       const next = await updateReportDesigner({
         rows_per_page: rowsNumber,
         show_totals: totals,
         row_numbers: numbers,
         ...(Object.keys(changes).length > 0 ? { widths: changes } : {}),
+        ...(Object.keys(heightChanges).length > 0 ? { row_heights: heightChanges } : {}),
+        ...(Object.keys(sizeChanges).length > 0 ? { font_sizes: sizeChanges } : {}),
       });
       setSaved(next);
       setRows(String(next.rows_per_page));
       setTotals(next.show_totals);
       setNumbers(next.row_numbers);
       setWidths(widthText(next));
+      setHeights(Object.fromEntries(resources.map((r) => [r, next.row_heights[r] ?? ''])));
+      setSizes(Object.fromEntries(resources.map((r) => [r, next.font_sizes[r] === undefined ? '' : String(next.font_sizes[r])])));
       toast.success(t('rd.saved'), t('rd.savedDesc'));
     } catch (err) {
       toast.error(t('common.error'), humanError(err, undefined, locale));
@@ -153,6 +188,35 @@ function DesignerForm({ initial }: { initial: ReportDesigner }) {
             {resources.map((r) => <option key={r} value={r}>{title(r)}</option>)}
           </Select>
         </Field>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label={t('rd.rowHeight')} hint={t('rd.rowHeightHint')}>
+            <Select
+              value={heights[resource] ?? ''}
+              disabled={!canEdit || busy}
+              onChange={(e) => setHeights((all) => ({ ...all, [resource]: e.target.value }))}
+            >
+              <option value="">{t('rd.heightAuto')}</option>
+              {HEIGHTS.map((height) => (
+                <option key={height} value={height}>
+                  {t(`rd.height${height[0].toUpperCase()}${height.slice(1)}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={t('rd.fontSize')} hint={t('rd.fontSizeHint')}>
+            <Select
+              value={sizes[resource] ?? ''}
+              disabled={!canEdit || busy}
+              onChange={(e) => setSizes((all) => ({ ...all, [resource]: e.target.value }))}
+            >
+              <option value="">{t('rd.heightAuto')}</option>
+              {FONT_SIZES.map((size) => (
+                <option key={size} value={size}>{size} {t('rd.points')}</option>
+              ))}
+            </Select>
+          </Field>
+        </div>
 
         <div>
           <p className="ax-label">{t('rd.widthsTitle')}</p>

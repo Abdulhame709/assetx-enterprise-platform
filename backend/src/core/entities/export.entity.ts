@@ -70,6 +70,8 @@ export interface ExportMeta {
   formMode?: boolean;
   /** explicit table row height in points (PDF/Excel); the report designer default applies when absent */
   rowHeight?: number;
+  /** table font size in points (PDF/Excel); scales headers, totals and footer with it */
+  fontSize?: number;
   /** report designer: share of the table width (percent) a column takes; unlisted columns share the rest */
   columnWidths?: Record<string, number>;
 }

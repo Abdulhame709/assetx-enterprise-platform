@@ -58,6 +58,8 @@ export class SettingsController {
       row_numbers: body?.row_numbers,
       columns: body?.columns,
       widths: body?.widths,
+      row_heights: body?.row_heights,
+      font_sizes: body?.font_sizes,
     });
   }
 

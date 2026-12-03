@@ -316,10 +316,14 @@ export class PdfGenerator implements FileGenerator {
       muted: colors.subtitle ?? PALETTE.muted,
     };
     const typo = tpl?.typography ?? {};
-    const tableSize = typo.tableSize ?? 9;
-    const bodySize = typo.bodySize ?? 9;
-    const titleSize = typo.titleSize ?? 17;
-    const footerSize = typo.footerSize ?? 8;
+    // Report Designer font size: the table size, with every other text size scaled
+    // with it so the whole report (header, totals, footer) stays proportional.
+    const fontSize = meta?.fontSize && meta.fontSize > 0 ? meta.fontSize : 0;
+    const scaled = (size: number) => (fontSize ? Math.round((size * fontSize) / 9 * 10) / 10 : size);
+    const tableSize = scaled(typo.tableSize ?? 9);
+    const bodySize = scaled(typo.bodySize ?? 9);
+    const titleSize = scaled(typo.titleSize ?? 17);
+    const footerSize = scaled(typo.footerSize ?? 8);
     const formMode = meta?.formMode === true;
     const rowsPerPage = meta?.rowsPerPage && meta.rowsPerPage > 0 ? meta.rowsPerPage : 0;
     const alternating = formMode ? false : (tpl?.table?.alternatingRowColors ?? true);
@@ -361,29 +365,32 @@ export class PdfGenerator implements FileGenerator {
     /** Full header for the first page. Returns the y where the body starts. */
     const drawFirstHeader = (): number => {
       let y = margins.top;
+      const orgSize = scaled(13);
+      const metaSize = scaled(8.5);
       const hasLogo = drawLogoAt(y);
       const textBox = hasLogo ? contentWidth * 0.55 - logoSize - 10 : contentWidth * 0.55;
       const textX = rtl ? left + contentWidth - (hasLogo ? logoSize + 10 : 0) - textBox : left + (hasLogo ? logoSize + 10 : 0);
-      painter.draw(organization, { x: textX, width: textBox, baseline: y + 13, side: start, bold: true, size: 13, color: pal.primary });
+      painter.draw(organization, { x: textX, width: textBox, baseline: y + orgSize, side: start, bold: true, size: orgSize, color: pal.primary });
       if (meta?.resource || meta?.title) {
-        painter.draw(`${ui.rowsCount}: ${formatNumber(rows.length)}`, { x: textX, width: textBox, baseline: y + 25, side: start, size: 8.5, color: pal.muted });
+        painter.draw(`${ui.rowsCount}: ${formatNumber(rows.length)}`, { x: textX, width: textBox, baseline: y + orgSize + 12, side: start, size: metaSize, color: pal.muted });
       }
       // issue date + user on the opposite side
       const infoW = contentWidth * 0.4;
       const infoX = rtl ? left : left + contentWidth - infoW;
-      painter.draw(`${ui.generatedAt}: ${stampText}`, { x: infoX, width: infoW, baseline: y + 10, side: end, size: 8.5, color: pal.muted });
-      if (meta?.userName) painter.draw(`${ui.generatedBy}: ${meta.userName}`, { x: infoX, width: infoW, baseline: y + 22, side: end, size: 8.5, color: pal.muted });
-      y += 34;
+      painter.draw(`${ui.generatedAt}: ${stampText}`, { x: infoX, width: infoW, baseline: y + metaSize + 1, side: end, size: metaSize, color: pal.muted });
+      if (meta?.userName) painter.draw(`${ui.generatedBy}: ${meta.userName}`, { x: infoX, width: infoW, baseline: y + metaSize + 13, side: end, size: metaSize, color: pal.muted });
+      y += Math.max(34, orgSize + 21);
       rule(y, 1.4, pal.primary);
       y += 7;
       // title
       painter.draw(title, { x: left, width: contentWidth, baseline: y + titleSize, side: 'center', bold: true, size: titleSize, color: pal.text });
       y += titleSize * 1.3 + 1;
       if (meta?.filtersText) {
-        const lines = painter.wrap(meta.filtersText, false, 8.5, contentWidth - 40).slice(0, 2);
+        const filterSize = scaled(8.5);
+        const lines = painter.wrap(meta.filtersText, false, filterSize, contentWidth - 40).slice(0, 2);
         for (const line of lines) {
-          painter.draw(line, { x: left, width: contentWidth, baseline: y + 8, side: 'center', size: 8.5, color: pal.muted });
-          y += 11;
+          painter.draw(line, { x: left, width: contentWidth, baseline: y + filterSize, side: 'center', size: filterSize, color: pal.muted });
+          y += filterSize + 2.5;
         }
       }
       y += 3;
@@ -417,10 +424,11 @@ export class PdfGenerator implements FileGenerator {
     /** Slim header for pages 2+. Returns the y where the body starts. */
     const drawCompactHeader = (): number => {
       const y = margins.top;
-      painter.draw(organization, { x: left, width: contentWidth * 0.5, baseline: y + 12, side: start, bold: true, size: 10, color: pal.primary });
-      painter.draw(title, { x: left + contentWidth * 0.5, width: contentWidth * 0.5, baseline: y + 12, side: end, size: 10, color: pal.muted });
-      rule(y + 20, 0.8, pal.primary);
-      return y + 30;
+      const size = scaled(10);
+      painter.draw(organization, { x: left, width: contentWidth * 0.5, baseline: y + size, side: start, bold: true, size, color: pal.primary });
+      painter.draw(title, { x: left + contentWidth * 0.5, width: contentWidth * 0.5, baseline: y + size, side: end, size, color: pal.muted });
+      rule(y + size + 10, 0.8, pal.primary);
+      return y + size + 20;
     };
 
     // ---- table ----------------------------------------------------------------
@@ -548,12 +556,15 @@ export class PdfGenerator implements FileGenerator {
     const drawSignatureStrip = (top: number): void => {
       const slots = [`${ui.member} 1`, `${ui.member} 2`, `${ui.member} 3`, `${ui.member} 4`, ui.committeeChair];
       const slotW = contentWidth / slots.length;
+      // The strip has a fixed height, so its two sizes are capped even for a large table font.
+      const labelSize = Math.min(scaled(7.5), 9);
+      const noteSize = Math.min(scaled(6.5), 8);
       slots.forEach((label, i) => {
         const x = rtl ? left + contentWidth - slotW * (i + 1) : left + slotW * i;
-        painter.draw(label, { x, width: slotW, baseline: top + 9, side: 'center', bold: true, size: 7.5, color: pal.text });
+        painter.draw(label, { x, width: slotW, baseline: top + 9, side: 'center', bold: true, size: labelSize, color: pal.text });
         doc.save().lineWidth(0.5).strokeColor(PALETTE.muted)
           .moveTo(x + 10, top + 25).lineTo(x + slotW - 10, top + 25).stroke().restore();
-        painter.draw(ui.signature, { x, width: slotW, baseline: top + 36, side: 'center', size: 6.5, color: pal.muted });
+        painter.draw(ui.signature, { x, width: slotW, baseline: top + 36, side: 'center', size: noteSize, color: pal.muted });
       });
     };
 

@@ -87,6 +87,8 @@ export class ExcelGenerator implements FileGenerator {
     });
     const textAlign = rtl ? 'right' : 'left';
     const numberAlign = rtl ? 'left' : 'right';
+    // Report Designer font size for the table itself (title block sizes stay fixed).
+    const fontSize = meta?.fontSize && meta.fontSize > 0 ? meta.fontSize : 0;
 
     // ---- title block (only for reports that carry meta) -------------------
     if (meta && columnCount > 0) {
@@ -117,10 +119,10 @@ export class ExcelGenerator implements FileGenerator {
     if (includeHeaders && columnCount > 0) {
       const row = sheet.addRow(labels);
       headerRowNumber = row.number;
-      row.height = 24;
+      row.height = fontSize ? Math.max(24, Math.round(fontSize * 2.3)) : 24;
       row.eachCell((cell) => {
         if (meta) {
-          cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+          cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, ...(fontSize ? { size: fontSize } : {}) };
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
           cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
           cell.border = { top: BORDER, bottom: BORDER, left: BORDER, right: BORDER };
@@ -141,7 +143,7 @@ export class ExcelGenerator implements FileGenerator {
         const band = sheet.addRow([bandText({ ...raw, __level: 0 })]);
         if (columnCount > 1) sheet.mergeCells(band.number, 1, band.number, columnCount);
         const cell = band.getCell(1);
-        cell.font = { bold: true, color: { argb: NAVY } };
+        cell.font = { bold: true, color: { argb: NAVY }, ...(fontSize ? { size: fontSize } : {}) };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: raw.__level === 0 ? 'FFD9E3F0' : 'FFE9EFF7' } };
         cell.alignment = { horizontal: textAlign, vertical: 'middle', indent: raw.__level * 2 };
         cell.border = { top: BORDER, bottom: BORDER, left: BORDER, right: BORDER };
@@ -161,6 +163,8 @@ export class ExcelGenerator implements FileGenerator {
       const row = sheet.addRow(prepared.map((c) => c.value));
       if (meta?.rowHeight) row.height = meta.rowHeight;
       else if (meta?.formMode || blank) row.height = 26;
+      // A larger font needs a taller row than the default, whatever the saved height says.
+      if (fontSize && (!row.height || row.height < fontSize * 1.9)) row.height = Math.round(fontSize * 1.9);
       prepared.forEach((c, i) => {
         const cell = row.getCell(i + 1);
         if (c.numFmt) cell.numFmt = c.numFmt;
@@ -168,6 +172,7 @@ export class ExcelGenerator implements FileGenerator {
         const text = c.value instanceof Date ? 'yyyy-mm-dd hh:mm' : String(c.value ?? '');
         widths[i] = Math.min(Math.max(widths[i], Math.max(...text.split(/\r?\n/).map((s) => s.length)) + 3), 60);
         if (meta) {
+          if (fontSize) cell.font = { size: fontSize };
           cell.alignment = { horizontal: c.numeric ? numberAlign : textAlign, vertical: 'middle', wrapText: !c.numeric && text.length > 40 };
           cell.border = { top: BORDER, bottom: BORDER, left: BORDER, right: BORDER };
           if (rowIndex % 2 === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FB' } };
@@ -182,7 +187,7 @@ export class ExcelGenerator implements FileGenerator {
       if (totalKeys.some((i) => i >= 0)) {
         const row = sheet.addRow(keys.map(() => null));
         row.eachCell({ includeEmpty: true }, (cell) => {
-          cell.font = { bold: true };
+          cell.font = { bold: true, ...(fontSize ? { size: fontSize } : {}) };
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE6EDF5' } };
           cell.border = { top: { style: 'medium', color: { argb: NAVY } }, bottom: BORDER, left: BORDER, right: BORDER };
         });
