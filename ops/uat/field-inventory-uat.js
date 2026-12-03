@@ -73,7 +73,7 @@ function mediaBox(bytes) {
 
 (async () => {
   // 1. Admin session -------------------------------------------------------
-  const admin = await login(ADMIN_USER, ADMIN_PASSWORD);
+  let admin = await login(ADMIN_USER, ADMIN_PASSWORD);
   pass('admin login', ADMIN_USER);
 
   // 2. Inventory Team role really carries the two field permissions ---------
@@ -91,6 +91,15 @@ function mediaBox(bytes) {
     const existing = (users.body || []).find((user) => user.username === INVENTORY_USER);
     if (existing) {
       uatUserId = existing.id;
+      if (existing.is_active === false) {
+        // A previous run deactivated its temporary user; reactivate for this run.
+        const reactivated = await request(`/users/admin/users/${existing.id}/status`, {
+          token: admin.accessToken,
+          method: 'PATCH',
+          body: { is_active: true },
+        });
+        assert(reactivated.ok, `reactivate inventory user failed: ${reactivated.status}`);
+      }
       try {
         const field = await login(INVENTORY_USER, INVENTORY_PASSWORD);
         fieldToken = field.accessToken;
@@ -113,6 +122,9 @@ function mediaBox(bytes) {
       uatUserId = created.body.id;
       const field = await login(INVENTORY_USER, INVENTORY_PASSWORD);
       fieldToken = field.accessToken;
+      // Assigning roles bumps permission_version, so the admin token from step 1
+      // is now stale. Refresh it for the cleanup at the end of the run.
+      admin = await login(ADMIN_USER, ADMIN_PASSWORD);
       pass('inventory user created and logged in', INVENTORY_USER);
     }
 
@@ -227,7 +239,8 @@ function mediaBox(bytes) {
         method: 'PATCH',
         body: { is_active: false },
       });
-      if (deactivated.ok) pass('UAT inventory user deactivated', uatUserId.slice(0, 8));
+      assert(deactivated.ok, `deactivate UAT user failed: ${deactivated.status}`);
+      pass('UAT inventory user deactivated', uatUserId.slice(0, 8));
     }
   }
 

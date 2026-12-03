@@ -45,7 +45,7 @@
 | G3 | ⏳ جزئي | `ops/production/rotate-jwt-secrets.js` يفحص/يدوّر أسرار Vercel دون طباعتها؛ يلزم تشغيله بـ`--apply` وإعادة النشر |
 | G4 | ⏳ خارجي | يحتاج نطاقًا وDNS وشهادة من المالك |
 | G5 | ✅ مغلق | `ops/monitoring/check-endpoints.js` + `.github/workflows/uptime.yml` كل 15 دقيقة مع webhook اختياري |
-| G6 | ✅ مغلق (محلي) | `ops/uat/field-inventory-uat.js` مرّ بـ16 فحصًا كاملًا بهوية «فريق الجرد» |
+| G6 | ✅ مغلق (محلي) | `ops/uat/field-inventory-uat.js` مرّ بـ17 فحصًا كاملًا بهوية «فريق الجرد» |
 | G7 | ✅ مغلق | الترحيل `024` + بذور الصلاحيات؛ التوكِن يحمل الصلاحيات الثلاث |
 | G8 | ✅ مغلق (دخان) | `ops/load/smoke.js`: 40 طلبًا / 10 تزامن، p95 = 988ms، 0 أخطاء، و429 في 7/12 محاولة دخول خاطئة |
 | G9 | ⏳ جزئي | يلزم وسم الإصدار وchangelog وتجربة rollback على staging |
