@@ -87,21 +87,25 @@ export class ExcelGenerator implements FileGenerator {
     });
     const textAlign = rtl ? 'right' : 'left';
     const numberAlign = rtl ? 'left' : 'right';
-    // Report Designer font size for the table itself (title block sizes stay fixed).
+    // Report Designer font size for the table, scaled from the 9pt baseline.
     const fontSize = meta?.fontSize && meta.fontSize > 0 ? meta.fontSize : 0;
+    // Title-block text grows/shrinks with the table, capped so a large size cannot break the sheet.
+    const scaled = (size: number, max: number) => (fontSize
+      ? Math.round(Math.min(max, (size * fontSize) / 9) * 10) / 10
+      : size);
 
     // ---- title block (only for reports that carry meta) -------------------
     if (meta && columnCount > 0) {
       const lines: { text: string; font: Partial<ExcelJS.Font> }[] = [];
-      if (meta.organizationName) lines.push({ text: meta.organizationName, font: { bold: true, size: 14, color: { argb: NAVY } } });
-      lines.push({ text: meta.title ?? ui.sheet, font: { bold: true, size: 12 } });
-      if (meta.filtersText) lines.push({ text: meta.filtersText, font: { size: 9, color: { argb: 'FF64748B' } } });
+      if (meta.organizationName) lines.push({ text: meta.organizationName, font: { bold: true, size: scaled(14, 20), color: { argb: NAVY } } });
+      lines.push({ text: meta.title ?? ui.sheet, font: { bold: true, size: scaled(12, 18) } });
+      if (meta.filtersText) lines.push({ text: meta.filtersText, font: { size: scaled(9, 12), color: { argb: 'FF64748B' } } });
       const stamp = meta.generatedAt ? new Date(meta.generatedAt) : new Date();
       const p = (n: number) => String(n).padStart(2, '0');
       const when = `${stamp.getFullYear()}-${p(stamp.getMonth() + 1)}-${p(stamp.getDate())} ${p(stamp.getHours())}:${p(stamp.getMinutes())}`;
       lines.push({
         text: `${ui.generatedAt}: ${when}${meta.userName ? `   |   ${ui.generatedBy}: ${meta.userName}` : ''}`,
-        font: { size: 9, color: { argb: 'FF64748B' } },
+        font: { size: scaled(9, 12), color: { argb: 'FF64748B' } },
       });
       for (const line of lines) {
         const row = sheet.addRow([line.text]);
@@ -109,7 +113,8 @@ export class ExcelGenerator implements FileGenerator {
         const cell = row.getCell(1);
         cell.font = line.font;
         cell.alignment = { horizontal: textAlign, vertical: 'middle' };
-        row.height = line.font.size && line.font.size > 11 ? 22 : 16;
+        const size = line.font.size ?? 11;
+        row.height = Math.max(16, Math.ceil(size * 1.6));
       }
       sheet.addRow([]);
     }

@@ -76,4 +76,10 @@ describe('FieldInventoryPlanController — saved Phase 3 layout', () => {
     applyPlanPresentation(meta, planWith({ row_height: 'tall', rows_per_page: 12, show_totals: true }));
     expect(meta).toEqual({ rowHeight: 34, rowsPerPage: 12, showTotals: true });
   });
+
+  it("keeps the report-designer font size while the plan's row height wins", () => {
+    const meta = { fontSize: 12, rowHeight: 34 };
+    applyPlanPresentation(meta, planWith({ row_height: 'compact', rows_per_page: 0, show_totals: false }));
+    expect(meta).toEqual({ fontSize: 12, rowHeight: 22, showTotals: false });
+  });
 });
