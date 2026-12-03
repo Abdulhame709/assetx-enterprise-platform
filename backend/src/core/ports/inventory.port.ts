@@ -13,6 +13,8 @@ import {
 export interface CyclePort {
   create(tenantId: string, year: number, scope?: CycleScope): Promise<InventoryCycle>;
   findById(id: string, tenantId: string): Promise<InventoryCycle | null>;
+  /** The single cycle of a tenant/year (UNIQUE(tenant_id, year)). */
+  findByYear(tenantId: string, year: number): Promise<InventoryCycle | null>;
   list(tenantId: string): Promise<InventoryCycle[]>;
   updateStatus(id: string, tenantId: string, status: InventoryCycle['status'], endDate?: boolean): Promise<InventoryCycle | null>;
   existsYear(tenantId: string, year: number, excludeId?: string): Promise<boolean>;

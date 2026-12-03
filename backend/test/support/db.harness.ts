@@ -109,6 +109,8 @@ export interface Harness {
   models: ModelService;
   employees: EmployeeService;
   cycles: CycleService;
+  cycleRepo: CycleRepository;
+  recordRepo: RecordRepository;
   records: RecordService;
   inventoryProposals: InventoryProposalService;
   inventoryResult: InventoryResultService;
@@ -198,7 +200,7 @@ export async function createHarness(): Promise<Harness> {
   `);
   const migration012 = fs.readFileSync(path.join(migrationsDir, '012_location_types_catalog.sql'), 'utf8');
   await db.exec(migration012);
-  for (const file of ['013_sync_mutations.sql', '015_sync_mutations_cascade.sql', '016_asset_legacy_code.sql', '018_report_template_resources.sql', '019_align_permission_catalog.sql', '020_merge_legacy_status_names.sql', '021_inventory_location_workflow.sql', '022_wpf_missing_fields.sql', '023_field_inventory_plans.sql', '024_inventory_team_field_permissions.sql', '025_field_inventory_plan_presentation.sql']) {
+  for (const file of ['013_sync_mutations.sql', '015_sync_mutations_cascade.sql', '016_asset_legacy_code.sql', '018_report_template_resources.sql', '019_align_permission_catalog.sql', '020_merge_legacy_status_names.sql', '021_inventory_location_workflow.sql', '022_wpf_missing_fields.sql', '023_field_inventory_plans.sql', '024_inventory_team_field_permissions.sql', '025_field_inventory_plan_presentation.sql', '026_field_inventory_plan_approval.sql']) {
     await db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
   }
   await db.exec(`
@@ -349,6 +351,6 @@ export async function createHarness(): Promise<Harness> {
   const reportTemplates = new ReportTemplateService();
   const analytics = new AnalyticsService();
 
-  return { db, repo, auth, users, tokens, hasher, assetRepo, assets,     locations, locationTypes, categories, models, employees, cycles, records, inventoryProposals, inventoryResult, movements, maintenance, reporting, audit, compliance, integrity,
+  return { db, repo, auth, users, tokens, hasher, assetRepo, assets,     locations, locationTypes, categories, models, employees, cycles, cycleRepo, recordRepo, records, inventoryProposals, inventoryResult, movements, maintenance, reporting, audit, compliance, integrity,
  notificationService, realtime, sse, bus, exportService, dataQuality, exportStrategyFactory, exportProfiles, exportMetrics, exportPipeline, lifecycle, lifecycleConfig, lifecycleAdapter, lifecycleRead, assetAnalytics, lifecycleEvents, workflow, rules, scheduledReports, reportBuilder, reportTemplates, analytics, searchService, savedSearches, tenantA, tenantB, refA, refB };
 }

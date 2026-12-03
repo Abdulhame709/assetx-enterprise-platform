@@ -7,7 +7,7 @@ import { currentReportLang } from '@/lib/api/report-lang';
 import { filenameFromDisposition } from '@/lib/download';
 import type { ReportOrientation, ReportPreview } from '@/features/reports/api';
 
-export type PlanStatus = 'draft' | 'ready' | 'printed';
+export type PlanStatus = 'draft' | 'ready' | 'printed' | 'approved';
 export type PlanRowHeight = 'compact' | 'normal' | 'tall';
 
 export interface PlanPresentationColumn {
@@ -29,6 +29,8 @@ export interface PlanPresentation {
 export interface PlanLocation {
   location_id: string;
   path_snapshot: string | null;
+  /** 0-based pick order (walking route). */
+  sort_order: number;
   name: string;
   full_path: string;
   current_path: string;
@@ -46,10 +48,23 @@ export interface FieldInventoryPlan {
   presentation: PlanPresentation;
   status: PlanStatus;
   notes: string | null;
+  /** Annual inventory cycle the plan was approved into. */
+  cycle_id: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
+  approved_assets: number;
   created_by: string | null;
   created_at: string;
   updated_at: string;
   locations: PlanLocation[];
+}
+
+/** Result of approving a plan into the annual cycle. */
+export interface PlanApproval {
+  plan: FieldInventoryPlan;
+  cycle: { id: string; year: number; status: string };
+  added_assets: number;
+  already_approved: boolean;
 }
 
 export interface LocationCount {
@@ -161,6 +176,20 @@ export async function updateFieldInventoryPlan(id: string, input: Partial<PlanIn
 
 export async function deleteFieldInventoryPlan(id: string): Promise<void> {
   await http.del<unknown>(`/field-inventory-plans/${id}`);
+}
+
+/**
+ * Approve the plan into the annual inventory cycle and snapshot its assets.
+ * Idempotent: a second call reports `already_approved` and adds nothing.
+ */
+export async function approveFieldInventoryPlan(id: string): Promise<PlanApproval> {
+  return http.post<PlanApproval>(`/field-inventory-plans/${id}/approve`, {});
+}
+
+/** Plans merged into one annual cycle (cycle detail page). */
+export async function listFieldInventoryPlansByCycle(cycleId: string): Promise<FieldInventoryPlan[]> {
+  const raw = await http.get<unknown>(`/field-inventory-plans/by-cycle/${cycleId}`);
+  return Array.isArray(raw) ? (raw as FieldInventoryPlan[]) : [];
 }
 
 async function planFileResponse(

@@ -7,7 +7,8 @@
  * Backend guards are mirrored as UX gates only (it remains the security boundary).
  */
 import { intlLocale } from '@/lib/format';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft, ArrowRight, Play, Lock, Trash2, Check, CheckCheck, Undo2, ClipboardCheck,
@@ -47,6 +48,7 @@ import {
 import { syncPendingInventoryMutations } from '@/features/inventory/sync-inventory';
 import { CountRecordModal, RESULT_TONE } from '@/features/inventory/components/RecordFormModal';
 import { conditionLabelKey, parseConditionNotes } from '@/features/inventory/condition-breakdown';
+import { listFieldInventoryPlansByCycle, FieldInventoryPlan } from '@/features/field-inventory/api';
 
 const CYCLE_TONE: Record<CycleStatus, BadgeTone> = {
   new: 'neutral',
@@ -82,6 +84,16 @@ export default function InventoryCyclePage() {
   const [quickMatchId, setQuickMatchId] = useState<string | null>(null);
   const [offlineRevision, setOfflineRevision] = useState(0);
   const pendingMutations = useMemo(() => listPendingInventoryMutations(id), [id, offlineRevision]);
+  /** Field plans approved into this cycle (read-only trace of the merge). */
+  const [mergedPlans, setMergedPlans] = useState<FieldInventoryPlan[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    listFieldInventoryPlansByCycle(id)
+      .then((plans) => { if (alive) setMergedPlans(plans); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [id]);
 
   const writable = (data: CycleDetailData) =>
     data.cycle.status === 'in_progress' && can(PERMISSIONS.INVENTORY_EXECUTE);
@@ -361,6 +373,42 @@ export default function InventoryCyclePage() {
                     </p>
                   </div>
                 </div>
+              </Card>
+
+              {/* Field plans approved into this annual cycle */}
+              <Card className="mb-4">
+                <CardBody>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-semibold text-ink">{t('inventory.mergedPlans')}</h2>
+                    <span className="text-xs text-ink-muted">
+                      {t('inventory.mergedPlansHint').replace('{count}', String(mergedPlans.length))}
+                    </span>
+                  </div>
+                  {mergedPlans.length === 0 ? (
+                    <p className="mt-2 text-sm text-ink-muted">{t('inventory.noMergedPlans')}</p>
+                  ) : (
+                    <ul className="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line">
+                      {mergedPlans.map((plan) => (
+                        <li key={plan.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-ink">{plan.title}</p>
+                            <p className="text-xs text-ink-muted">
+                              {plan.planned_date} · {t('fieldInventory.locationCount').replace('{count}', String(plan.locations?.length ?? 0))}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge tone="success">
+                              {t('inventory.planAssetsAdded').replace('{count}', String(plan.approved_assets ?? 0))}
+                            </Badge>
+                            <Link href="/field-inventory" className="text-xs text-brand hover:underline">
+                              {t('fieldInventory.editPlan')}
+                            </Link>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardBody>
               </Card>
 
               {/* Summary (all values from the computed summary endpoint) */}

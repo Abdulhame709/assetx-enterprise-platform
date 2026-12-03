@@ -46,6 +46,7 @@ describe('FieldInventoryPlanController — saved Phase 3 layout', () => {
   const planWith = (presentation: Partial<FieldInventoryPlan['presentation']> = {}): FieldInventoryPlan => ({
     id: 'p1', tenant_id: 't1', title: 'Plan', planned_date: '2026-12-03',
     include_sub_locations: false, hidden_columns: [], status: 'ready', notes: null,
+    cycle_id: null, approved_at: null, approved_by: null, approved_assets: 0,
     created_by: null, created_at: new Date(), updated_at: new Date(),
     presentation: { ...EMPTY_FIELD_INVENTORY_PRESENTATION, ...presentation },
   });

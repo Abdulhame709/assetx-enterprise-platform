@@ -67,6 +67,25 @@ export class FieldInventoryPlanController {
     return this.plans.locationOptions(user.tenant_id);
   }
 
+  /** Plans merged into one annual cycle (detail page of the cycle). */
+  @Get('by-cycle/:cycleId')
+  @RequirePermission('inventory.view')
+  byCycle(@Param('cycleId') cycleId: string, @CurrentUser() user: RequestUser) {
+    assertUuid(cycleId);
+    return this.plans.listByCycle(user.tenant_id, cycleId);
+  }
+
+  /**
+   * Approve the plan into the tenant/year inventory cycle and snapshot its
+   * assets. Idempotent: approving an already-approved plan adds nothing.
+   */
+  @Post(':id/approve')
+  @RequirePermission('inventory.create')
+  approve(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    assertUuid(id);
+    return this.plans.approve(user.tenant_id, user.sub, id);
+  }
+
   @Post()
   @RequirePermission('inventory.create')
   create(@Body() body: PlanBody, @CurrentUser() user: RequestUser) {
