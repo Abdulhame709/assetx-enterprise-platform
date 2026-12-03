@@ -4,6 +4,7 @@
 - **الفرع:** `main`
 - **المرجع:** [خارطة الجاهزية](./Production-Readiness-Roadmap.md) · [تقدم الجاهزية](./Production-Readiness-Progress-2026-12-02.md) · [تشغيل الاستضافة المجانية](./Free-Hosting-Neon-Vercel-Netlify.md)
 - **الغرض:** فصل ما هو **مكتمل في الكود** عمّا يبقى **قرارًا تشغيليًا خارجيًا** قبل تشغيل المنصة بعمليات فعلية.
+- **قرار الطبقة المجانية:** [خطة العبور بالطبقة المجانية](./Free-Tier-Go-Live-Plan.md) — لا دفع، مع توثيق المخاطر المقبولة.
 
 ---
 
@@ -40,9 +41,9 @@
 
 | البند | الحالة | الدليل / ما تبقّى |
 | --- | --- | --- |
-| G1 | ⏳ خارجي | فحص `backend/scripts/backup-posture.js` على Neon يعيد `unverified`: يحتاج تأكيد PITR من لوحة المزوّد ثم `PITR_CONFIRMED=1` |
+| G1 | ⏳ قرار مجاني | فحص `backend/scripts/backup-posture.js` على Neon يعيد `unverified`؛ المقترح قبول نافذة Neon Free + نسخة يومية مُختبرة (RPO 24h) — [الخطة المجانية](./Free-Tier-Go-Live-Plan.md) |
 | G2 | ✅ مغلق محليًا | نسخة `assetx-20261203.dump` أُخذت، واستُعيدت إلى قاعدة منفصلة، وتطابقت كل الجداول (1984 أصلًا، 273 موقعًا، 17212 حدث تدقيق) |
-| G3 | ⏳ جزئي | `ops/production/rotate-jwt-secrets.js` يفحص/يدوّر أسرار Vercel دون طباعتها؛ يلزم تشغيله بـ`--apply` وإعادة النشر |
+| G3 | ⏳ جزئي | تم تدوير `JWT_ACCESS_SECRET` و`JWT_REFRESH_SECRET` عبر Vercel CLI وإعادة النشر (2026-12-03)؛ يتبقى تدوير كلمة مرور Neon |
 | G4 | ⏳ خارجي | يحتاج نطاقًا وDNS وشهادة من المالك |
 | G5 | ✅ مغلق | `ops/monitoring/check-endpoints.js` + `.github/workflows/uptime.yml` كل 15 دقيقة؛ شُغِّل يدويًا ونجح على GitHub |
 | G6 | ⏳ جزئي | UAT آلي 17 فحصًا + اختبار واجهة إنتاجي (حفظ/ترتيب/معاينة/حذف)؛ يتبقى جرد ميداني فعلي على جهاز/جوال |
