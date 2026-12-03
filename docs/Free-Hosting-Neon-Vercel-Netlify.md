@@ -120,31 +120,44 @@ curl.exe https://<project>.vercel.app/health/ready
 > لا تضع `NEXT_PUBLIC_API_URL` على `localhost`: التطبيق يستبدلها بـ`/api` تلقائيًا.
 > عند استخدام `/api` مع `API_PROXY_TARGET` يمر الطلب من نفس أصل الموقع، فلا حاجة لتعديل `CORS_ORIGIN` مع كل رابط معاينة جديد.
 
-### 3.1 حساب Netlify جديد (بديل الحساب المستهلك)
+### 3.1 الموقع الجديد `assets-dlp` (المعتمد)
 
-الحساب الحالي أوقف النشر حتى 2026-12-22 بسبب استهلاك رصيد 300. عند إنشاء حساب/فريق جديد:
+الحساب القديم (`abduh772022@gmail.com`) أوقف النشر حتى 2026-12-22 بسبب استهلاك رصيد 300، فأنشأ المالك موقعًا جديدًا على الحساب `abdulhameedsh2012@gmail.com`:
 
-**الخيار أ — نقل الموقع الحالي (يبقي العنوان نفسه):**
-1. أنشئ الفريق في الحساب الجديد (`adultsdream@gmail.com`).
-2. أضف الحساب الجديد عضوًا في فريق الحساب القديم (أو ادعُ القديم إلى الجديد) حتى يظهر الفريقان لنفس المستخدم.
-3. من الحساب القديم: **Site configuration → General → Transfer site** واختر الفريق الجديد.
-4. يبقى `https://assetx-enterprise-platform.netlify.app` كما هو، وينتقل الرصيد إلى دورة الفريق الجديد.
+| العنصر | القيمة |
+| --- | --- |
+| الموقع | https://assets-dlp.netlify.app |
+| معرّف الموقع | `1308cb7d-38cb-4139-a9fa-f26ccf578039` |
+| المستودع | `Abdulhame709/assetx-enterprise-platform` — فرع الإنتاج `main` |
+| أوامر البناء | من `netlify.toml` (`base = web`, `npm ci && npm run build`) |
 
-**الخيار ب — موقع جديد (عنوان جديد):**
-1. `netlify link` لربط المستودع/الموقع، أو أنشئ الموقع من لوحة Netlify باسم جديد.
-2. اضبط المتغيرات أعلاه ثم `netlify deploy --build`.
-3. إذا غيّرت العنوان، حدّث `CORS_ORIGIN` في Vercel أو استخدم proxy `/api` لتجنب CORS.
+خطوات التهيئة المنفذة:
+1. `netlify link --id 1308cb7d-38cb-4139-a9fa-f26ccf578039` بعد تسجيل الدخول بالحساب الجديد.
+2. ضبط المتغيرات الأربعة أعلاه في سياقي `production` و`deploy-preview`.
+3. **Project visibility = Public** (وإلا يعيد كل رابط `401` ويحوّل إلى تسجيل دخول Netlify).
+4. إيقاف **Auto publishing** إن أردنا منع أي دفع إلى `main` من الوصول للإنتاج قبل الموافقة.
+
+> **بناء ويندوز المحلي:** `netlify deploy --build` من جهاز Windows يفشل لأن `web/package.json` يستخدم صيغة POSIX (`NODE_ENV=production next build && ./scripts/prepare-standalone.sh`). استخدم معاينة Netlify المبنية على Linux بدلًا منه: ادفع فرعًا وافتح Pull Request، فيبني Netlify **Deploy Preview** تلقائيًا دون المساس بالإنتاج.
 
 ### 3.2 المعاينة قبل النشر (سياسة معتمدة)
 
-لا يُنشر إلى الإنتاج إلا بعد اكتمال كل التحسينات وموافقة صريحة:
+لا يُنشر إلى الإنتاج إلا بعد اكتمال كل التحسينات وموافقة صريحة.
 
+**المسار المعتمد — Deploy Preview عبر Pull Request:**
+```powershell
+git switch -c preview/<name>
+git push -u origin preview/<name>
+gh pr create --base main --fill
+# Netlify يبني رابط https://deploy-preview-<n>--assets-dlp.netlify.app
+```
+
+**المسار البديل — بناء محلي (Linux/macOS فقط):**
 ```powershell
 # معاينة (رابط مؤقت، لا يمس الإنتاج)
-netlify deploy --build
+netlify deploy --build --context deploy-preview
 
 # بعد الموافقة فقط
-netlify deploy --build --prod
+netlify deploy --build --context production --prod
 ```
 
 - اختبر المعاينة بالحساب الحقيقي وبصلاحيات فريق الجرد قبل طلب النشر.
@@ -208,3 +221,17 @@ netlify deploy --build --prod
 - **Netlify**: Build Hook + Webhook GitHub على حدث `push`؛ أي دفع إلى `main` يعيد البناء تلقائيًا.
 
 > قاعدة العرض فارغة من الأصول (Inspection/Inventory) لأنها لم تُبذر ببيانات تشغيلية.
+
+### 6.1 موقع المعاينة الجديد (2026-12-03)
+
+| العنصر | القيمة |
+| --- | --- |
+| الويب | https://assets-dlp.netlify.app |
+| الحساب | `abdulhameedsh2012@gmail.com` |
+| الموقع | `assets-dlp` (`1308cb7d-38cb-4139-a9fa-f26ccf578039`) |
+| الربط | GitHub — فرع الإنتاج `main` |
+| آخر نشر إنتاجي | `5533bba` (بُني قبل ضبط المتغيرات، فيحتاج إعادة بناء) |
+
+- المتغيرات مضافة لسياقي `production` و`deploy-preview`.
+- الموقع كان **Private** (تسجيل دخول Netlify) وقت الإنشاء؛ يجب تحويله إلى **Public** قبل الاختبار.
+- لا يُعاد نشر الإنتاج إلا بموافقة صريحة وبعد اختبار Deploy Preview.
