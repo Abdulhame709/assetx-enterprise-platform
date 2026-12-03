@@ -51,6 +51,21 @@ export async function clearLogo(): Promise<OrganizationSettings> {
 }
 
 export type ReportRowHeight = 'compact' | 'normal' | 'tall';
+/** A saved row height is either a named preset or explicit points (16–64). */
+export type ReportRowHeightValue = ReportRowHeight | number;
+
+export const ROW_HEIGHT_POINTS: Record<ReportRowHeight, number> = { compact: 22, normal: 26, tall: 34 };
+export const DEFAULT_ROW_HEIGHT_POINTS = 26;
+export const MIN_ROW_HEIGHT_POINTS = 16;
+export const MAX_ROW_HEIGHT_POINTS = 64;
+export const MIN_FONT_SIZE = 7;
+export const MAX_FONT_SIZE = 16;
+
+/** The points behind a saved preset or explicit number. */
+export function rowHeightPoints(value: ReportRowHeightValue | undefined): number {
+  if (value === undefined) return DEFAULT_ROW_HEIGHT_POINTS;
+  return typeof value === 'number' ? value : ROW_HEIGHT_POINTS[value];
+}
 
 /** Report Designer — column widths, row height and font size of each report, rows per page, totals and numbering. */
 export interface ReportDesigner {
@@ -61,8 +76,8 @@ export interface ReportDesigner {
   columns: Record<string, string[]>;
   /** width of a column as a percent of the page, per report; a column that is not listed is sized automatically */
   widths: Record<string, Record<string, number>>;
-  /** printed row height per report; a missing report keeps its built-in height */
-  row_heights: Record<string, ReportRowHeight>;
+  /** printed row height per report (preset or points); a missing report keeps its built-in height */
+  row_heights: Record<string, ReportRowHeightValue>;
   /** table font size in points per report; a missing report keeps its built-in size */
   font_sizes: Record<string, number>;
   /** every column a report can offer, and the ones shown by default */
@@ -74,8 +89,8 @@ export interface ReportDesigner {
 export type ReportDesignerPatch =
   Partial<Pick<ReportDesigner, 'rows_per_page' | 'show_totals' | 'row_numbers' | 'columns' | 'widths'>>
   & {
-    /** report → height; null resets that report to its built-in height */
-    row_heights?: Record<string, ReportRowHeight | null>;
+    /** report → height (preset or points); null resets that report to its built-in height */
+    row_heights?: Record<string, ReportRowHeightValue | null>;
     /** report → points; null resets that report to its built-in size */
     font_sizes?: Record<string, number | null>;
   };
@@ -111,9 +126,12 @@ export function mapReportDesigner(raw: unknown): ReportDesigner {
     }
     if (Object.keys(clean).length > 0) widths[resource] = clean;
   }
-  const rowHeights: Record<string, ReportRowHeight> = {};
+  const rowHeights: Record<string, ReportRowHeightValue> = {};
   for (const [resource, height] of Object.entries((value.row_heights ?? {}) as Record<string, unknown>)) {
     if (height === 'compact' || height === 'normal' || height === 'tall') rowHeights[resource] = height;
+    else if (typeof height === 'number' && Number.isFinite(height) && height >= MIN_ROW_HEIGHT_POINTS && height <= MAX_ROW_HEIGHT_POINTS) {
+      rowHeights[resource] = height;
+    }
   }
   const fontSizes: Record<string, number> = {};
   for (const [resource, size] of Object.entries((value.font_sizes ?? {}) as Record<string, unknown>)) {

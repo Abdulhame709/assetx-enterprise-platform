@@ -5,6 +5,7 @@ import { intlLocale } from '@/lib/format';
 import { Activity, Archive, ArrowDown, ArrowLeftRight, ArrowUp, BarChart3, BrainCircuit, Check, CircleCheckBig, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FolderOpen, Hourglass, Layers3, MapPin, PackageCheck, Plus, Printer, RefreshCw, RotateCcw, Save, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
@@ -14,6 +15,10 @@ import { CommandToolbar } from '@/components/ui/CommandToolbar';
 import { useToast } from '@/components/ui/Toast';
 import { useAnalytics } from '@/features/assets/use-assets';
 import { AnyReportResource, AssetSortKey, DATA_QUALITY_RESOURCES, DataQualityResource, DataQualitySummary, downloadReportExport, generateReportAiSummary, getDataQualitySummary, getReportPreview, isDataQualityResource, isBandRow, printReportExport, ReportAggregation, ReportAiSummary, ReportCenterResource, ReportColumn, ReportDefinition, ReportFilters, ReportFormat, ReportGroup, ReportOrientation, ReportPreview, ReportProfileId, ReportSort } from '@/features/reports/api';
+import {
+  getReportDesigner, MAX_ROW_HEIGHT_POINTS, MAX_FONT_SIZE, MIN_FONT_SIZE, MIN_ROW_HEIGHT_POINTS,
+  ReportDesigner, rowHeightPoints, updateReportDesigner,
+} from '@/features/settings/api';
 import { getCategories, getLocationsTree } from '@/features/assets/components/reference-selects';
 import { getEmployees, getStatuses } from '@/features/reference/api';
 import { SearchableSelect, SelectOption } from '@/components/ui/SearchableSelect';
@@ -218,6 +223,38 @@ const REPORT_DEFAULT_COLUMN_KEYS: Partial<Record<AnyReportResource, string[]>> =
 
 const REPORT_LAYOUT_STORAGE_KEY = 'assetx.report.layout.v1';
 
+/** Live print layout of one report: column widths (%), row height and font size in points. */
+interface ReportLayout {
+  widths: Record<string, number>;
+  rowHeight: number;
+  fontSize: number;
+}
+
+const DEFAULT_LAYOUT: ReportLayout = { widths: {}, rowHeight: 26, fontSize: 9 };
+const MIN_COLUMN_WIDTH = 3;
+const MAX_COLUMN_WIDTH = 60;
+
+/** Saved designer values (if any) for one report, with sensible built-in defaults. */
+function layoutFor(designer: ReportDesigner | null, resource: string): ReportLayout {
+  if (!designer) return DEFAULT_LAYOUT;
+  return {
+    widths: { ...(designer.widths[resource] ?? {}) },
+    rowHeight: rowHeightPoints(designer.row_heights[resource]),
+    fontSize: designer.font_sizes[resource] ?? DEFAULT_LAYOUT.fontSize,
+  };
+}
+
+/** Each column's share of the table as a percentage, filling automatic columns with the remainder. */
+function computeLayoutPercents(keys: string[], widths: Record<string, number>): number[] {
+  if (keys.length === 0) return [];
+  const explicitSum = keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
+  const autoCount = keys.filter((key) => widths[key] === undefined).length;
+  const auto = autoCount > 0 ? Math.max((100 - explicitSum) / autoCount, MIN_COLUMN_WIDTH) : 0;
+  const weights = keys.map((key) => widths[key] ?? auto);
+  const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+  return weights.map((weight) => (weight / total) * 100);
+}
+
 const PROFILE_COLUMN_KEYS: Record<ReportProfileId, string[]> = {
   executive: ['name', 'base_asset_code', 'quantity', 'purchase_price', 'is_active'],
   finance: ['name', 'base_asset_code', 'purchase_price', 'purchase_date'],
@@ -340,7 +377,7 @@ function LifecyclePanel({ title, subtitle, buckets, emptyLabel }: LifecyclePanel
 }
 
 /** On-screen view of a report: the same columns, filters and location bands as the printed file. */
-function ReportPreviewCard({ state, orientation, onRetry }: { state: PreviewState; orientation: ReportOrientation; onRetry: () => void }) {
+function ReportPreviewCard({ state, orientation, onRetry, layout }: { state: PreviewState; orientation: ReportOrientation; onRetry: () => void; layout: ReportLayout }) {
   const { t } = useI18n();
   return (
     <Card aria-live="polite">
@@ -356,13 +393,13 @@ function ReportPreviewCard({ state, orientation, onRetry }: { state: PreviewStat
             <Button variant="secondary" size="sm" onClick={onRetry}><RefreshCw className="h-4 w-4" /> {t('common.refresh')}</Button>
           </div>
         )}
-        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} />}
+        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} layout={layout} />}
       </CardBody>
     </Card>
   );
 }
 
-function PreviewTable({ data, orientation }: { data: ReportPreview; orientation: ReportOrientation }) {
+function PreviewTable({ data, orientation, layout }: { data: ReportPreview; orientation: ReportOrientation; layout: ReportLayout }) {
   const { t } = useI18n();
   const detail = data.rows.filter((row) => !isBandRow(row)).length;
   const numericColumns = useMemo(() => numericColumnKeys(data), [data]);
@@ -372,6 +409,8 @@ function PreviewTable({ data, orientation }: { data: ReportPreview; orientation:
     : effectiveOrientation === 'landscape'
       ? 'max-w-6xl'
       : 'max-w-full';
+  const rowHeightPx = Math.max(16, Math.round(layout.rowHeight * 4 / 3));
+  const fontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, layout.fontSize));
   if (data.rows.length === 0) return <p className="rounded-lg bg-surface-muted/50 px-3 py-4 text-sm text-ink-muted">{t('rc.empty')}</p>;
   return (
     <>
@@ -382,21 +421,26 @@ function PreviewTable({ data, orientation }: { data: ReportPreview; orientation:
         </span>
       </div>
       <div className={`mx-auto w-full ${paperClass} max-h-[32rem] overflow-auto rounded-lg border border-line bg-surface`}>
-        <table className="w-full border-collapse text-sm [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line">
+        <table className="w-full table-fixed border-collapse [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line" style={{ fontSize: `${fontSize}pt` }}>
           <caption className="sr-only">{data.title}</caption>
-          <thead className="sticky top-0 z-10 bg-surface-muted text-xs text-ink-muted shadow-[inset_0_-1px_0_rgb(0_0_0/0.1)]">
-            <tr>{data.columns.map((column) => <th key={column.key} scope="col" className={`whitespace-nowrap px-3 py-2 font-semibold ${numericColumns.has(column.key) ? 'text-end' : 'text-start'}`}>{column.label}</th>)}</tr>
+          <colgroup>
+            {data.columns.map((column) => (
+              <col key={column.key} style={layout.widths[column.key] ? { width: `${layout.widths[column.key]}%` } : undefined} />
+            ))}
+          </colgroup>
+          <thead className="sticky top-0 z-10 bg-surface-muted text-ink-muted shadow-[inset_0_-1px_0_rgb(0_0_0/0.1)]">
+            <tr>{data.columns.map((column) => <th key={column.key} scope="col" className={`whitespace-normal break-words px-3 py-2 font-semibold ${numericColumns.has(column.key) ? 'text-end' : 'text-start'}`}>{column.label}</th>)}</tr>
           </thead>
           <tbody>
             {data.rows.map((row, index) => isBandRow(row) ? (
               <tr key={index} className={row.__level === 0 ? 'bg-brand/10' : 'bg-surface-muted/60'}>
-                <td colSpan={Math.max(data.columns.length, 1)} className="py-1.5 pe-3 font-semibold text-ink" style={{ paddingInlineStart: `${0.75 + row.__level * 1.25}rem` }}>
+                <td colSpan={Math.max(data.columns.length, 1)} className="py-1.5 pe-3 font-semibold text-ink" style={{ height: rowHeightPx, paddingInlineStart: `${0.75 + row.__level * 1.25}rem` }}>
                   {row.__group === '' ? '-' : row.__group} <span className="font-normal text-ink-muted">({row.__count})</span>
                 </td>
               </tr>
             ) : (
-              <tr key={index} className="transition-colors hover:bg-surface-muted/50">
-                {data.columns.map((column) => <PreviewCell key={column.key} value={row[column.key]} numeric={numericColumns.has(column.key)} />)}
+              <tr key={index} className="transition-colors hover:bg-surface-muted/50" style={{ height: rowHeightPx }}>
+                {data.columns.map((column) => <PreviewCell key={column.key} value={row[column.key]} numeric={numericColumns.has(column.key)} rowHeight={rowHeightPx} />)}
               </tr>
             ))}
           </tbody>
@@ -437,10 +481,10 @@ function numericColumnKeys(data: ReportPreview): Set<string> {
 }
 
 /** Numbers align to the column end with equal-width digits; mixed Arabic/Latin text (codes, names) isolates its own direction. */
-function PreviewCell({ value, numeric }: { value: unknown; numeric: boolean }) {
-  if (isEmptyCell(value)) return <td className="whitespace-nowrap px-3 py-1.5 text-ink-faint">-</td>;
-  if (numeric) return <td className="whitespace-nowrap px-3 py-1.5 text-end tabular-nums text-ink">{String(value)}</td>;
-  return <td className="whitespace-nowrap px-3 py-1.5 text-ink"><bdi dir="auto">{String(value)}</bdi></td>;
+function PreviewCell({ value, numeric, rowHeight }: { value: unknown; numeric: boolean; rowHeight: number }) {
+  if (isEmptyCell(value)) return <td className="whitespace-normal break-words px-3 py-1.5 text-ink-faint" style={{ height: rowHeight }}>-</td>;
+  if (numeric) return <td className="whitespace-normal break-words px-3 py-1.5 text-end tabular-nums text-ink" style={{ height: rowHeight }}>{String(value)}</td>;
+  return <td className="whitespace-normal break-words px-3 py-1.5 text-ink" style={{ height: rowHeight }}><bdi dir="auto">{String(value)}</bdi></td>;
 }
 
 /** On-screen copy of the printed signature strip and footer. */
@@ -498,6 +542,14 @@ export default function ReportsPage() {
   const [filterForm, setFilterForm] = useState<FilterForm>(EMPTY_FILTERS);
   const [preview, setPreview] = useState<PreviewState>({ status: 'idle' });
   const previewRef = useRef<HTMLDivElement>(null);
+  /** Saved Report Designer values (column widths, row height, font size) for every report. */
+  const [designer, setDesigner] = useState<ReportDesigner | null>(null);
+  /** The live layout being edited inside this screen, before it is saved. */
+  const [layout, setLayout] = useState<ReportLayout>(DEFAULT_LAYOUT);
+  const [layoutSaving, setLayoutSaving] = useState(false);
+  const [draggingDivider, setDraggingDivider] = useState<number | null>(null);
+  const widthBarRef = useRef<HTMLDivElement>(null);
+  const widthDragRef = useRef<{ index: number; startX: number; left: number; right: number } | null>(null);
   const [locations, setLocations] = useState<SelectOption[]>([]);
   const [categories, setCategories] = useState<SelectOption[]>([]);
   const [statuses, setStatuses] = useState<SelectOption[]>([]);
@@ -512,6 +564,8 @@ export default function ReportsPage() {
   const filterKeys = RESOURCE_FILTERS[resource] ?? NO_FILTERS;
   const has = (key: FilterKey) => filterKeys.includes(key);
   const canPreview = (PREVIEW_RESOURCES as string[]).includes(resource);
+  const canViewDesigner = can(PERMISSIONS.SETTINGS_VIEW);
+  const canEditDesigner = can(PERMISSIONS.SETTINGS_UPDATE);
   const setFilter = <K extends keyof FilterForm>(key: K, value: FilterForm[K]) => setFilterForm((current) => ({ ...current, [key]: value }));
   const selectedProfile = REPORT_PROFILES.find((item) => item.value === profile) ?? null;
   const canCreateTemplates = can(PERMISSIONS.REPORT_CREATE);
@@ -595,6 +649,21 @@ export default function ReportsPage() {
     setProfile('');
   }, [columnCatalog, resource, t]);
 
+  // Load the saved print layout once; the Reports page edits it in place.
+  useEffect(() => {
+    if (!canViewDesigner) return undefined;
+    let active = true;
+    getReportDesigner()
+      .then((data) => { if (active) setDesigner(data); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [canViewDesigner]);
+
+  // Switching report switches to that report's saved layout.
+  useEffect(() => {
+    setLayout(layoutFor(designer, resource));
+  }, [designer, resource]);
+
   const toggleColumn = (option: ReportColumnOption) => {
     setProfile('');
     setSelectedColumns((current) => {
@@ -613,6 +682,95 @@ export default function ReportsPage() {
       [next[index], next[target]] = [next[target], next[index]];
       return next.map((column, order) => ({ ...column, order: order + 1 }));
     });
+  };
+
+  /** Columns shown by the live layout editor: the loaded preview's columns, else the selected ones. */
+  const layoutColumns = useMemo(
+    () => (preview.status === 'ready'
+      ? preview.data.columns
+      : selectedColumns.map((column) => ({ key: column.key, label: column.label }))),
+    [preview, selectedColumns],
+  );
+  const layoutPercents = useMemo(
+    () => computeLayoutPercents(layoutColumns.map((column) => column.key), layout.widths),
+    [layoutColumns, layout.widths],
+  );
+
+  const setColumnWidth = (key: string, text: string) => {
+    const digits = text.replace(/[^0-9]/g, '').slice(0, 2);
+    setLayout((current) => {
+      const widths = { ...current.widths };
+      if (digits === '') delete widths[key];
+      else widths[key] = Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, Number(digits)));
+      return { ...current, widths };
+    });
+  };
+
+  const startWidthDrag = (index: number, event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!canEditDesigner || index < 0 || index >= layoutColumns.length - 1) return;
+    const bar = widthBarRef.current;
+    if (!bar) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    widthDragRef.current = {
+      index, startX: event.clientX, left: layoutPercents[index] ?? 0, right: layoutPercents[index + 1] ?? 0,
+    };
+    setDraggingDivider(index);
+  };
+
+  /** Dragging a divider widens one column and narrows its neighbour, keeping their total. */
+  const moveWidthDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = widthDragRef.current;
+    const bar = widthBarRef.current;
+    if (!drag || !bar) return;
+    const box = bar.getBoundingClientRect();
+    if (box.width <= 0) return;
+    const direction = locale === 'ar' ? -1 : 1;
+    const delta = ((event.clientX - drag.startX) / box.width) * 100 * direction;
+    const total = drag.left + drag.right;
+    const keys = layoutColumns.map((column) => column.key);
+    const leftKey = keys[drag.index];
+    const rightKey = keys[drag.index + 1];
+    if (!leftKey || !rightKey) return;
+    let left = Math.min(Math.max(drag.left + delta, MIN_COLUMN_WIDTH), total - MIN_COLUMN_WIDTH);
+    if (left > MAX_COLUMN_WIDTH) left = MAX_COLUMN_WIDTH;
+    if (total - left > MAX_COLUMN_WIDTH) left = total - MAX_COLUMN_WIDTH;
+    const widthLeft = Math.round(left * 10) / 10;
+    const widthRight = Math.round((total - widthLeft) * 10) / 10;
+    setLayout((current) => ({ ...current, widths: { ...current.widths, [leftKey]: widthLeft, [rightKey]: widthRight } }));
+  };
+
+  const endWidthDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    widthDragRef.current = null;
+    setDraggingDivider(null);
+  };
+
+  /** Persist the live layout for everyone in this tenant (not just this browser). */
+  const saveServerLayout = async () => {
+    if (!designerResource || !canEditDesigner || !designer) return;
+    setLayoutSaving(true);
+    try {
+      const allowed = new Set(designer.catalog[designerResource]?.columns ?? []);
+      const columns = selectedColumns.map((column) => column.key).filter((key) => allowed.has(key));
+      const widths = Object.fromEntries(
+        Object.entries(layout.widths).filter(([key, value]) => allowed.has(key) && Number.isFinite(value)),
+      );
+      const next = await updateReportDesigner({
+        ...(columns.length > 0 ? { columns: { [designerResource]: columns } } : {}),
+        widths: { [designerResource]: widths },
+        row_heights: { [designerResource]: layout.rowHeight },
+        font_sizes: { [designerResource]: layout.fontSize },
+      });
+      setDesigner(next);
+      setLayout(layoutFor(next, resource));
+      toast.success(t('module.reportsLiveSaved'), t('module.reportsLiveSavedMessage'));
+    } catch (error) {
+      toast.error(t('module.reportsLiveSaveFailed'), humanError(error));
+    } finally {
+      setLayoutSaving(false);
+    }
   };
 
   const saveLayout = () => {
@@ -1134,7 +1292,7 @@ export default function ReportsPage() {
 
               {preview.status !== 'idle' && (
                 <div ref={previewRef} className="scroll-mt-4 print-hide">
-                  <ReportPreviewCard state={preview} orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation} onRetry={() => void viewReport()} />
+                  <ReportPreviewCard state={preview} orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation} onRetry={() => void viewReport()} layout={layout} />
                 </div>
               )}
 
@@ -1204,6 +1362,151 @@ export default function ReportsPage() {
                         <Button variant="ghost" size="sm" onClick={restoreLayout} title={t('module.reportsLoadLayout')} aria-label={t('module.reportsLoadLayout')}><FolderOpen className="h-4 w-4" />{t('module.reportsLoadLayout')}</Button>
                       </div>
                     </div>
+
+                    {canViewDesigner && designer && (
+                      <div className="space-y-3 rounded-xl border border-brand/25 bg-brand-soft/20 p-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-ink">{t('module.reportsLiveTitle')}</p>
+                            <p className="mt-1 text-xs text-ink-muted">{t('module.reportsLiveDesc')}</p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {preview.status !== 'ready' && (
+                              <Button variant="secondary" size="sm" onClick={() => void viewReport()} disabled={!canPreview}>
+                                <Eye className="h-4 w-4" /> {t('module.reportsLivePreview')}
+                              </Button>
+                            )}
+                            {canEditDesigner ? (
+                              <Button variant="primary" size="sm" loading={layoutSaving} onClick={() => void saveServerLayout()}>
+                                <Save className="h-4 w-4" /> {t('module.reportsLiveSave')}
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-ink-muted">{t('module.reportsLiveReadOnly')}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {preview.status !== 'ready' && (
+                          <p className="rounded-lg border border-dashed border-line bg-surface px-3 py-2 text-xs text-ink-muted">
+                            {t('module.reportsLiveHint')}
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <Field
+                            label={t('module.reportsLiveRowHeight')}
+                            hint={t('module.reportsLiveRowHeightHint')
+                              .replace('{min}', String(MIN_ROW_HEIGHT_POINTS))
+                              .replace('{max}', String(MAX_ROW_HEIGHT_POINTS))}
+                          >
+                            <Input
+                              type="number"
+                              min={MIN_ROW_HEIGHT_POINTS}
+                              max={MAX_ROW_HEIGHT_POINTS}
+                              value={layout.rowHeight}
+                              disabled={!canEditDesigner}
+                              onChange={(event) => {
+                                const value = Number(event.target.value);
+                                if (!Number.isFinite(value)) return;
+                                setLayout((current) => ({
+                                  ...current,
+                                  rowHeight: Math.min(MAX_ROW_HEIGHT_POINTS, Math.max(MIN_ROW_HEIGHT_POINTS, Math.round(value))),
+                                }));
+                              }}
+                            />
+                          </Field>
+                          <Field
+                            label={t('module.reportsLiveFontSize')}
+                            hint={t('module.reportsLiveFontSizeHint')
+                              .replace('{min}', String(MIN_FONT_SIZE))
+                              .replace('{max}', String(MAX_FONT_SIZE))}
+                          >
+                            <Input
+                              type="number"
+                              min={MIN_FONT_SIZE}
+                              max={MAX_FONT_SIZE}
+                              value={layout.fontSize}
+                              disabled={!canEditDesigner}
+                              onChange={(event) => {
+                                const value = Number(event.target.value);
+                                if (!Number.isFinite(value)) return;
+                                setLayout((current) => ({
+                                  ...current,
+                                  fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))),
+                                }));
+                              }}
+                            />
+                          </Field>
+                        </div>
+
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-ink">{t('module.reportsLiveWidths')}</p>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] text-ink-muted">{t('module.reportsLiveWidthsHint')}</span>
+                              {canEditDesigner && (
+                                <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>
+                                  {t('module.reportsLiveWidthReset')}
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                          {layoutColumns.length === 0 ? (
+                            <p className="mt-2 rounded-lg border border-dashed border-line bg-surface px-3 py-3 text-center text-xs text-ink-muted">
+                              {t('module.reportsNoColumns')}
+                            </p>
+                          ) : (
+                            <>
+                              <div
+                                ref={widthBarRef}
+                                className="mt-2 flex h-10 w-full select-none overflow-hidden rounded-lg border border-line bg-surface"
+                              >
+                                {layoutColumns.map((column, index) => (
+                                  <div
+                                    key={column.key}
+                                    className="relative flex min-w-0 items-center justify-center border-e border-line last:border-e-0"
+                                    style={{ width: `${layoutPercents[index] ?? 0}%` }}
+                                  >
+                                    <span className="truncate px-1 text-[10px] font-medium text-ink-muted" title={column.label}>{column.label}</span>
+                                    {index < layoutColumns.length - 1 && canEditDesigner && (
+                                      <button
+                                        type="button"
+                                        role="separator"
+                                        aria-orientation="vertical"
+                                        aria-label={`${column.label} — ${t('module.reportsLiveWidths')}`}
+                                        className={`absolute top-0 z-10 h-full w-3 cursor-col-resize transition-colors hover:bg-brand/30 ${draggingDivider === index ? 'bg-brand/40' : ''}`}
+                                        style={{ insetInlineEnd: -6, touchAction: 'none' }}
+                                        onPointerDown={(event) => startWidthDrag(index, event)}
+                                        onPointerMove={moveWidthDrag}
+                                        onPointerUp={endWidthDrag}
+                                        onPointerCancel={endWidthDrag}
+                                      />
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                {layoutColumns.map((column) => (
+                                  <label key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-xs">
+                                    <span className="min-w-0 flex-1 truncate text-ink" title={column.label}>{column.label}</span>
+                                    <Input
+                                      inputMode="numeric"
+                                      className="w-16 text-center"
+                                      value={layout.widths[column.key] === undefined ? '' : String(layout.widths[column.key])}
+                                      placeholder={t('module.reportsLiveWidthAuto')}
+                                      disabled={!canEditDesigner}
+                                      onChange={(event) => setColumnWidth(column.key, event.target.value)}
+                                      aria-label={column.label}
+                                    />
+                                    <span className="text-ink-muted">%</span>
+                                  </label>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                       <div className="rounded-xl border border-line bg-surface-muted/20 p-3">

@@ -1110,6 +1110,52 @@ for (const locale of ['en', 'ar'] as Locale[]) {
   Object.assign(TRANSLATIONS[locale], FIELD_INVENTORY_TRANSLATIONS[locale]);
 }
 
+/** Live print-layout editor shown inside the Reports screen. */
+const REPORT_LAYOUT_TRANSLATIONS: Record<Locale, Record<string, string>> = {
+  en: {
+    'module.reportsLiveTitle': 'Live print layout',
+    'module.reportsLiveDesc': 'Drag the dividers or type a width, then tune row height and font size. The preview updates before you save.',
+    'module.reportsLivePreview': 'Load preview',
+    'module.reportsLiveSave': 'Save for everyone',
+    'module.reportsLiveReadOnly': 'Read only — you need the settings.update permission to save.',
+    'module.reportsLiveHint': 'Load the preview to see the report. Widths, row height and font size apply live on screen and are used by the printed PDF and Excel file.',
+    'module.reportsLiveRowHeight': 'Row height (pt)',
+    'module.reportsLiveRowHeightHint': 'Printed row height between {min} and {max} points.',
+    'module.reportsLiveFontSize': 'Font size (pt)',
+    'module.reportsLiveFontSizeHint': 'Table font between {min} and {max} points.',
+    'module.reportsLiveWidths': 'Column widths',
+    'module.reportsLiveWidthsHint': 'Percent of the table; leave a box empty for automatic.',
+    'module.reportsLiveWidthReset': 'Reset widths',
+    'module.reportsLiveWidthAuto': 'auto',
+    'module.reportsLiveSaved': 'Layout saved',
+    'module.reportsLiveSavedMessage': 'This layout is now the saved print layout for this report in your organization.',
+    'module.reportsLiveSaveFailed': 'Could not save the layout',
+  },
+  ar: {
+    'module.reportsLiveTitle': 'تخطيط الطباعة المباشر',
+    'module.reportsLiveDesc': 'اسحب الفواصل أو اكتب العرض، ثم اضبط ارتفاع الصف وحجم الخط. تتحدث المعاينة قبل الحفظ.',
+    'module.reportsLivePreview': 'تحميل المعاينة',
+    'module.reportsLiveSave': 'حفظ للجميع',
+    'module.reportsLiveReadOnly': 'للقراءة فقط — تحتاج صلاحية settings.update للحفظ.',
+    'module.reportsLiveHint': 'حمّل المعاينة لرؤية التقرير. العرض وارتفاع الصف وحجم الخط تُطبَّق مباشرة على الشاشة ويستخدمها ملف PDF وExcel المطبوع.',
+    'module.reportsLiveRowHeight': 'ارتفاع الصف (نقطة)',
+    'module.reportsLiveRowHeightHint': 'ارتفاع الصف المطبوع بين {min} و{max} نقطة.',
+    'module.reportsLiveFontSize': 'حجم الخط (نقطة)',
+    'module.reportsLiveFontSizeHint': 'حجم خط الجدول بين {min} و{max} نقطة.',
+    'module.reportsLiveWidths': 'عرض الأعمدة',
+    'module.reportsLiveWidthsHint': 'نسبة من عرض الجدول؛ اترك الحقل فارغًا ليكون تلقائيًا.',
+    'module.reportsLiveWidthReset': 'إعادة ضبط العروض',
+    'module.reportsLiveWidthAuto': 'تلقائي',
+    'module.reportsLiveSaved': 'حُفظ التخطيط',
+    'module.reportsLiveSavedMessage': 'أصبح هذا التخطيط هو تخطيط الطباعة المحفوظ لهذا التقرير في مؤسستك.',
+    'module.reportsLiveSaveFailed': 'تعذر حفظ التخطيط',
+  },
+};
+
+for (const locale of ['en', 'ar'] as Locale[]) {
+  Object.assign(TRANSLATIONS[locale], REPORT_LAYOUT_TRANSLATIONS[locale]);
+}
+
 export const AR_LABELS: Record<string, string> = {
   // default tenant data names (statuses, asset types, root location, roles)
   'New': 'جديد',
