@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AssetX — نموذج مساحة عمل التقارير</title>
+<style>
+  :root{
+    --bg:#f4f1e9;
+    --surface:#ffffff;
+    --surface-2:#faf8f3;
+    --line:#e4dfd2;
+    --line-soft:#efeae0;
+    --ink:#182720;
+    --muted:#66756d;
+    --faint:#98a39d;
+    --brand:#1f7a54;
+    --brand-dark:#0b3d2e;
+    --brand-deep:#092c22;
+    --brand-soft:#e8f3ec;
+    --brand-2:#2f9e6b;
+    --success:#1f7a54;
+    --warning:#b37412;
+    --danger:#b23b3b;
+    --info:#2b6cb0;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(16,38,29,.05),0 8px 24px rgba(16,38,29,.045);
+    --font:"Segoe UI",Tahoma,"Noto Kufi Arabic","IBM Plex Sans Arabic",Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--font);
+    font-size:14px;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input,select{font-family:inherit}
+  a{color:inherit;text-decoration:none}
+  ::selection{background:rgba(31,122,84,.18)}
+  :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+  /* ---------- shell ---------- */
+  .app{display:flex;min-height:100dvh}
+  .app-sidebar{
+    width:262px;flex:0 0 262px;
+    height:100dvh;position:sticky;top:0;
+    display:flex;flex-direction:column;
+    padding:18px 14px 14px;
+    color:#e7f0ea;
+    background:linear-gradient(180deg,#0c3d2e 0%,#0a3327 55%,#082a20 100%);
+    overflow:auto;
+  }
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 6px 18px}
+  .brand-mark{
+    width:42px;height:42px;border-radius:13px;flex:0 0 42px;
+    display:grid;place-items:center;
+    background:linear-gradient(145deg,#2f9e6b,#1f7a54);
+    color:#fff;font-weight:800;font-size:18px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 6px 16px rgba(0,0,0,.18);
+  }
+  .brand-name{font-size:13.5px;font-weight:800;letter-spacing:.01em;line-height:1.35}
+  .brand-sub{font-size:10.5px;color:rgba(231,240,234,.55);letter-spacing:.06em}
+  .side-group{margin-top:10px}
+  .side-label{
+    margin:12px 10px 6px;font-size:10px;letter-spacing:.08em;
+    color:rgba(231,240,234,.42);font-weight:700;
+  }
+  .side-item{
+    width:100%;display:flex;align-items:center;gap:10px;
+    padding:9px 10px;margin:2px 0;
+    border:0;border-radius:10px;background:transparent;
+    color:rgba(231,240,234,.82);font-size:12.5px;font-weight:600;
+    cursor:pointer;text-align:right;
+    transition:background .15s,color .15s;
+  }
+  .side-item:hover{background:rgba(255,255,255,.07);color:#fff}
+  .side-item.active{
+    background:linear-gradient(90deg,rgba(47,158,107,.26),rgba(47,158,107,.12));
+    color:#fff;box-shadow:inset 3px 0 0 #4fd39a;
+  }
+  .side-item .icon{opacity:.9}
+  .side-spacer{flex:1}
+  .side-footer{
+    margin-top:16px;padding:10px 12px;border-radius:12px;
+    background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    font-size:11px;color:rgba(231,240,234,.72);
+  }
+  .side-footer b{color:#fff;font-weight:700}
+
+  .app-main{flex:1;min-width:0;display:flex;flex-direction:column}
+
+  /* ---------- topbar ---------- */
+  .topbar{
+    height:64px;flex:0 0 64px;position:sticky;top:0;z-index:40;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:0 22px;
+    background:rgba(255,255,255,.9);
+    border-bottom:1px solid var(--line);
+    backdrop-filter:blur(10px);
+  }
+  .crumbs{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint);min-width:0}
+  .crumbs b{color:var(--ink);font-weight:700;white-space:nowrap}
+  .crumbs .sep{opacity:.5}
+  .top-right{display:flex;align-items:center;gap:8px}
+  .lang{
+    height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--line);
+    background:#fff;color:var(--muted);font-size:11.5px;font-weight:700;cursor:pointer;
+  }
+  .top-icon{
+    width:34px;height:34px;border-radius:9px;border:1px solid transparent;
+    background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;position:relative;
+  }
+  .top-icon:hover{background:#f0ede5;color:var(--ink)}
+  .top-icon .dot{position:absolute;top:7px;left:8px;width:7px;height:7px;border-radius:50%;background:#d97706;border:2px solid #fff}
+  .avatar{
+    width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+    background:#e8f3ec;color:var(--brand);font-weight:800;font-size:12px;border:1px solid #cfe6d9;
+  }
+
+  /* ---------- page ---------- */
+  .page{padding:18px 22px 44px;display:flex;flex-direction:column;gap:14px;min-width:0}
+
+  .mock-ribbon{
+    display:flex;align-items:center;gap:10px;
+    padding:10px 14px;border-radius:12px;
+    background:#fff8e6;border:1px solid #f0d9a8;color:#7a5713;
+    font-size:12px;
+  }
+  .mock-ribbon .pulse{width:9px;height:9px;border-radius:50%;background:#d97706;box-shadow:0 0 0 4px rgba(217,119,6,.14);flex:0 0 9px}
+  .mock-ribbon strong{color:#5d420c}
+  .mock-ribbon .close{
+    margin-right:auto;border:0;background:transparent;color:#7a5713;
+    font-size:18px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px;
+  }
+  .mock-ribbon .close:hover{background:rgba(122,87,19,.1)}
+  .mock-ribbon.hidden{display:none}
+
+  .report-header{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:18px;
+    padding:18px 20px;background:var(--surface);border:1px solid var(--line);
+    border-radius:var(--radius);box-shadow:var(--shadow);
+  }
+  .eyebrow{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.02em}
+  .pill{
+    display:inline-flex;align-items:center;gap:5px;
+    padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:700;
+    background:#f1efe9;color:var(--muted);border:1px solid var(--line);
+  }
+  .pill-ready{background:var(--brand-soft);color:var(--brand);border-color:#cfe6d9}
+  .pill-ready::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .report-header h1{margin:6px 0 4px;font-size:24px;line-height:1.25;letter-spacing:-.01em}
+  .report-sub{margin:0;color:var(--muted);font-size:12.5px}
+  .header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    height:38px;padding:0 14px;border-radius:10px;
+    border:1px solid transparent;background:transparent;color:var(--ink);
+    font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;
+    transition:background .15s,border-color .15s,color .15s,box-shadow .15s;
+  }
+  .btn-primary{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 2px 6px rgba(31,122,84,.18)}
+  .btn-primary:hover{background:#196545;border-color:#196545}
+  .btn-secondary{background:#fff;border-color:var(--line);color:var(--ink)}
+  .btn-secondary:hover{border-color:#b9c8be;background:#fcfbf7}
+  .btn-ghost{background:transparent;color:var(--muted);border-color:transparent}
+  .btn-ghost:hover{background:#f0ede5;color:var(--ink)}
+  .btn-sm{height:32px;padding:0 10px;font-size:11.5px;border-radius:8px}
+  .btn-icon{width:38px;padding:0}
+  .btn .icon{width:16px;height:16px}
+
+  /* ---------- workspace ---------- */
+  .workspace{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:14px;align-items:start}
+  .content{min-width:0;display:flex;flex-direction:column;gap:0}
+  .tabs{
+    display:flex;align-items:center;gap:2px;overflow-x:auto;
+    background:var(--surface);border:1px solid var(--line);border-bottom:0;
+    border-radius:var(--radius) var(--radius) 0 0;
+    padding:4px 8px 0;position:sticky;top:64px;z-index:30;
+    scrollbar-width:none;
+  }
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs [role="tab"]{
+    appearance:none;border:0;background:transparent;cursor:pointer;
+    display:inline-flex;align-items:center;gap:7px;
+    padding:11px 13px 10px;margin-bottom:-1px;
+    border-bottom:2px solid transparent;
+    color:var(--muted);font-size:12.5px;font-weight:700;white-space:nowrap;
+    transition:color .15s,border-color .15s,background .15s;
+    border-radius:9px 9px 0 0;
+  }
+  .tabs [role="tab"]:hover{color:var(--ink);background:var(--surface-2)}
+  .tabs [role="tab"][aria-selected="true"]{color:var(--brand);border-bottom-color:var(--brand)}
+  .tabs .icon{width:15px;height:15px;opacity:.9}
+  .tab-badge{
+    min-width:17px;height:17px;padding:0 5px;border-radius:999px;
+    display:inline-grid;place-items:center;
+    background:#f1efe9;color:var(--muted);font-size:10px;
+  }
+  .tabs [aria-selected="true"] .tab-badge{background:var(--brand-soft);color:var(--brand)}
+
+  .panels{
+    background:var(--surface);border:1px solid var(--line);border-top:0;
+    border-radius:0 0 var(--radius) var(--radius);
+    padding:16px;
+    box-shadow:var(--shadow);
+    min-height:520px;
+  }
+  .panel{display:none;animation:panelIn .18s ease}
+  .panel.active{display:block}
+  @keyframes panelIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.panel{animation:none}*{scroll-behavior:auto!important}}
+
+  /* ---------- report rail ---------- */
+  .report-rail{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:12px;
+    position:sticky;top:84px;
+    min-width:0;
+  }
+  .rail-group{min-width:0}
+  .rail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 10px}
+  .rail-head h2{margin:0;font-size:12.5px;font-weight:800}
+  .rail-head .count{font-size:10.5px;color:var(--faint)}
+  .rail-search{margin-bottom:10px}
+  .rail-search .input{height:34px;font-size:11.5px;background:var(--surface-2)}
+  .rail-group-label{margin:12px 2px 5px;font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--faint)}
+  .report-item{
+    width:100%;display:flex;align-items:center;gap:9px;
+    padding:8px 9px;margin:2px 0;border:1px solid transparent;border-radius:10px;
+    background:transparent;cursor:pointer;text-align:right;
+    transition:background .15s,border-color .15s;
+  }
+  .report-item:hover{background:var(--surface-2);border-color:var(--line-soft)}
+  .report-item.active{background:var(--brand-soft);border-color:#cfe6d9}
+  .report-item.active .report-icon{background:#fff;color:var(--brand)}
+  .report-item.active .report-text strong{color:var(--brand)}
+  .report-icon{
+    width:30px;height:30px;border-radius:9px;flex:0 0 30px;
+    display:grid;place-items:center;background:var(--surface-2);color:var(--muted);
+  }
+  .report-icon .icon{width:15px;height:15px}
+  .report-text{min-width:0;display:flex;flex-direction:column;gap:1px;flex:1}
+  .report-text strong{font-size:11.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .report-text small{font-size:10px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .report-item .external{width:13px;height:13px;color:var(--faint);flex:0 0 13px}
+  .rail-note{
+    margin-top:12px;padding:9px 10px;border-radius:10px;
+    background:var(--surface-2);border:1px dashed var(--line);
+    font-size:10.5px;color:var(--muted);line-height:1.6;
+  }
+
+  /* ---------- cards ---------- */
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 16px 0}
+  .card-head h2,.card-head h3{margin:0;font-size:13.5px;font-weight:800}
+  .card-head p{margin:3px 0 0;font-size:11.5px;color:var(--muted)}
+  .card-body{padding:14px 16px 16px}
+  .card-head + .card-body{padding-top:12px}
+  .muted{color:var(--muted)}
+  .small{font-size:11.5px;color:var(--muted)}
+  .hint{font-size:10.5px;color:var(--faint);margin:8px 0 0;line-height:1.6}
+  .center{text-align:center}
+
+  /* ---------- overview ---------- */
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .kpi{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:8px;
+    padding:13px 14px;background:var(--surface);border:1px solid var(--line);
+    border-radius:12px;box-shadow:var(--shadow);
+  }
+  .kpi .label{font-size:11px;color:var(--muted);font-weight:600}
+  .kpi .value{font-size:25px;font-weight:800;letter-spacing:-.02em;line-height:1.25;margin-top:3px}
+  .kpi .meta{font-size:10px;color:var(--faint);margin-top:1px}
+  .icon-box{width:35px;height:35px;border-radius:10px;display:grid;place-items:center;flex:0 0 35px}
+  .icon-box .icon{width:17px;height:17px}
+  .tone-brand{background:var(--brand-soft);color:var(--brand)}
+  .tone-success{background:#e7f5ec;color:#1f7a54}
+  .tone-info{background:#eaf1fb;color:#2b6cb0}
+  .tone-warning{background:#fdf3e2;color:#a9690f}
+
+  .overview-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr);gap:12px}
+  .stack{display:flex;flex-direction:column;gap:12px}
+  .bars{padding:4px 0 0}
+  .bar-row{display:grid;grid-template-columns:96px minmax(0,1fr) 44px;gap:9px;align-items:center;margin:10px 0;font-size:11px;color:var(--muted)}
+  .bar-row b{font-weight:700;color:var(--ink);text-align:left}
+  .bar-track{height:8px;background:#f0ece2;border-radius:999px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:999px;background:var(--brand)}
+  .bar-fill.green{background:#2f9e6b}
+  .bar-fill.amber{background:#d9a441}
+  .bar-fill.red{background:#c96a6a}
+  .bar-fill.gray{background:#a9b2ac}
+
+  .ai-card{background:linear-gradient(145deg,#f2faf5,#e8f3ec);border-color:#cfe6d9}
+  .ai-card .ai-icon{width:34px;height:34px;border-radius:10px;background:#fff;color:var(--brand);display:grid;place-items:center;box-shadow:0 2px 8px rgba(31,122,84,.12)}
+  .ai-card h3{margin:9px 0 4px;font-size:13px}
+  .ai-card p{margin:0;font-size:11.5px;color:#456554;line-height:1.7}
+  .ai-result{margin-top:10px;padding:9px 10px;border-radius:9px;background:#fff;border:1px solid #d7eadf;font-size:11px;color:#33513f;line-height:1.7}
+  .ai-result[hidden]{display:none}
+  .ai-actions{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .tag{font-size:9.5px;font-weight:700;color:var(--brand);background:#fff;border:1px solid #cfe6d9;border-radius:999px;padding:2px 7px}
+
+  .quick-list{display:flex;flex-direction:column;gap:6px}
+  .quick-item{
+    display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:9px;
+    border:1px solid transparent;background:transparent;cursor:pointer;text-align:right;width:100%;
+    font-size:11.5px;font-weight:600;color:var(--ink);
+  }
+  .quick-item:hover{background:var(--surface-2);border-color:var(--line-soft)}
+  .quick-item .icon{width:15px;height:15px;color:var(--brand)}
+  .quick-item .chev{margin-right:auto;color:var(--faint)}
+
+  .callout{
+    margin-top:12px;display:flex;align-items:center;gap:12px;
+    padding:12px 14px;border-radius:12px;
+    background:var(--surface-2);border:1px solid var(--line);
+  }
+  .callout .icon-box{flex:0 0 34px;width:34px;height:34px}
+  .callout-body{flex:1;min-width:0}
+  .callout-body b{display:block;font-size:12px}
+  .callout-body span{display:block;font-size:11px;color:var(--muted);margin-top:1px}
+
+  /* ---------- forms ---------- */
+  .form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+  .form-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .field{display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--muted);font-weight:600}
+  .input{
+    width:100%;height:38px;padding:0 11px;
+    border:1px solid var(--line);border-radius:9px;background:#fff;
+    color:var(--ink);font-size:12px;font-weight:500;
+  }
+  .input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(31,122,84,.12);outline:none}
+  select.input{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--faint) 50%),linear-gradient(135deg,var(--faint) 50%,transparent 50%);background-position:calc(100% - 16px) 16px,calc(100% - 11px) 16px;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-left:28px}
+  .form-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .chips-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .chip{
+    display:inline-flex;align-items:center;gap:5px;
+    padding:4px 9px;border-radius:999px;border:1px solid var(--line);
+    background:var(--surface-2);color:#4c5b53;font-size:10.5px;font-weight:600;white-space:nowrap;
+  }
+  .chip-brand{background:var(--brand-soft);border-color:#cfe6d9;color:var(--brand)}
+  .filters-chips{padding:0 16px 4px}
+
+  /* ---------- preview ---------- */
+  .preview-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .preview-grid{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:12px;align-items:start}
+  .table-card{overflow:hidden}
+  .table-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 14px 10px;flex-wrap:wrap}
+  .table-head h2{margin:0;font-size:13px}
+  .table-head p{margin:2px 0 0;font-size:10.5px;color:var(--muted)}
+  .search-input{max-width:230px;height:34px;font-size:11.5px}
+  .table-wrap{overflow:auto;border-top:1px solid var(--line-soft)}
+  .data-table{width:100%;min-width:760px;border-collapse:collapse;font-size:12px}
+  .data-table th{
+    text-align:right;background:var(--surface-2);color:var(--muted);
+    font-size:10.5px;font-weight:700;padding:9px 10px;
+    border-bottom:1px solid var(--line);white-space:nowrap;
+  }
+  .data-table td{padding:9px 10px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+  .data-table tbody tr:hover{background:#fcfbf7}
+  .data-table tbody tr.is-hidden{display:none}
+  .data-table .code{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--brand)}
+  .data-table .asset{font-weight:600}
+  .data-table .sub{display:block;font-size:10px;color:var(--faint);font-weight:400}
+  .status{
+    display:inline-flex;align-items:center;gap:5px;
+    padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;
+  }
+  .status::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+  .status-ok{background:#e7f5ec;color:#1f7a54}
+  .status-warn{background:#fdf3e2;color:#a9690f}
+  .status-danger{background:#fdecec;color:#b23b3b}
+  .status-muted{background:#f1efe9;color:#6f7a73}
+  .table-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;font-size:11px;color:var(--muted);flex-wrap:wrap}
+  .pager{display:flex;align-items:center;gap:5px}
+  .page-btn{
+    min-width:29px;height:29px;padding:0 8px;border-radius:7px;
+    border:1px solid var(--line);background:#fff;color:var(--muted);
+    font-size:11px;font-weight:600;cursor:pointer;
+  }
+  .page-btn:hover{border-color:#b9c8be;color:var(--ink)}
+  .page-btn.active{background:var(--brand);border-color:var(--brand);color:#fff}
+  .page-btn:disabled{opacity:.45;cursor:not-allowed}
+
+  .summary-card .mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:0 14px 14px}
+  .mini{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px;padding:9px 10px}
+  .mini b{display:block;font-size:16px;font-weight:800;letter-spacing:-.01em}
+  .mini span{display:block;font-size:9.5px;color:var(--faint);margin-top:1px}
+  .side-card{padding:14px}
+  .side-card h3{margin:0 0 4px;font-size:12px}
+  .side-card p{margin:0 0 10px;font-size:10.5px;color:var(--muted);line-height:1.6}
+
+  /* ---------- layout designer ---------- */
+  .layout-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:12px;align-items:start}
+  .controls-card{padding-bottom:14px}
+  .control-block{padding:0 16px;margin-top:14px}
+  .control-block > label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px}
+  .value-badge{font-size:10px;font-weight:700;color:var(--brand);background:var(--brand-soft);border:1px solid #cfe6d9;border-radius:999px;padding:1px 7px;font-family:var(--mono)}
+  .segmented{display:inline-flex;background:#f3f0e8;border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+  .segmented button{border:0;background:transparent;padding:6px 11px;border-radius:6px;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer}
+  .segmented button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  input[type="range"]{width:100%;accent-color:var(--brand);height:20px;margin:0}
+  .range-row{display:grid;grid-template-columns:46px minmax(0,1fr) 42px;gap:8px;align-items:center;margin:7px 0;font-size:10.5px;color:var(--muted)}
+  .range-row .value-badge{justify-self:end}
+  .switch-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0;font-size:11.5px;font-weight:600;color:var(--ink);cursor:pointer}
+  .switch-row input{position:absolute;opacity:0;pointer-events:none}
+  .switch{width:38px;height:22px;border-radius:999px;background:#d8d2c6;position:relative;transition:background .18s;flex:0 0 38px}
+  .switch::after{content:"";position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform .18s}
+  .switch-row input:checked + .switch{background:var(--brand)}
+  .switch-row input:checked + .switch::after{transform:translateX(-16px)}
+  .controls-card .form-actions{padding:0 16px}
+
+  .paper-card{padding:14px;background:linear-gradient(180deg,#f7f4ec,#efeae0)}
+  .paper-stage{display:flex;justify-content:center;overflow:auto;padding:8px}
+  .paper{
+    --paper-font:9;
+    --paper-row:24;
+    width:min(100%,430px);
+    aspect-ratio:210/297;
+    background:#fff;color:#1b2a23;
+    border:1px solid #ddd6c8;border-radius:3px;
+    box-shadow:0 16px 36px rgba(15,35,25,.14);
+    padding:20px 18px;
+    font-size:calc(var(--paper-font) * 1px);
+    display:flex;flex-direction:column;
+    overflow:hidden;
+    transition:width .18s,aspect-ratio .18s;
+  }
+  .paper.landscape{width:min(100%,600px);aspect-ratio:297/210}
+  .paper-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-bottom:1.5px solid var(--brand);padding-bottom:7px;margin-bottom:7px}
+  .paper-brand{display:flex;align-items:center;gap:7px;min-width:0}
+  .paper-logo{width:26px;height:26px;border-radius:7px;background:var(--brand-dark);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:800;flex:0 0 26px}
+  .paper-brand b{display:block;font-size:calc(var(--paper-font) * 1.15px);line-height:1.3}
+  .paper-brand span{display:block;font-size:calc(var(--paper-font) * .85px);color:#65736b}
+  .paper-meta{text-align:left;font-size:calc(var(--paper-font) * .85px);color:#65736b;line-height:1.6;white-space:nowrap}
+  .paper h4{margin:0 0 5px;font-size:calc(var(--paper-font) * 1.35px);color:var(--brand-dark)}
+  .paper table{width:100%;border-collapse:collapse;table-layout:fixed}
+  .paper th,.paper td{border:1px solid #d9d3c6;padding:2px 4px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .paper thead th{background:#eef5f0;color:var(--brand-dark);font-weight:700}
+  .paper tbody tr{height:calc(var(--paper-row) * 1px)}
+  .paper.hide-header .paper-header{display:none}
+  .paper.hide-signatures .paper-signatures{display:none}
+  .paper-fill{flex:1}
+  .paper-footer{margin-top:auto;padding-top:8px;border-top:1px solid #e0dbcf;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;font-size:calc(var(--paper-font) * .82px);color:#65736b}
+  .paper-signatures{display:flex;gap:12px;margin-top:9px}
+  .signature{flex:1;border-top:1px dashed #b9b3a5;padding-top:3px;text-align:center;font-size:calc(var(--paper-font) * .78px);color:#6d7b73}
+  .paper h4 + .paper-sub{margin:-2px 0 6px;font-size:calc(var(--paper-font) * .8px);color:#65736b}
+
+  /* ---------- export ---------- */
+  .export-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(250px,.85fr);gap:12px;align-items:start}
+  .format-btns{display:inline-flex;background:#f3f0e8;border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+  .format-btn{border:0;background:transparent;padding:6px 13px;border-radius:6px;font-size:11px;font-weight:800;color:var(--muted);cursor:pointer;font-family:var(--mono)}
+  .format-btn.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .summary-list{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+  .summary-line{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;padding:7px 9px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line-soft)}
+  .summary-line span{color:var(--muted)}
+  .summary-line b{font-weight:700}
+  .file-name{
+    display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:8px;
+    background:#0b3d2e;color:#dff3e6;font-family:var(--mono);font-size:10.5px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+
+  /* ---------- toast ---------- */
+  .toast{
+    position:fixed;bottom:22px;left:50%;transform:translate(-50%,14px);
+    display:flex;align-items:center;gap:8px;
+    max-width:min(92vw,460px);
+    padding:10px 14px;border-radius:10px;
+    background:#123a2d;color:#eaf6ef;
+    box-shadow:0 14px 34px rgba(9,44,34,.28);
+    font-size:12px;font-weight:600;
+    opacity:0;pointer-events:none;z-index:100;
+    transition:opacity .18s,transform .18s;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast .icon{width:15px;height:15px;color:#7ee2b2;flex:0 0 15px}
+
+  .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+  /* ---------- responsive ---------- */
+  @media (max-width:1280px){
+    .app-sidebar{width:230px;flex-basis:230px}
+    .workspace{grid-template-columns:minmax(0,1fr) 230px}
+    .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .overview-grid{grid-template-columns:minmax(0,1.15fr) minmax(240px,.85fr)}
+    .preview-grid{grid-template-columns:minmax(0,1fr) 230px}
+    .layout-grid{grid-template-columns:300px minmax(0,1fr)}
+  }
+  @media (max-width:1100px){
+    .workspace{grid-template-columns:1fr}
+    .report-rail{position:static;order:-1;padding:10px;overflow:hidden}
+    .rail-head,.rail-search,.rail-group-label,.rail-note{display:none}
+    .report-list{display:flex;gap:7px;overflow-x:auto;padding-bottom:2px;max-width:100%;scrollbar-width:none}
+    .report-list::-webkit-scrollbar{display:none}
+    .rail-group{display:flex;gap:7px;flex:0 0 auto}
+    .report-item{width:auto;flex:0 0 auto;white-space:nowrap}
+    .report-text small{display:none}
+  }
+  @media (max-width:900px){
+    .app-sidebar{display:none}
+    .topbar{padding:0 14px}
+    .page{padding:14px 14px 34px}
+    .report-header{flex-direction:column;align-items:stretch;padding:15px 16px}
+    .header-actions{justify-content:flex-start}
+    .tabs{top:64px}
+    .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .overview-grid,.preview-grid,.layout-grid,.export-grid{grid-template-columns:1fr}
+    .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .panels{padding:13px;min-height:0}
+    .paper{width:min(100%,430px)}
+  }
+  @media (max-width:640px){
+    .crumbs .hide-sm{display:none}
+    .top-right .lang{display:none}
+    .kpi-grid{grid-template-columns:1fr 1fr}
+    .kpi .value{font-size:21px}
+    .form-grid,.form-grid.two{grid-template-columns:1fr}
+    .header-actions .btn span{display:none}
+    .header-actions .btn{width:38px;padding:0}
+    .header-actions .btn-icon{width:38px}
+    .search-input{max-width:none;width:100%}
+    .paper{padding:14px 12px}
+  }
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m21 8-9-5-9 5 9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M3 8v8l9 5 9-5V8"/></symbol>
+  <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-scroll" viewBox="0 0 24 24"><path d="M8 2h9a2 2 0 0 1 2 2v16a2 2 0 0 0 2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M10 7h6M10 11h6M10 15h4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.4 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.1.37.32.7.6 1 .3.27.68.42 1.1.4H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.6Z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 4h16l-6.5 7.5V20l-3 1v-9.5L4 4Z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+  <symbol id="i-user-check" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 11 2 2 4-4"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- ============ sidebar ============ -->
+  <aside class="app-sidebar">
+    <div class="brand">
+      <div class="brand-mark">A</div>
+      <div>
+        <div class="brand-name">Asset DREAM LAND PARK</div>
+        <div class="brand-sub">AssetX</div>
+      </div>
+    </div>
+
+    <div class="side-group">
+      <p class="side-label">البيانات الأساسية</p>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-grid"/></svg><span>لوحة المؤشرات</span></button>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-pin"/></svg><span>المواقع</span></button>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-tag"/></svg><span>أنواع الأصول</span></button>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-box"/></svg><span>الموديلات</span></button>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-dot"/></svg><span>حالات الأصول</span></button>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-users"/></svg><span>الموظفون</span></button>
+    </div>
+
+    <div class="side-group">
+      <p class="side-label">الرؤى والتقارير</p>
+      <button type="button" class="side-item active"><svg class="icon"><use href="#i-file"/></svg><span>التقارير</span></button>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-shield"/></svg><span>الامتثال</span></button>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-scroll"/></svg><span>سجل التدقيق</span></button>
+    </div>
+
+    <div class="side-group">
+      <p class="side-label">الإدارة</p>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-users"/></svg><span>الإدارة</span></button>
+      <button type="button" class="side-item"><svg class="icon"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
+    </div>
+
+    <div class="side-spacer"></div>
+    <div class="side-footer">
+      <span>AssetX <b>Local</b></span>
+      <span class="pill" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);color:#cfe8da">v2</span>
+    </div>
+  </aside>
+
+  <!-- ============ main ============ -->
+  <div class="app-main">
+    <header class="topbar">
+      <div class="crumbs">
+        <span>الرئيسية</span><span class="sep">›</span>
+        <span class="hide-sm">التقارير</span><span class="sep hide-sm">›</span>
+        <b id="breadcrumb-current">سجل الأصول</b>
+      </div>
+      <div class="top-right">
+        <button type="button" class="lang" title="تبديل اللغة">AR</button>
+        <button type="button" class="top-icon" title="الإشعارات"><svg class="icon"><use href="#i-bell"/></svg><span class="dot"></span></button>
+        <div class="avatar" title="المستخدم">A</div>
+      </div>
+    </header>
+
+    <div class="page">
+      <div class="mock-ribbon" id="mock-ribbon">
+        <span class="pulse"></span>
+        <span><strong>نموذج تفاعلي</strong> — جرّب التبويبات، وحرّك مؤشرات «تخطيط الطباعة». لا يتصل بأي API ولا يغيّر أي بيانات.</span>
+        <button type="button" class="close" id="dismiss-note" aria-label="إغلاق التنبيه">×</button>
+      </div>
+
+      <!-- report header -->
+      <section class="report-header" aria-labelledby="report-title">
+        <div>
+          <div class="eyebrow">
+            <span>تقرير تشغيلي</span>
+            <span class="pill pill-ready">جاهز</span>
+          </div>
+          <h1 id="report-title">سجل الأصول</h1>
+          <p class="report-sub" id="report-subtitle">1,984 أصلًا · آخر تحديث اليوم 14:05 · جميع المواقع</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-primary" data-goto="preview"><svg class="icon"><use href="#i-eye"/></svg><span>معاينة</span></button>
+          <button type="button" class="btn btn-secondary" data-goto="layout"><svg class="icon"><use href="#i-layout"/></svg><span>تخطيط الطباعة</span></button>
+          <button type="button" class="btn btn-ghost" data-goto="export"><svg class="icon"><use href="#i-download"/></svg><span>تصدير</span></button>
+          <button type="button" class="btn btn-ghost" data-action="ai"><svg class="icon"><use href="#i-spark"/></svg><span>ملخص AI</span></button>
+          <button type="button" class="btn btn-ghost btn-icon" data-action="more" title="المزيد" aria-label="المزيد">⋯</button>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <!-- content -->
+        <div class="content">
+          <div class="tabs" role="tablist" aria-label="أقسام التقرير">
+            <button type="button" role="tab" id="tab-overview" data-tab="overview" aria-controls="panel-overview" aria-selected="true"><svg class="icon"><use href="#i-grid"/></svg>نظرة عامة</button>
+            <button type="button" role="tab" id="tab-filters" data-tab="filters" aria-controls="panel-filters" aria-selected="false"><svg class="icon"><use href="#i-filter"/></svg>الفلاتر <span class="tab-badge">3</span></button>
+            <button type="button" role="tab" id="tab-preview" data-tab="preview" aria-controls="panel-preview" aria-selected="false"><svg class="icon"><use href="#i-table"/></svg>المعاينة</button>
+            <button type="button" role="tab" id="tab-layout" data-tab="layout" aria-controls="panel-layout" aria-selected="false"><svg class="icon"><use href="#i-layout"/></svg>تخطيط الطباعة</button>
+            <button type="button" role="tab" id="tab-export" data-tab="export" aria-controls="panel-export" aria-selected="false"><svg class="icon"><use href="#i-download"/></svg>التصدير</button>
+          </div>
+
+          <div class="panels">
+            <!-- ================= overview ================= -->
+            <section class="panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+              <div class="kpi-grid">
+                <div class="kpi">
+                  <div><div class="label">إجمالي الأصول</div><div class="value">1,984</div><div class="meta">كل السجلات</div></div>
+                  <div class="icon-box tone-brand"><svg class="icon"><use href="#i-layers"/></svg></div>
+                </div>
+                <div class="kpi">
+                  <div><div class="label">أصول نشطة</div><div class="value">1,965</div><div class="meta">99% من الإجمالي</div></div>
+                  <div class="icon-box tone-success"><svg class="icon"><use href="#i-check"/></svg></div>
+                </div>
+                <div class="kpi">
+                  <div><div class="label">أصول مسندة</div><div class="value">1,944</div><div class="meta">98% من الإجمالي</div></div>
+                  <div class="icon-box tone-info"><svg class="icon"><use href="#i-user-check"/></svg></div>
+                </div>
+                <div class="kpi">
+                  <div><div class="label">المواقع</div><div class="value">273</div><div class="meta">12 موقعًا رئيسيًا</div></div>
+                  <div class="icon-box tone-warning"><svg class="icon"><use href="#i-pin"/></svg></div>
+                </div>
+              </div>
+
+              <div class="overview-grid">
+                <div class="card">
+                  <div class="card-head">
+                    <div><h2>توزيع الأصول حسب الحالة</h2><p>نسبة السجلات من إجمالي 1,984 أصلًا</p></div>
+                    <span class="pill"><svg class="icon" style="width:12px;height:12px"><use href="#i-clock"/></svg> اليوم 14:05</span>
+                  </div>
+                  <div class="card-body bars">
+                    <div class="bar-row"><span>قيد الاستخدام</span><div class="bar-track"><div class="bar-fill green" style="width:82%"></div></div><b>82%</b></div>
+                    <div class="bar-row"><span>تحت الصيانة</span><div class="bar-track"><div class="bar-fill amber" style="width:9%"></div></div><b>9%</b></div>
+                    <div class="bar-row"><span>مكتسب</span><div class="bar-track"><div class="bar-fill" style="width:5%"></div></div><b>5%</b></div>
+                    <div class="bar-row"><span>مفقود</span><div class="bar-track"><div class="bar-fill red" style="width:2%"></div></div><b>2%</b></div>
+                    <div class="bar-row"><span>متلف / مؤرشف</span><div class="bar-track"><div class="bar-fill gray" style="width:2%"></div></div><b>2%</b></div>
+                    <p class="hint">الأرقام محسوبة من بيانات العرض الحالية، وليست ثابتة في النموذج.</p>
+                  </div>
+                </div>
+
+                <div class="stack">
+                  <div class="card ai-card" id="ai-card">
+                    <div class="card-body">
+                      <div class="ai-icon"><svg class="icon"><use href="#i-spark"/></svg></div>
+                      <h3>ملخص ذكي جاهز</h3>
+                      <p>1,965 أصلًا نشطًا، و40 تحت الصيانة. أعلى تركيز في مبنى الإدارة، و1,968 سجلًا يحتاج مراجعة بيانات.</p>
+                      <div class="ai-result" id="ai-result" hidden></div>
+                      <div class="ai-actions">
+                        <button type="button" class="btn btn-primary btn-sm" id="generate-ai"><svg class="icon"><use href="#i-spark"/></svg>توليد الملخص</button>
+                        <span class="tag">مصدر: قاعدة البيانات</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <div class="card-head"><h3>إجراءات سريعة</h3></div>
+                    <div class="card-body quick-list">
+                      <button type="button" class="quick-item" data-goto="preview"><svg class="icon"><use href="#i-eye"/></svg>عرض نتائج التقرير<svg class="icon chev" style="width:13px;height:13px"><use href="#i-chev"/></svg></button>
+                      <button type="button" class="quick-item" data-goto="layout"><svg class="icon"><use href="#i-layout"/></svg>ضبط تخطيط الطباعة<svg class="icon chev" style="width:13px;height:13px"><use href="#i-chev"/></svg></button>
+                      <button type="button" class="quick-item" data-goto="export"><svg class="icon"><use href="#i-download"/></svg>تصدير CSV / Excel / PDF<svg class="icon chev" style="width:13px;height:13px"><use href="#i-chev"/></svg></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="callout">
+                <div class="icon-box tone-warning"><svg class="icon"><use href="#i-alert"/></svg></div>
+                <div class="callout-body">
+                  <b>جودة البيانات خارج صفحة التقارير</b>
+                  <span>1,968 أصلًا ينقصها بيانات أساسية و264 اسمًا غير متسق. انتقلت هذه المراجعة إلى التحليلات حتى تبقى صفحة التقارير مخصصة للعرض والتصدير.</span>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="quality">فتح في التحليلات <svg class="icon"><use href="#i-external"/></svg></button>
+              </div>
+            </section>
+
+            <!-- ================= filters ================= -->
+            <section class="panel" id="panel-filters" role="tabpanel" aria-labelledby="tab-filters" hidden>
+              <div class="card">
+                <div class="card-head">
+                  <div><h2>فلاتر التقرير</h2><p>تُحفظ الفلاتر في رابط الصفحة، وتُطبق على المعاينة والتصدير معًا.</p></div>
+                  <span class="pill">3 فلاتر نشطة</span>
+                </div>
+                <div class="form-grid">
+                  <label class="field"><span>الموقع</span>
+                    <select class="input" id="f-location">
+                      <option value="كل المواقع">كل المواقع</option>
+                      <option value="مبنى الإدارة">مبنى الإدارة</option>
+                      <option value="المخزن الرئيسي">المخزن الرئيسي</option>
+                      <option value="الموقع الفرعي">الموقع الفرعي</option>
+                    </select>
+                  </label>
+                  <label class="field"><span>نوع الأصل</span>
+                    <select class="input" id="f-category">
+                      <option value="كل الأنواع">كل الأنواع</option>
+                      <option value="حاسوب">حاسوب</option>
+                      <option value="طابعة">طابعة</option>
+                      <option value="أثاث">أثاث</option>
+                      <option value="تكييف">تكييف</option>
+                    </select>
+                  </label>
+                  <label class="field"><span>الحالة</span>
+                    <select class="input" id="f-status">
+                      <option value="كل الحالات">كل الحالات</option>
+                      <option value="قيد الاستخدام">قيد الاستخدام</option>
+                      <option value="تحت الصيانة">تحت الصيانة</option>
+                      <option value="مفقود">مفقود</option>
+                    </select>
+                  </label>
+                  <label class="field"><span>الموظف المسؤول</span>
+                    <select class="input" id="f-employee">
+                      <option value="كل الموظفين">كل الموظفين</option>
+                      <option value="أحمد سالم">أحمد سالم</option>
+                      <option value="مريم علي">مريم علي</option>
+                      <option value="خالد يوسف">خالد يوسف</option>
+                    </select>
+                  </label>
+                  <label class="field"><span>من تاريخ</span><input class="input" type="date" id="f-from" value="2026-01-01"></label>
+                  <label class="field"><span>إلى تاريخ</span><input class="input" type="date" id="f-to" value="2026-12-04"></label>
+                  <label class="field" style="grid-column:1/-1"><span>بحث نصي</span><input class="input" id="f-search" placeholder="اسم الأصل أو الرمز أو الرقم التسلسلي..."></label>
+                </div>
+                <div class="filters-chips">
+                  <span class="chip chip-brand" id="chip-location">كل المواقع</span>
+                  <span class="chip" id="chip-category">كل الأنواع</span>
+                  <span class="chip" id="chip-status">كل الحالات</span>
+                  <span class="chip" id="chip-employee">كل الموظفين</span>
+                </div>
+                <div class="card-body" style="padding-top:10px">
+                  <div class="form-actions" style="margin-top:0">
+                    <button type="button" class="btn btn-ghost" id="reset-filters"><svg class="icon"><use href="#i-refresh"/></svg>إعادة تعيين</button>
+                    <button type="button" class="btn btn-primary" id="apply-filters"><svg class="icon"><use href="#i-check"/></svg>تطبيق وعرض النتائج</button>
+                  </div>
+                  <p class="hint">ترك أي فلتر فارغًا يعني «كل القيم» — نفس سلوك النظام الحالي.</p>
+                </div>
+              </div>
+            </section>
+
+            <!-- ================= preview ================= -->
+            <section class="panel" id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" hidden>
+              <div class="preview-toolbar">
+                <div class="chips-row">
+                  <span class="chip chip-brand" id="preview-location">كل المواقع</span>
+                  <span class="chip" id="preview-category">كل الأنواع</span>
+                  <span class="chip" id="preview-status">كل الحالات</span>
+                  <span class="chip"><svg class="icon" style="width:11px;height:11px"><use href="#i-clock"/></svg>آخر تحديث 14:05</span>
+                </div>
+                <div class="chips-row">
+                  <button type="button" class="btn btn-ghost btn-sm" data-goto="filters"><svg class="icon"><use href="#i-filter"/></svg>تعديل الفلاتر</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-goto="layout"><svg class="icon"><use href="#i-layout"/></svg>تخطيط الطباعة</button>
+                </div>
+              </div>
+
+              <div class="preview-grid">
+                <div class="card table-card">
+                  <div class="table-head">
+                    <div><h2>نتائج التقرير</h2><p><span id="preview-count">1,984</span> سجلًا · عرض 7 صفوف</p></div>
+                    <div style="display:flex;gap:6px;align-items:center">
+                      <input class="input search-input" id="table-search" placeholder="ابحث في النتائج...">
+                      <button type="button" class="btn btn-ghost btn-icon btn-sm" title="تحديث" aria-label="تحديث"><svg class="icon"><use href="#i-refresh"/></svg></button>
+                    </div>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>الرمز</th>
+                          <th>اسم الأصل</th>
+                          <th>النوع</th>
+                          <th>الموقع</th>
+                          <th>الحالة</th>
+                          <th>الموظف</th>
+                        </tr>
+                      </thead>
+                      <tbody id="preview-rows">
+                        <tr><td><span class="code">AST-0001</span></td><td><span class="asset">حاسوب محمول Dell Latitude</span><span class="sub">SN: DL-88421</span></td><td>حاسوب</td><td>مبنى الإدارة · الدور الثاني</td><td><span class="status status-ok">قيد الاستخدام</span></td><td>أحمد سالم</td></tr>
+                        <tr><td><span class="code">AST-0002</span></td><td><span class="asset">طابعة HP LaserJet Pro</span><span class="sub">SN: HP-22019</span></td><td>طابعة</td><td>المخزن الرئيسي</td><td><span class="status status-ok">قيد الاستخدام</span></td><td>—</td></tr>
+                        <tr><td><span class="code">AST-0003</span></td><td><span class="asset">كرسي مكتب دوّار</span><span class="sub">SN: CH-55102</span></td><td>أثاث</td><td>مبنى الإدارة · الدور الأول</td><td><span class="status status-ok">قيد الاستخدام</span></td><td>مريم علي</td></tr>
+                        <tr><td><span class="code">AST-0004</span></td><td><span class="asset">مكيف سبليت 2 طن</span><span class="sub">SN: AC-77120</span></td><td>تكييف</td><td>الموقع الفرعي · الصالة</td><td><span class="status status-warn">تحت الصيانة</span></td><td>خالد يوسف</td></tr>
+                        <tr><td><span class="code">AST-0005</span></td><td><span class="asset">جهاز عرض Epson</span><span class="sub">SN: EP-31004</span></td><td>عرض</td><td>قاعة الاجتماعات</td><td><span class="status status-ok">قيد الاستخدام</span></td><td>—</td></tr>
+                        <tr><td><span class="code">AST-0006</span></td><td><span class="asset">خزانة ملفات معدنية</span><span class="sub">SN: CF-09118</span></td><td>أثاث</td><td>الأرشيف</td><td><span class="status status-ok">قيد الاستخدام</span></td><td>سارة محمد</td></tr>
+                        <tr><td><span class="code">AST-0007</span></td><td><span class="asset">راوتر Cisco</span><span class="sub">SN: CS-44021</span></td><td>شبكات</td><td>غرفة الخادم</td><td><span class="status status-muted">مؤرشف</span></td><td>—</td></tr>
+                        <tr id="no-results" class="is-hidden"><td colspan="6" style="text-align:center;color:var(--faint);padding:22px">لا توجد نتائج مطابقة.</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="table-foot">
+                    <span>عرض 1–7 من <b id="preview-total">1,984</b></span>
+                    <div class="pager">
+                      <button type="button" class="page-btn" disabled>السابق</button>
+                      <button type="button" class="page-btn active">1</button>
+                      <button type="button" class="page-btn">2</button>
+                      <button type="button" class="page-btn">3</button>
+                      <button type="button" class="page-btn">التالي</button>
+                    </div>
+                  </div>
+                </div>
+
+                <aside class="stack">
+                  <div class="card summary-card">
+                    <div class="card-head"><h3>ملخص التقرير</h3></div>
+                    <div class="mini-grid" style="padding-top:10px">
+                      <div class="mini"><b>1,984</b><span>إجمالي</span></div>
+                      <div class="mini"><b>99%</b><span>نشطة</span></div>
+                      <div class="mini"><b>98%</b><span>مسندة</span></div>
+                      <div class="mini"><b>273</b><span>موقعًا</span></div>
+                    </div>
+                  </div>
+                  <div class="card side-card">
+                    <h3>جاهز للتصدير</h3>
+                    <p>نفس الفلاتر المطبقة هنا تُستخدم عند التصدير. الصيغة الافتراضية CSV، ويمكن اختيار Excel أو PDF.</p>
+                    <button type="button" class="btn btn-primary btn-sm" data-goto="export" style="width:100%"><svg class="icon"><use href="#i-download"/></svg>فتح التصدير</button>
+                  </div>
+                  <div class="card side-card">
+                    <h3>حفظ التخطيط</h3>
+                    <p>عدّل عرض الأعمدة وحجم الخط وارتفاع الصف، ثم احفظ التخطيط ليُطبق على الجميع.</p>
+                    <button type="button" class="btn btn-secondary btn-sm" data-goto="layout" style="width:100%"><svg class="icon"><use href="#i-layout"/></svg>تعديل التخطيط</button>
+                  </div>
+                </aside>
+              </div>
+            </section>
+
+            <!-- ================= layout designer ================= -->
+            <section class="panel" id="panel-layout" role="tabpanel" aria-labelledby="tab-layout" hidden>
+              <div class="layout-grid">
+                <div class="card controls-card">
+                  <div class="card-head">
+                    <div><h2>تخطيط الطباعة المباشر</h2><p>عدّل ثم عاين فورًا. الحفظ يطبق على كل المستخدمين.</p></div>
+                    <span class="pill pill-ready">معاينة حية</span>
+                  </div>
+
+                  <div class="control-block">
+                    <label>اتجاه الصفحة</label>
+                    <div class="segmented">
+                      <button type="button" class="orientation-btn active" data-orientation="portrait">طولي</button>
+                      <button type="button" class="orientation-btn" data-orientation="landscape">عرضي</button>
+                    </div>
+                  </div>
+
+                  <div class="control-block">
+                    <label>حجم الخط <span class="value-badge" id="val-font">9 pt</span></label>
+                    <input type="range" id="range-font" min="7" max="16" step="1" value="9">
+                  </div>
+
+                  <div class="control-block">
+                    <label>ارتفاع الصف <span class="value-badge" id="val-row">24 pt</span></label>
+                    <input type="range" id="range-row" min="16" max="64" step="2" value="24">
+                  </div>
+
+                  <div class="control-block">
+                    <label>عرض الأعمدة</label>
+                    <div class="range-row"><span>الرمز</span><input type="range" id="range-code" min="8" max="24" value="14"><span class="value-badge" id="val-code">14%</span></div>
+                    <div class="range-row"><span>الاسم</span><input type="range" id="range-name" min="20" max="45" value="32"><span class="value-badge" id="val-name">32%</span></div>
+                    <div class="range-row"><span>الموقع</span><input type="range" id="range-location" min="15" max="35" value="24"><span class="value-badge" id="val-location">24%</span></div>
+                    <div class="range-row"><span>الحالة</span><input type="range" id="range-status" min="8" max="20" value="14"><span class="value-badge" id="val-status">14%</span></div>
+                    <p class="hint">النوع يأخذ العرض المتبقي تلقائيًا.</p>
+                  </div>
+
+                  <div class="control-block">
+                    <label class="switch-row"><span>إظهار ترويسة التقرير</span><input type="checkbox" id="toggle-header" checked><span class="switch"></span></label>
+                    <label class="switch-row"><span>إظهار التوقيعات</span><input type="checkbox" id="toggle-signatures" checked><span class="switch"></span></label>
+                  </div>
+
+                  <div class="form-actions" style="margin-top:16px">
+                    <button type="button" class="btn btn-ghost" id="reset-layout"><svg class="icon"><use href="#i-refresh"/></svg>إعادة ضبط</button>
+                    <button type="button" class="btn btn-primary" id="save-layout"><svg class="icon"><use href="#i-check"/></svg>حفظ للجميع</button>
+                  </div>
+                  <p class="hint" style="padding:0 16px">هذه نفس فكرة المحرر الحالي، لكنها داخل تبويب مستقل بدل أن تزاحم بقية الصفحة.</p>
+                </div>
+
+                <div class="card paper-card">
+                  <div class="paper-stage">
+                    <div class="paper" id="paper">
+                      <div class="paper-header">
+                        <div class="paper-brand">
+                          <div class="paper-logo">A</div>
+                          <div><b>Asset DREAM LAND PARK</b><span>سجل الأصول</span></div>
+                        </div>
+                        <div class="paper-meta">
+                          <div>تاريخ التصدير: 04/12/2026</div>
+                          <div>المصدر: سجل الأصول</div>
+                        </div>
+                      </div>
+                      <h4>سجل الأصول</h4>
+                      <p class="paper-sub">جميع المواقع · 1,984 سجلًا</p>
+                      <table>
+                        <colgroup>
+                          <col id="paper-col-code" style="width:14%">
+                          <col id="paper-col-name" style="width:32%">
+                          <col>
+                          <col id="paper-col-location" style="width:24%">
+                          <col id="paper-col-status" style="width:14%">
+                        </colgroup>
+                        <thead><tr><th>الرمز</th><th>اسم الأصل</th><th>النوع</th><th>الموقع</th><th>الحالة</th></tr></thead>
+                        <tbody>
+                          <tr><td>AST-0001</td><td>حاسوب محمول Dell</td><td>حاسوب</td><td>مبنى الإدارة</td><td>قيد الاستخدام</td></tr>
+                          <tr><td>AST-0002</td><td>طابعة HP LaserJet</td><td>طابعة</td><td>المخزن الرئيسي</td><td>قيد الاستخدام</td></tr>
+                          <tr><td>AST-0003</td><td>كرسي مكتب دوّار</td><td>أثاث</td><td>مبنى الإدارة</td><td>قيد الاستخدام</td></tr>
+                          <tr><td>AST-0004</td><td>مكيف سبليت 2 طن</td><td>تكييف</td><td>الموقع الفرعي</td><td>تحت الصيانة</td></tr>
+                          <tr><td>AST-0005</td><td>جهاز عرض Epson</td><td>عرض</td><td>قاعة الاجتماعات</td><td>قيد الاستخدام</td></tr>
+                          <tr><td>AST-0006</td><td>خزانة ملفات معدنية</td><td>أثاث</td><td>الأرشيف</td><td>قيد الاستخدام</td></tr>
+                          <tr><td>AST-0007</td><td>راوتر Cisco</td><td>شبكات</td><td>غرفة الخادم</td><td>مؤرشف</td></tr>
+                        </tbody>
+                      </table>
+                      <div class="paper-fill"></div>
+                      <div class="paper-footer">
+                        <span>تم الإنشاء بواسطة: admin</span>
+                        <span>صفحة 1 من 1</span>
+                      </div>
+                      <div class="paper-signatures">
+                        <div class="signature">عضو اللجنة 1</div>
+                        <div class="signature">عضو اللجنة 2</div>
+                        <div class="signature">رئيس اللجنة</div>
+                      </div>
+                    </div>
+                  </div>
+                  <p class="hint center">معاينة تقريبية بحجم A4 — لا تُطبع من هذا النموذج.</p>
+                </div>
+              </div>
+            </section>
+
+            <!-- ================= export ================= -->
+            <section class="panel" id="panel-export" role="tabpanel" aria-labelledby="tab-export" hidden>
+              <div class="export-grid">
+                <div class="card">
+                  <div class="card-head">
+                    <div><h2>تصدير التقرير</h2><p>اختر الصيغة والحد، ثم صدّر نفس النتائج المفلترة.</p></div>
+                    <span class="pill pill-ready">خطوة واحدة</span>
+                  </div>
+                  <div class="form-grid two" style="padding:16px">
+                    <label class="field"><span>مصدر التقرير</span>
+                      <select class="input"><option>سجل الأصول</option><option>تقرير الجرد</option><option>تقرير الحركات</option></select>
+                    </label>
+                    <label class="field"><span>حد الصفوف</span><input class="input" id="export-limit" type="number" min="1" max="100000" value="100000"></label>
+                    <div class="field"><span>الصيغة</span>
+                      <div class="format-btns" role="group" aria-label="صيغة التصدير">
+                        <button type="button" class="format-btn active" data-format="CSV">CSV</button>
+                        <button type="button" class="format-btn" data-format="XLSX">XLSX</button>
+                        <button type="button" class="format-btn" data-format="PDF">PDF</button>
+                      </div>
+                    </div>
+                    <label class="field"><span>اتجاه الصفحة</span>
+                      <select class="input"><option>تلقائي</option><option>طولي</option><option>عرضي</option></select>
+                    </label>
+                    <label class="field" style="grid-column:1/-1"><span>ملاحظة على التقرير (اختياري)</span><input class="input" placeholder="تُطبع أعلى التقرير..."></label>
+                  </div>
+                  <div class="card-body" style="padding-top:0">
+                    <div class="form-actions" style="justify-content:flex-start">
+                      <button type="button" class="btn btn-primary" id="export-now"><svg class="icon"><use href="#i-download"/></svg>تصدير الآن</button>
+                      <button type="button" class="btn btn-ghost" data-goto="preview"><svg class="icon"><use href="#i-eye"/></svg>مراجعة النتائج</button>
+                    </div>
+                    <p class="hint">التصدير الفعلي يتم من الخادم ويحترم الفلاتر المطبقة. هذا النموذج لا ينزّل أي ملف.</p>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-head"><h3>ملخص الملف</h3><span class="pill">CSV</span></div>
+                  <div class="card-body">
+                    <div class="summary-list">
+                      <div class="summary-line"><span>الصفوف</span><b>1,984</b></div>
+                      <div class="summary-line"><span>الفلاتر</span><b>3 نشطة</b></div>
+                      <div class="summary-line"><span>الصيغة</span><b id="export-format-label">CSV</b></div>
+                      <div class="summary-line"><span>الاتجاه</span><b>تلقائي</b></div>
+                    </div>
+                    <div class="file-name"><svg class="icon" style="width:14px;height:14px"><use href="#i-file"/></svg><span id="export-file">assets-report-2026-12-04.csv</span></div>
+                    <p class="hint">اسم الملف يتضمن التاريخ، ويُعاد توليده عند كل تصدير.</p>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- report rail -->
+        <aside class="report-rail" aria-label="قائمة التقارير">
+          <div class="rail-head">
+            <h2>التقارير</h2>
+            <span class="count">6 تقارير</span>
+          </div>
+          <div class="rail-search">
+            <input class="input" id="report-search" placeholder="ابحث عن تقرير..." aria-label="بحث التقارير">
+          </div>
+          <div class="report-list" id="report-list">
+            <div class="rail-group">
+              <p class="rail-group-label">التقارير التشغيلية</p>
+              <button type="button" class="report-item active" data-title="سجل الأصول" data-subtitle="1,984 أصلًا · آخر تحديث اليوم 14:05 · جميع المواقع">
+                <span class="report-icon"><svg class="icon"><use href="#i-table"/></svg></span>
+                <span class="report-text"><strong>سجل الأصول</strong><small>1,984 سجلًا</small></span>
+              </button>
+              <button type="button" class="report-item" data-title="تقرير الجرد" data-subtitle="1,120 سجل جرد · الدورة السنوية 2026 · جميع الفرق">
+                <span class="report-icon"><svg class="icon"><use href="#i-check"/></svg></span>
+                <span class="report-text"><strong>تقرير الجرد</strong><small>1,120 سجلًا</small></span>
+              </button>
+              <button type="button" class="report-item" data-title="تقرير الحركات" data-subtitle="312 حركة · من 2026-01-01 إلى 2026-12-04">
+                <span class="report-icon"><svg class="icon"><use href="#i-refresh"/></svg></span>
+                <span class="report-text"><strong>تقرير الحركات</strong><small>312 حركة</small></span>
+              </button>
+              <button type="button" class="report-item" data-title="تقرير الصيانة" data-subtitle="48 أمر صيانة · 12 مفتوحًا و36 مغلقًا">
+                <span class="report-icon"><svg class="icon"><use href="#i-settings"/></svg></span>
+                <span class="report-text"><strong>تقرير الصيانة</strong><small>48 أمرًا</small></span>
+              </button>
+            </div>
+            <div class="rail-group">
+              <p class="rail-group-label">المراجع</p>
+              <button type="button" class="report-item" data-title="تقرير المواقع" data-subtitle="273 موقعًا · 12 موقعًا رئيسيًا · 261 موقعًا فرعيًا">
+                <span class="report-icon"><svg class="icon"><use href="#i-pin"/></svg></span>
+                <span class="report-text"><strong>تقرير المواقع</strong><small>273 موقعًا</small></span>
+              </button>
+              <button type="button" class="report-item" data-title="تقرير الموظفين" data-subtitle="90 موظفًا · 74 لديهم أصول مسندة">
+                <span class="report-icon"><svg class="icon"><use href="#i-users"/></svg></span>
+                <span class="report-text"><strong>تقرير الموظفين</strong><small>90 موظفًا</small></span>
+              </button>
+            </div>
+            <div class="rail-group">
+              <p class="rail-group-label">التحليلات</p>
+              <button type="button" class="report-item" data-external="true" data-title="جودة البيانات" data-subtitle="1,968 ملاحظة">
+                <span class="report-icon"><svg class="icon"><use href="#i-alert"/></svg></span>
+                <span class="report-text"><strong>جودة البيانات</strong><small>انتقلت إلى التحليلات</small></span>
+                <svg class="icon external"><use href="#i-external"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="rail-note">اختر تقريرًا من القائمة، ثم تنقّل بين أوضاعه من التبويبات. لا توجد قوائم مخفية داخل أكورديون.</div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- toast -->
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <svg class="icon"><use href="#i-check"/></svg>
+  <span id="toast-text"></span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
+  const tabs = $$('[role="tab"]');
+  const panels = $$('[role="tabpanel"]');
+  const validTabs = new Set(tabs.map((tab) => tab.dataset.tab));
+
+  let toastTimer = null;
+  function showToast(message) {
+    const toast = $('toast');
+    $('toast-text').textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+  }
+
+  function activateTab(id) {
+    if (!validTabs.has(id)) return;
+    tabs.forEach((tab) => {
+      const active = tab.dataset.tab === id;
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      tab.tabIndex = active ? 0 : -1;
+    });
+    panels.forEach((panel) => {
+      const active = panel.id === 'panel-' + id;
+      panel.classList.toggle('active', active);
+      panel.hidden = !active;
+    });
+    try {
+      history.replaceState(null, '', '#' + id);
+    } catch (_) { /* file:// is fine */ }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => activateTab(tab.dataset.tab));
+    tab.addEventListener('keydown', (event) => {
+      const step = event.key === 'ArrowLeft' ? 1 : event.key === 'ArrowRight' ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const index = tabs.indexOf(tab);
+      const next = tabs[(index + step + tabs.length) % tabs.length];
+      activateTab(next.dataset.tab);
+      next.focus();
+    });
+  });
+
+  const initial = location.hash.replace('#', '');
+  activateTab(validTabs.has(initial) ? initial : 'overview');
+
+  $$('[data-goto]').forEach((button) => {
+    button.addEventListener('click', () => activateTab(button.dataset.goto));
+  });
+
+  $$('[data-action="ai"]').forEach((button) => {
+    button.addEventListener('click', () => {
+      activateTab('overview');
+      const card = $('ai-card');
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast('ملخص AI يظهر داخل بطاقة النظرة العامة (نموذج)');
+    });
+  });
+
+  $$('[data-action="more"]').forEach((button) => {
+    button.addEventListener('click', () => showToast('قائمة إضافية: حفظ كقالب، مشاركة الرابط، طباعة (نموذج)'));
+  });
+
+  $$('[data-action="quality"]').forEach((button) => {
+    button.addEventListener('click', () => showToast('جودة البيانات تفتح في التحليلات بدل صفحة التقارير (نموذج)'));
+  });
+
+  $('generate-ai').addEventListener('click', () => {
+    const result = $('ai-result');
+    result.hidden = false;
+    result.textContent = 'أبرز الملاحظات: 1,965 أصلًا نشطًا (99%)، و40 أصلًا تحت الصيانة، و1,968 سجلًا ينقصه حقل أساسي واحد على الأقل. أعلى تركيز في مبنى الإدارة.';
+    showToast('تم توليد الملخص (نموذج)');
+  });
+
+  $$('.report-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      if (item.dataset.external === 'true') {
+        showToast('جودة البيانات انتقلت إلى التحليلات — هذا الرابط للتوضيح فقط');
+        return;
+      }
+      $$('.report-item').forEach((other) => other.classList.toggle('active', other === item));
+      $('report-title').textContent = item.dataset.title;
+      $('report-subtitle').textContent = item.dataset.subtitle;
+      $('breadcrumb-current').textContent = item.dataset.title;
+      showToast('تم فتح: ' + item.dataset.title + ' (نموذج)');
+    });
+  });
+
+  $('report-search').addEventListener('input', (event) => {
+    const query = event.target.value.trim();
+    $$('.report-item').forEach((item) => {
+      item.style.display = !query || item.textContent.includes(query) ? '' : 'none';
+    });
+    $$('.rail-group').forEach((group) => {
+      const visible = $$('.report-item', group).some((item) => item.style.display !== 'none');
+      group.style.display = visible ? '' : 'none';
+    });
+  });
+
+  $('apply-filters').addEventListener('click', () => {
+    const location = $('f-location').value;
+    const category = $('f-category').value;
+    const status = $('f-status').value;
+    const employee = $('f-employee').value;
+
+    $('chip-location').textContent = location;
+    $('chip-category').textContent = category;
+    $('chip-status').textContent = status;
+    $('chip-employee').textContent = employee;
+    $('preview-location').textContent = location;
+    $('preview-category').textContent = category;
+    $('preview-status').textContent = status;
+    $('preview-count').textContent = '1,842';
+    $('preview-total').textContent = '1,842';
+
+    activateTab('preview');
+    showToast('تم تطبيق الفلاتر — 1,842 سجلًا (نموذج)');
+  });
+
+  $('reset-filters').addEventListener('click', () => {
+    $('f-location').value = 'كل المواقع';
+    $('f-category').value = 'كل الأنواع';
+    $('f-status').value = 'كل الحالات';
+    $('f-employee').value = 'كل الموظفين';
+    $('f-from').value = '2026-01-01';
+    $('f-to').value = '2026-12-04';
+    $('f-search').value = '';
+
+    const labels = ['كل المواقع', 'كل الأنواع', 'كل الحالات', 'كل الموظفين'];
+    ['chip-location', 'chip-category', 'chip-status', 'chip-employee'].forEach((id, index) => {
+      $(id).textContent = labels[index];
+    });
+    $('preview-location').textContent = labels[0];
+    $('preview-category').textContent = labels[1];
+    $('preview-status').textContent = labels[2];
+    $('preview-count').textContent = '1,984';
+    $('preview-total').textContent = '1,984';
+    showToast('تمت إعادة تعيين الفلاتر (نموذج)');
+  });
+
+  $('table-search').addEventListener('input', (event) => {
+    const query = event.target.value.trim();
+    let visible = 0;
+    $$('#preview-rows tr').forEach((row) => {
+      if (row.id === 'no-results') return;
+      const match = !query || row.textContent.includes(query);
+      row.classList.toggle('is-hidden', !match);
+      if (match) visible += 1;
+    });
+    $('no-results').classList.toggle('is-hidden', visible > 0);
+    $('preview-count').textContent = query ? String(visible) : '1,984';
+  });
+
+  $$('.page-btn').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!button.disabled && !button.classList.contains('active')) {
+        showToast('ترقيم الصفحات تجريبي في هذا النموذج');
+      }
+    });
+  });
+
+  const paper = $('paper');
+
+  function bindRange(inputId, valueId, suffix, apply) {
+    const input = $(inputId);
+    const output = $(valueId);
+    const update = () => {
+      output.textContent = input.value + suffix;
+      apply(input.value);
+    };
+    input.addEventListener('input', update);
+    update();
+  }
+
+  bindRange('range-font', 'val-font', ' pt', (value) => paper.style.setProperty('--paper-font', value));
+  bindRange('range-row', 'val-row', ' pt', (value) => paper.style.setProperty('--paper-row', value));
+  bindRange('range-code', 'val-code', '%', (value) => { $('paper-col-code').style.width = value + '%'; });
+  bindRange('range-name', 'val-name', '%', (value) => { $('paper-col-name').style.width = value + '%'; });
+  bindRange('range-location', 'val-location', '%', (value) => { $('paper-col-location').style.width = value + '%'; });
+  bindRange('range-status', 'val-status', '%', (value) => { $('paper-col-status').style.width = value + '%'; });
+
+  $$('.orientation-btn').forEach((button) => {
+    button.addEventListener('click', () => {
+      $$('.orientation-btn').forEach((other) => other.classList.toggle('active', other === button));
+      const landscape = button.dataset.orientation === 'landscape';
+      paper.classList.toggle('landscape', landscape);
+      showToast('اتجاه الصفحة: ' + (landscape ? 'عرضي' : 'طولي') + ' (نموذج)');
+    });
+  });
+
+  $('toggle-header').addEventListener('change', (event) => {
+    paper.classList.toggle('hide-header', !event.target.checked);
+  });
+
+  $('toggle-signatures').addEventListener('change', (event) => {
+    paper.classList.toggle('hide-signatures', !event.target.checked);
+  });
+
+  $('reset-layout').addEventListener('click', () => {
+    const defaults = {
+      'range-font': 9,
+      'range-row': 24,
+      'range-code': 14,
+      'range-name': 32,
+      'range-location': 24,
+      'range-status': 14,
+    };
+    Object.entries(defaults).forEach(([id, value]) => {
+      const input = $(id);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    });
+    $('toggle-header').checked = true;
+    $('toggle-signatures').checked = true;
+    paper.classList.remove('hide-header', 'hide-signatures');
+    $$('.orientation-btn').forEach((button) => button.classList.toggle('active', button.dataset.orientation === 'portrait'));
+    paper.classList.remove('landscape');
+    showToast('أعيد ضبط التخطيط إلى الافتراضي (نموذج)');
+  });
+
+  $('save-layout').addEventListener('click', () => {
+    showToast('حُفظ التخطيط لكل المستخدمين (نموذج — لا يوجد حفظ فعلي)');
+  });
+
+  $$('.format-btn').forEach((button) => {
+    button.addEventListener('click', () => {
+      $$('.format-btn').forEach((other) => other.classList.toggle('active', other === button));
+      const format = button.dataset.format;
+      $('export-format-label').textContent = format;
+      $('export-file').textContent = 'assets-report-2026-12-04.' + format.toLowerCase();
+    });
+  });
+
+  $('export-now').addEventListener('click', () => {
+    showToast('تم تجهيز ملف ' + $('export-format-label').textContent + ' يحتوي 1,984 سجلًا (نموذج)');
+  });
+
+  $('dismiss-note').addEventListener('click', () => {
+    $('mock-ribbon').classList.add('hidden');
+  });
+})();
+</script>
+</body>
+</html>
