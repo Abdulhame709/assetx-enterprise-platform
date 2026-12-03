@@ -244,7 +244,7 @@
 - الترحيلان `024` و`025` طُبِّقا على Neon: عمود `presentation` من نوع `jsonb NOT NULL DEFAULT '{}'`، ودور `Inventory Team` يملك `inventory.view` و`inventory.create` و`export.inventory`، و`permission_version = 2`.
 - UAT على `https://assetx-api-five.vercel.app` بهوية «فريق الجرد»: 17 فحصًا ناجحًا، بما فيه حفظ التنسيق، ترتيب المعاينة، اتجاه لكل طلب، PDF طولي `595×842` وعرضي `842×595`، XLSX/CSV، ورفض المجهول. حُذفت الخطة، وعُطِّل مستخدم الاختبار.
 - CI أخضر لكل الوظائف (باكند/ويب/جوال/أمن/إعادة تمرين الإنتاج)، ونُشر الويب على Netlify (تأكد وجود كود المعاينة في حزمة `/_next`) والباكند على Vercel (حالة `READY`).
-- فحص المراقبة من الشبكة المحلية: API `/health/ready` = 200؛ وصول Node إلى Netlify حجبته شبكة الجهاز، بينما `curl` أعاد 307 إلى `/dashboard`، لذا فحص GitHub كل 15 دقيقة هو المرجع.
+- فحص المراقبة: شُغِّل `.github/workflows/uptime.yml` يدويًا على GitHub ونجح (`AssetX uptime` → success)، فيفحص API وقاعدة البيانات وصفحات الويب الرئيسية كل 15 دقيقة من خارج الاستضافة. (وصول Node إلى Netlify محجوب على شبكة الجهاز المحلي فقط، بينما `curl` أعاد 307 إلى `/dashboard`.)
 
 ### 10.7 المتبقي (خارج v1 والمرحلة 3)
 
