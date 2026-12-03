@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دليل AssetX التشغيلي والتدريبي</title>
+<style>
+  :root{
+    --brand:#0f5c8c; --brand-dark:#0a3d5f; --brand-soft:#e8f2f9;
+    --ink:#16222b; --muted:#5c6b78; --line:#d7e0e7; --surface:#ffffff;
+    --warn:#9a5b00; --warn-bg:#fff6e5; --ok:#146b3a; --ok-bg:#e9f7ef;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:#eef3f7; color:var(--ink);
+    font-family:"Segoe UI","Tahoma","Arial",sans-serif; line-height:1.9; font-size:11.5pt;
+  }
+  .page{
+    max-width:900px; margin:24px auto; background:var(--surface);
+    padding:46px 54px; box-shadow:0 10px 40px rgba(15,60,90,.12); border-radius:6px;
+  }
+  h1,h2,h3,h4{color:var(--brand-dark); line-height:1.45; margin:1.6em 0 .6em}
+  h1{font-size:26pt; margin-top:0}
+  h2{font-size:18pt; border-bottom:2px solid var(--brand); padding-bottom:.3em; margin-top:2em}
+  h3{font-size:14pt}
+  h4{font-size:12pt}
+  p{margin:.65em 0}
+  a{color:var(--brand); text-decoration:none}
+  a:hover{text-decoration:underline}
+  ul,ol{padding-inline-start:1.6em; margin:.5em 0}
+  li{margin:.28em 0}
+  table{width:100%; border-collapse:collapse; margin:1em 0; font-size:10.5pt}
+  th,td{border:1px solid var(--line); padding:7px 9px; text-align:start; vertical-align:top}
+  th{background:var(--brand-soft); color:var(--brand-dark); font-weight:700}
+  tbody tr:nth-child(even){background:#fafcfd}
+  code{
+    background:#f2f5f8; border:1px solid #e1e8ee; border-radius:4px;
+    padding:1px 5px; font-family:"Consolas","Courier New",monospace; font-size:.9em; direction:ltr; unicode-bidi:embed;
+  }
+  pre{
+    background:#0f2230; color:#e6f1f8; padding:14px 16px; border-radius:8px;
+    overflow:auto; direction:ltr; text-align:left; font-size:9.5pt; line-height:1.6;
+  }
+  pre code{background:none;border:none;color:inherit;padding:0}
+  blockquote{
+    margin:1em 0; padding:10px 16px; background:var(--brand-soft);
+    border-inline-start:4px solid var(--brand); border-radius:4px; color:#20455c;
+  }
+  .callout{
+    border:1px solid var(--line); border-radius:8px; padding:12px 16px; margin:1em 0;
+    background:#f8fbfd;
+  }
+  .callout.warn{background:var(--warn-bg); border-color:#f0d49b; color:var(--warn)}
+  .callout.ok{background:var(--ok-bg); border-color:#bfe3cd; color:var(--ok)}
+  .callout strong{display:block; margin-bottom:.2em}
+  .cover{
+    text-align:center; padding:60px 20px 40px; border-bottom:3px double var(--brand);
+    margin-bottom:28px;
+  }
+  .cover .mark{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:74px; height:74px; border-radius:18px; background:var(--brand); color:#fff;
+    font-size:28pt; font-weight:800; margin-bottom:18px;
+  }
+  .cover h1{font-size:30pt; margin:0 0 8px}
+  .cover .sub{font-size:14pt; color:var(--muted); margin:0}
+  .cover .meta{margin-top:22px; color:var(--muted); font-size:10.5pt}
+  .toc{background:#f7fafc; border:1px solid var(--line); border-radius:8px; padding:16px 22px}
+  .toc h2{border:none; margin:0 0 .4em; font-size:15pt}
+  .toc ol{columns:2; column-gap:38px; margin:0}
+  .toc li{break-inside:avoid}
+  .toolbar{
+    position:fixed; inset-inline-start:18px; top:18px; z-index:50;
+    display:flex; gap:8px;
+  }
+  .toolbar button{
+    background:var(--brand); color:#fff; border:0; border-radius:8px;
+    padding:10px 16px; font-size:10.5pt; cursor:pointer; box-shadow:0 4px 14px rgba(15,60,90,.25);
+  }
+  .toolbar button.secondary{background:#fff;color:var(--brand);border:1px solid var(--brand)}
+  .badge{
+    display:inline-block; background:var(--brand-soft); color:var(--brand-dark);
+    border:1px solid #c9dfee; border-radius:999px; padding:1px 9px; font-size:9pt; font-weight:600;
+  }
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#fbfdfe}
+  .card h4{margin:.1em 0 .35em}
+  hr{border:none;border-top:1px solid var(--line);margin:2em 0}
+  .small{font-size:9.5pt;color:var(--muted)}
+  .nowrap{white-space:nowrap}
+  .check li{list-style:none;position:relative;padding-inline-start:1.5em}
+  .check li::before{content:"☐";position:absolute;inset-inline-start:0;color:var(--brand)}
+  @media (max-width:720px){
+    .page{padding:24px 20px;margin:0;border-radius:0}
+    .toc ol{columns:1}
+    .grid2{grid-template-columns:1fr}
+    .toolbar{position:static;margin:12px;justify-content:center}
+  }
+  @media print{
+    body{background:#fff;font-size:10.5pt}
+    .page{max-width:none;margin:0;padding:0;box-shadow:none;border-radius:0}
+    .toolbar{display:none}
+    h2{break-after:avoid; page-break-after:avoid}
+    h3,h4{break-after:avoid; page-break-after:avoid}
+    table,pre,.callout,.card{break-inside:avoid; page-break-inside:avoid}
+    thead{display:table-header-group}
+    a{color:inherit}
+    .cover{page-break-after:always; border-bottom:none}
+    .toc{page-break-after:always}
+    .section{page-break-before:auto}
+    @page{size:A4; margin:15mm 14mm}
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button onclick="window.print()">طباعة / حفظ PDF</button>
+  <button class="secondary" onclick="document.documentElement.dir = document.documentElement.dir === 'rtl' ? 'ltr' : 'rtl'">تبديل الاتجاه</button>
+</div>
+
+<main class="page">
+
+  <header class="cover">
+    <div class="mark">AX</div>
+    <h1>دليل AssetX التشغيلي والتدريبي</h1>
+    <p class="sub">إدارة الأصول، الجرد الميداني، والتقارير</p>
+    <div class="meta">
+      الإصدار: ديسمبر 2026 &nbsp;·&nbsp; اللغة: العربية &nbsp;·&nbsp; النسخة المطبوعة<br>
+      الجمهور: مدير النظام، مسؤول الأصول، فريق الجرد، المدقق، ومشرف الصيانة
+    </div>
+  </header>
+
+  <nav class="toc">
+    <h2>المحتويات</h2>
+    <ol>
+      <li><a href="#s1">قبل أن تبدأ</a></li>
+      <li><a href="#s2">الدخول والتنقل</a></li>
+      <li><a href="#s3">لوحة المؤشرات</a></li>
+      <li><a href="#s4">الأصول</a></li>
+      <li><a href="#s5">المواقع الهرمية</a></li>
+      <li><a href="#s6">البيانات المرجعية</a></li>
+      <li><a href="#s7">الحركات والصيانة</a></li>
+      <li><a href="#s8">دورات الجرد السنوية</a></li>
+      <li><a href="#s9">خطط الجرد الميداني واعتمادها</a></li>
+      <li><a href="#s10">الجرد على الجوال</a></li>
+      <li><a href="#s11">التقارير والمحرر المباشر</a></li>
+      <li><a href="#s12">الاستيراد من Excel</a></li>
+      <li><a href="#s13">البحث والتحليلات والامتثال والتدقيق</a></li>
+      <li><a href="#s14">الإعدادات</a></li>
+      <li><a href="#s15">المستخدمون والأدوار والصلاحيات</a></li>
+      <li><a href="#s16">النسخ الاحتياطي والاستعادة</a></li>
+      <li><a href="#s17">التشغيل على الطبقات المجانية</a></li>
+      <li><a href="#s18">سيناريوهات تدريب عملية</a></li>
+      <li><a href="#s19">استكشاف الأخطاء</a></li>
+      <li><a href="#s20">قوائم التحقق الدورية</a></li>
+      <li><a href="#s21">الملاحق</a></li>
+    </ol>
+  </nav>
+
+  <section class="section" id="s1">
+    <h2>1. قبل أن تبدأ</h2>
+    <h3>1.1 ما هو AssetX؟</h3>
+    <p>نظام إدارة أصول مؤسسي يعمل على الويب، ويغطي سجل الأصول وهيكل المواقع، حركات الأصول، دورات الجرد السنوية والجرد الميداني، التقارير والتصدير، التدقيق والامتثال، وإدارة المستخدمين والأدوار.</p>
+
+    <h3>1.2 النسختان</h3>
+    <table>
+      <thead><tr><th>النسخة</th><th>الاستخدام</th><th>العنوان</th></tr></thead>
+      <tbody>
+        <tr><td>المحلية</td><td>التدريب والاختبار</td><td><code>http://localhost:3000</code> — الخادم <code>http://localhost:3001</code></td></tr>
+        <tr><td>الإنتاج</td><td>العمل الفعلي</td><td><code>https://assets-dlp.netlify.app</code> — الخادم <code>https://assetx-api-five.vercel.app</code></td></tr>
+      </tbody>
+    </table>
+    <div class="callout warn"><strong>قاعدة ذهبية</strong>لا تجرّب على الإنتاج أولًا. جرّب كل عملية على النسخة المحلية أو رابط المعاينة، ثم نفّذها على الإنتاج.</div>
+
+    <h3>1.3 بيانات الدخول</h3>
+    <ul>
+      <li><strong>النسخة المحلية:</strong> المستخدم <code>admin</code> / كلمة المرور <code>AdminPass123</code>.</li>
+      <li><strong>الإنتاج:</strong> بيانات المدير محفوظة لدى مالك النظام في ملف آمن خارج المشروع.</li>
+      <li>لا تشارك كلمة المرور. أنشئ لكل موظف حسابًا مستقلًا.</li>
+    </ul>
+
+    <h3>1.4 مصطلحات سريعة</h3>
+    <table>
+      <thead><tr><th>المصطلح</th><th>المعنى</th></tr></thead>
+      <tbody>
+        <tr><td>الأصل (Asset)</td><td>أي عنصر مادي مسجّل: جهاز، أثاث، مركبة…</td></tr>
+        <tr><td>الموقع (Location)</td><td>مكان هرمي: مبنى ← طابق ← غرفة.</td></tr>
+        <tr><td>دورة الجرد (Cycle)</td><td>سنة جرد واحدة تجمع كل عمليات الجرد.</td></tr>
+        <tr><td>خطة الجرد الميداني (Field Plan)</td><td>اختيار يوم ومواقع لطباعة نموذج الجرد.</td></tr>
+        <tr><td>الاعتماد (Approve)</td><td>تحويل خطة ميدانية إلى جزء من دورة الجرد السنوية.</td></tr>
+        <tr><td>الحركة (Movement)</td><td>نقل أصل من موقع/موظف إلى آخر.</td></tr>
+        <tr><td>سجل التدقيق (Audit)</td><td>سجل لا يُعدّل لمن فعل ماذا ومتى.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section" id="s2">
+    <h2>2. الدخول والتنقل</h2>
+    <h3>2.1 تسجيل الدخول</h3>
+    <ol>
+      <li>افتح رابط النظام.</li>
+      <li>أدخل اسم المستخدم وكلمة المرور.</li>
+      <li>اضغط <strong>تسجيل الدخول</strong>.</li>
+    </ol>
+    <div class="callout"><strong>إذا ظهرت «بيانات الدخول غير صحيحة»</strong>
+      تحقق من لغة لوحة المفاتيح، وتأكد أن الحساب نشط من صفحة الإدارة، وبعد 5 محاولات خاطئة قد يُقفل الحساب مؤقتًا.</div>
+
+    <h3>2.2 الشريط الجانبي</h3>
+    <table>
+      <thead><tr><th>القسم</th><th>التبويبات</th></tr></thead>
+      <tbody>
+        <tr><td>نظرة عامة</td><td>لوحة المؤشرات، البحث، الإشعارات</td></tr>
+        <tr><td>العمليات</td><td>الأصول، الجرد، خطة الجرد الميداني، الصيانة، الحركات، استيراد البيانات</td></tr>
+        <tr><td>البيانات الأساسية</td><td>المواقع، أنواع الأصول، الموديلات، الحالات، الموظفون</td></tr>
+        <tr><td>الرؤى</td><td>التقارير، التحليلات، الامتثال، التدقيق</td></tr>
+        <tr><td>الإدارة</td><td>الإدارة، الإعدادات</td></tr>
+      </tbody>
+    </table>
+    <p>تظهر التبويبات حسب صلاحيات حسابك. إن لم يظهر تبويب تحتاجه فذلك نقص في صلاحيات دورك، وليس عطلًا.</p>
+
+    <h3>2.3 اللغة والاتجاه</h3>
+    <p>زر اللغة في الأعلى يبدّل بين العربية (RTL) والإنجليزية (LTR). التقارير المطبوعة تتبع لغة الواجهة وقت التصدير، وأسماء البيانات تُطبع كما أُدخلت.</p>
+  </section>
+
+  <section class="section" id="s3">
+    <h2>3. لوحة المؤشرات</h2>
+    <p>تعرض بطاقات ورسومًا عن إجمالي الأصول وقيمتها، توزيع الأصول على الفئات والمواقع والحالات، الأصول النشطة وغير النشطة، حالة دورة الحياة، ومؤشرات الجرد الأخير.</p>
+    <p><span class="badge">الصلاحية</span> <code>dashboard.view</code></p>
+    <p>ما تفعله هنا: المتابعة السريعة فقط. أي تعديل يتم من صفحة الأصل نفسها.</p>
+  </section>
+
+  <section class="section" id="s4">
+    <h2>4. الأصول</h2>
+    <h3>4.1 عرض الأصول</h3>
+    <ul>
+      <li>ابحث بالاسم أو الرمز أو الباركود أو الرقم التسلسلي.</li>
+      <li>صفِّ حسب الموقع أو الفئة أو الحالة أو الموظف.</li>
+      <li>غيّر الأعمدة الظاهرة، ورتّب، وصدّر النتائج.</li>
+      <li>اضغط على أي أصل لفتح بطاقته الكاملة.</li>
+    </ul>
+
+    <h3>4.2 إضافة أصل</h3>
+    <ol>
+      <li>اضغط <strong>إضافة أصل</strong>.</li>
+      <li>املأ الحقول الإلزامية: الاسم، الفئة، الموقع، الحالة، الكمية.</li>
+      <li>املأ الاختيارية: الرقم التسلسلي، الباركود، الموظف المسؤول، تاريخ وسعر الشراء، العمر الإنتاجي، الملاحظات.</li>
+      <li>احفظ. يولّد النظام <strong>الرمز الأساسي</strong> (<code>base_asset_code</code>) تلقائيًا.</li>
+    </ol>
+
+    <h3>4.3 تعديل أصل</h3>
+    <p>افتح الأصل ← <strong>تعديل</strong>. تغيير الموقع أو الموظف قد يُنشئ حركة تلقائية حسب إعداد النظام؛ راجع سجل الحركات بعد التعديل.</p>
+
+    <h3>4.4 دورة حياة الأصل</h3>
+    <p>لكل أصل حالة في دورة الحياة تختلف عن «حالة الأصل» (جديد/مستعمل/تالف). دورة الحياة تتحكم في العمليات المسموحة: لا يمكن نقل أصل خارج الخدمة، ولا إتلاف أصل عليه حركة معلّقة، ولا بيع أصل مفقود قبل تسوية الفقد.</p>
+
+    <h3>4.5 الباركود والطباعة</h3>
+    <p>يمكن طباعة بطاقة الأصل أو ملصق الباركود من بطاقة الأصل. استخدم قارئ الباركود في البحث للوصول السريع.</p>
+
+    <h3>4.6 الأرشفة والحذف</h3>
+    <p><strong>الأرشفة</strong> تُخفي الأصل من القوائم النشطة مع الاحتفاظ بسجله. <strong>الحذف</strong> للمدير فقط، ولا يُنصح به بعد ارتباط الأصل بحركة أو جرد.</p>
+  </section>
+
+  <section class="section" id="s5">
+    <h2>5. المواقع الهرمية</h2>
+    <h3>5.1 إنشاء موقع</h3>
+    <ol>
+      <li>افتح <strong>المواقع</strong>.</li>
+      <li>اضغط <strong>إضافة موقع</strong>.</li>
+      <li>اختر الموقع الأب (أو اتركه فارغًا للموقع الجذر).</li>
+      <li>أدخل الاسم ونوع الموقع.</li>
+      <li>احفظ.</li>
+    </ol>
+    <h3>5.2 قواعد مهمة</h3>
+    <ul>
+      <li>لا يمكن أن يكون للموقع أبوان.</li>
+      <li>لا يمكن نقل موقع ليصبح تحت أحد أبنائه (دائرة).</li>
+      <li>تعطيل موقع لا يحذف أصوله؛ تبقى ظاهرة في التقارير.</li>
+      <li>نقل موقع ينقل أبناءه وأصوله معه منطقيًا.</li>
+    </ul>
+    <h3>5.3 المسار الكامل</h3>
+    <p>لكل موقع مسار مثل: <code>المقر الرئيسي / الطابق الأول / غرفة تقنية المعلومات</code>. يظهر في بطاقة الأصل، نموذج الجرد، تقارير المواقع، وشاشة خطة الجرد.</p>
+  </section>
+
+  <section class="section" id="s6">
+    <h2>6. البيانات المرجعية</h2>
+    <table>
+      <thead><tr><th>الصفحة</th><th>الغرض</th><th>ملاحظات</th></tr></thead>
+      <tbody>
+        <tr><td>أنواع الأصول</td><td>تصنيف الأصول</td><td>لا تحذف نوعًا مستخدمًا؛ عطّله.</td></tr>
+        <tr><td>الموديلات</td><td>موديل الشركة/الطراز</td><td>اختياري، يفيد التقارير.</td></tr>
+        <tr><td>الحالات</td><td>حالة الأصل المادية</td><td>الحالات القياسية تُترجم تلقائيًا.</td></tr>
+        <tr><td>الموظفون</td><td>المسؤولون عن الأصول</td><td>يمكن ربط الأصل بموظف واحد.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout warn"><strong>قاعدة ذهبية</strong>بدل الحذف، استخدم <strong>تعطيل</strong> أي عنصر مرجعي مستخدم. الحذف قد يفصل السجلات التاريخية.</div>
+  </section>
+
+  <section class="section" id="s7">
+    <h2>7. الحركات والصيانة</h2>
+    <h3>7.1 أنواع الحركات</h3>
+    <p>نقل بين مواقع، نقل بين موظفين، إرجاع، فقد، إتلاف، صيانة.</p>
+    <h3>7.2 دورة اعتماد الحركة</h3>
+    <pre><code>مسودة ← إرسال ← اعتماد / رفض ← تنفيذ</code></pre>
+    <ul>
+      <li><strong>مقدم الطلب</strong> ينشئ الحركة.</li>
+      <li><strong>المعتمد</strong> يراجع ويعتمد أو يرفض مع السبب.</li>
+      <li>لا تُحدّث بيانات الأصل إلا بعد الاعتماد.</li>
+    </ul>
+    <h3>7.3 الصيانة</h3>
+    <p>أنشئ أمر صيانة من صفحة الصيانة أو من بطاقة الأصل. سجّل الفني والتكلفة والتواريخ. عند الإغلاق، يمكن إرجاع الأصل إلى الخدمة أو تحويله للإتلاف.</p>
+    <h3>7.4 الحركات من الجرد</h3>
+    <p>عند اكتشاف فرق: <strong>مفقود</strong> يُنشئ حركة «مفقود» مرتبطة بسجل الجرد، و<strong>منقول</strong> يُنشئ مقترح نقل بين الموقع المتوقع والفعلي. تظهر هذه الحركات في صفحة الحركات للمراجعة والاعتماد.</p>
+  </section>
+
+  <section class="section" id="s8">
+    <h2>8. دورات الجرد السنوية</h2>
+    <div class="callout ok"><strong>المبدأ</strong>دورة واحدة لكل سنة لكل مؤسسة — قيد قاعدة البيانات <code>UNIQUE (tenant_id, year)</code>. كل خطط 2026 تُدمج تلقائيًا في دورة 2026.</div>
+    <h3>8.1 إنشاء دورة</h3>
+    <ol>
+      <li>افتح <strong>الجرد</strong>.</li>
+      <li>اضغط <strong>دورة جديدة</strong>.</li>
+      <li>أدخل السنة (مثل 2026) والملاحظات.</li>
+      <li>احفظ. إذا كانت الدورة موجودة، استخدمها بدل إنشاء نسخة ثانية.</li>
+    </ol>
+    <h3>8.2 مراحل الدورة</h3>
+    <table>
+      <thead><tr><th>المرحلة</th><th>المعنى</th><th>ما يحدث</th></tr></thead>
+      <tbody>
+        <tr><td><code>new</code></td><td>جديدة</td><td>لم يبدأ العد.</td></tr>
+        <tr><td><code>in_progress</code></td><td>قيد التنفيذ</td><td>يمكن تسجيل النتائج.</td></tr>
+        <tr><td><code>closed</code></td><td>مغلقة</td><td>سجل نهائي، لا تعديل.</td></tr>
+      </tbody>
+    </table>
+    <h3>8.3 بدء الدورة</h3>
+    <p>اضغط <strong>بدء الجرد</strong>. يلتقط النظام نسخة من الأصول المتوقعة في كل موقع مشمول.</p>
+    <h3>8.4 نتائج السجل</h3>
+    <table>
+      <thead><tr><th>النتيجة</th><th>المعنى</th><th>إجراء لاحق</th></tr></thead>
+      <tbody>
+        <tr><td><code>matched</code></td><td>مطابق</td><td>لا شيء.</td></tr>
+        <tr><td><code>deficit</code></td><td>عجز</td><td>مراجعة الكمية.</td></tr>
+        <tr><td><code>surplus</code></td><td>زيادة</td><td>مراجعة مصدر الزيادة.</td></tr>
+        <tr><td><code>transferred</code></td><td>منقول</td><td>اعتماد حركة النقل.</td></tr>
+        <tr><td><code>missing</code></td><td>مفقود</td><td>حركة مفقود.</td></tr>
+        <tr><td><code>not_inventoried</code></td><td>غير مُجرّد</td><td>استكمال العد.</td></tr>
+      </tbody>
+    </table>
+    <h3>8.5 إغلاق الدورة</h3>
+    <p>اضغط <strong>إغلاق الجرد</strong> بعد مراجعة الفروقات. يُقفل السجل نهائيًا، وتُحدّث حالات الأصول حسب سياسة الإغلاق، وتُنشأ حركات Missing/Transfer المعلّقة للمراجعة إن لم تكن موجودة.</p>
+  </section>
+
+  <section class="section" id="s9">
+    <h2>9. خطط الجرد الميداني واعتمادها</h2>
+    <p>هذه أهم إضافة تشغيلية في هذا الإصدار: اختيار <strong>يوم زيارة</strong> و<strong>مجموعة مواقع</strong>، ثم طباعة نموذج الجرد بترتيب الزيارة، ثم اعتماد الخطة في دورة السنة.</p>
+
+    <h3>9.1 إنشاء خطة</h3>
+    <ol>
+      <li>افتح <strong>خطة الجرد الميداني</strong>.</li>
+      <li>اضغط <strong>خطة جديدة</strong>.</li>
+      <li>أدخل عنوان الخطة، تاريخ الزيارة، الملاحظات.</li>
+      <li>اختر المواقع من الشجرة.</li>
+      <li>فعّل <strong>تضمين المواقع الفرعية</strong> إذا أردت جرد كل ما تحت الموقع.</li>
+      <li>احفظ الخطة.</li>
+    </ol>
+
+    <h3>9.2 ترتيب الزيارة (جديد)</h3>
+    <ul>
+      <li>يظهر جدول <strong>ترتيب الزيارة</strong> بالأرقام 1، 2، 3… والرقم هو ترتيب اختيارك للموقع.</li>
+      <li>غيّر الترتيب بالسحب والإفلات أو بسهمَي الأعلى/الأسفل.</li>
+      <li>يُحفظ الترتيب مع الخطة ويُستخدم في النموذج المطبوع.</li>
+      <li>إذا أضفت موقعًا لاحقًا، يظهر في نهاية القائمة؛ أعد ترتيبه يدويًا إذا لزم.</li>
+    </ul>
+
+    <h3>9.3 معاينة وطباعة الخطة</h3>
+    <p><strong>معاينة</strong> تعرض النموذج كما سيُطبع، و<strong>طباعة</strong> ترسل PDF إلى الطابعة، و<strong>تصدير</strong> ينزّل PDF أو Excel. يمكن ضبط عرض كل عمود، ارتفاع الصف، حجم الخط، الأعمدة الظاهرة، واتجاه الصفحة.</p>
+
+    <h3>9.4 اعتماد الخطة في دورة الجرد</h3>
+    <p>زر <strong>اعتماد الخطة في دورة الجرد</strong> يقوم بما يلي:</p>
+    <ol>
+      <li>يحدد سنة الخطة من تاريخ الزيارة.</li>
+      <li>يبحث عن دورة تلك السنة أو ينشئها.</li>
+      <li>يلتقط أصول كل موقع مختار (مع الفروع إن فُعّل الخيار).</li>
+      <li>يحوّل الخطة إلى <strong>معتمدة</strong>.</li>
+      <li>يسجل رقم الدورة، وقت الاعتماد، المستخدم، عدد الأصول المضافة.</li>
+      <li>يسجل العملية في التدقيق.</li>
+    </ol>
+    <div class="callout ok"><strong>هل يمكن اعتماد 15 خطة في 2026؟</strong>نعم. كلها تُضاف إلى دورة 2026 نفسها. الأصل المشترك بين خطتين لا يُضاف مرتين.</div>
+
+    <h3>9.5 بعد الاعتماد</h3>
+    <ul>
+      <li>تصبح الخطة <strong>مقفلة النطاق</strong>: لا يمكن تغيير تاريخها أو مواقعها أو خيار المواقع الفرعية.</li>
+      <li>يمكن تعديل <strong>الأعمدة والملاحظات</strong> فقط.</li>
+      <li>إعادة الاعتماد آمنة ولا تضيف شيئًا.</li>
+      <li>تظهر الخطة في صفحة الدورة تحت <strong>خطط الجرد الميداني في هذه الدورة</strong> مع عدد الأصول التي أضافتها.</li>
+    </ul>
+
+    <h3>9.6 جدول القرار</h3>
+    <table>
+      <thead><tr><th>الحالة</th><th>هل يمكن الاعتماد؟</th><th>ماذا يحدث</th></tr></thead>
+      <tbody>
+        <tr><td>خطة مسودة</td><td>نعم</td><td>تُعتمد وتُنشأ/تُستخدم دورة السنة.</td></tr>
+        <tr><td>خطة معتمدة</td><td>إعادة اعتماد فقط</td><td>لا إضافة جديدة.</td></tr>
+        <tr><td>دورة السنة مغلقة</td><td>لا</td><td>يجب فتح دورة جديدة أو مراجعة سياسة الإغلاق.</td></tr>
+        <tr><td>خطة بلا مواقع</td><td>لا</td><td>أضف موقعًا واحدًا على الأقل.</td></tr>
+        <tr><td>موقع معطّل</td><td>لا يُختار</td><td>يظهر معطّلًا في القائمة.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section" id="s10">
+    <h2>10. الجرد على الجوال</h2>
+    <p>اتبع الدليل المستقل <code>docs/Field-Inventory-Mobile-Trial.md</code>. الملخص:</p>
+    <ol>
+      <li>شغّل الخادم والواجهة على الكمبيوتر.</li>
+      <li>اعرف عنوان IP للكمبيوتر من <code>scripts\show-server-url.ps1</code>.</li>
+      <li>افتح الرابط من جوال على نفس شبكة Wi-Fi.</li>
+      <li>سجّل الدخول، افتح الدورة، وابدأ العد.</li>
+      <li>يعمل التطبيق دون اتصال، ثم <strong>زامن</strong> عند عودة الشبكة.</li>
+    </ol>
+    <div class="callout warn"><strong>قواعد المزامنة</strong>لا تفتح نفس سجل الجرد من جهازين في الوقت نفسه. زامن بعد كل مجموعة مواقع. إذا ظهر تعارض، راجع السجل الأحدث ولا تكرر الإدخال.</div>
+  </section>
+
+  <section class="section" id="s11">
+    <h2>11. التقارير والمحرر المباشر</h2>
+    <h3>11.1 مصادر التقارير</h3>
+    <table>
+      <thead><tr><th>المصدر</th><th>المحتوى</th></tr></thead>
+      <tbody>
+        <tr><td>سجل الأصول</td><td>كل الأصول مع الفلاتر.</td></tr>
+        <tr><td>سجل الحركات</td><td>الحركات وحالاتها.</td></tr>
+        <tr><td>نتائج الجرد</td><td>سجلات الدورات.</td></tr>
+        <tr><td>أحداث التدقيق</td><td>من فعل ماذا.</td></tr>
+        <tr><td>بيانات لوحة المؤشرات</td><td>مؤشرات مجمعة.</td></tr>
+        <tr><td>المواقع</td><td>عدد وقيمة الأصول لكل موقع.</td></tr>
+        <tr><td>أنواع الأصول</td><td>توزيع الفئات.</td></tr>
+        <tr><td>المكرر</td><td>أصول محتمل تكرارها.</td></tr>
+        <tr><td>نموذج الجرد</td><td>النموذج الورقي.</td></tr>
+        <tr><td>فحوص جودة البيانات</td><td>6 فحوص: معرّفات مكررة، حقول ناقصة، تسمية، شذوذ، قديمة، حركات.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>11.2 الفلاتر</h3>
+    <p>الموقع أو نطاق المواقع، الفئة، الحالة، الموظف، البحث النصي، الفترة الزمنية، الصفوف الفارغة، والتجميع حسب الموقع.</p>
+
+    <h3>11.3 المحرر المباشر داخل شاشة التقارير (جديد)</h3>
+    <ol>
+      <li>اختر التقرير.</li>
+      <li>اضغط <strong>إظهار مصمم التقرير</strong>.</li>
+      <li>في بطاقة <strong>تخطيط الطباعة المباشر</strong>:
+        <ul>
+          <li><strong>عرض الأعمدة:</strong> اسحب الفاصل بين عمودين، أو اكتب النسبة يدويًا.</li>
+          <li><strong>ارتفاع الصف:</strong> رقم بين 16 و64 نقطة.</li>
+          <li><strong>حجم الخط:</strong> رقم بين 7 و16 نقطة.</li>
+        </ul>
+      </li>
+      <li>اضغط <strong>تحميل المعاينة</strong> لرؤية التقرير.</li>
+      <li>أي تغيير يظهر فورًا على الجدول.</li>
+      <li>اضغط <strong>حفظ للجميع</strong> ليُطبق على كل مستخدمي المؤسسة.</li>
+    </ol>
+    <div class="callout"><strong>ملاحظات</strong>
+      <ul>
+        <li><strong>حفظ للجميع</strong> يحتاج صلاحية <code>settings.update</code>.</li>
+        <li><strong>حفظ في هذا المتصفح</strong> يحفظ التخطيط على جهازك فقط.</li>
+        <li>القيم المحفوظة تُستخدم في PDF وExcel، وليس على الشاشة فقط.</li>
+        <li>يمكن إعادة ضبط العروض بزر <strong>إعادة ضبط العروض</strong>.</li>
+      </ul>
+    </div>
+
+    <h3>11.4 القوالب</h3>
+    <p>احفظ تخطيطًا باسم (مثال: «تقرير المدقق الشهري»)، ويمكن مشاركته مع بقية المستخدمين. تحميل قالب يستبدل الأعمدة والفرز والتجميع الحالية.</p>
+
+    <h3>11.5 التصدير والطباعة</h3>
+    <table>
+      <thead><tr><th>الصيغة</th><th>الاستخدام</th></tr></thead>
+      <tbody>
+        <tr><td>PDF</td><td>طباعة رسمية أو أرشفة.</td></tr>
+        <tr><td>Excel (XLSX)</td><td>تحليل إضافي.</td></tr>
+        <tr><td>CSV</td><td>أنظمة أخرى.</td></tr>
+      </tbody>
+    </table>
+    <p><strong>طباعة</strong> تُنشئ PDF بخادم النظام، بترويسة المؤسسة والشعار والتوقيعات. <strong>تصدير</strong> ينزّل الملف مباشرة.</p>
+
+    <h3>11.6 ملخص الذكاء الاصطناعي</h3>
+    <p>متاح لتقريري الأصول ولوحة المؤشرات. يولّد ملخصًا ونقاطًا وتحذيرات. إن لم يكن مزوّد الذكاء الاصطناعي مضبوطًا، يعمل الملخص الحتمي (بدون شبكة).</p>
+  </section>
+
+  <section class="section" id="s12">
+    <h2>12. الاستيراد من Excel</h2>
+    <ol>
+      <li>افتح <strong>استيراد البيانات</strong>.</li>
+      <li>اختر نوع البيانات: أصول، مواقع، فئات، حالات، موظفون.</li>
+      <li>نزّل القالب.</li>
+      <li>املأه دون تغيير أسماء الأعمدة.</li>
+      <li>ارفع الملف.</li>
+      <li>راجع <strong>المعاينة</strong>: عدد الصفوف الصحيحة والأخطاء.</li>
+      <li>اختر <strong>إنشاء</strong> أو <strong>تحديث</strong>.</li>
+      <li>نفّذ الاستيراد.</li>
+    </ol>
+    <div class="callout warn"><strong>قواعد</strong>
+      <ul>
+        <li>لا تترك صفًا فارغًا في المنتصف.</li>
+        <li>التواريخ بصيغة <code>YYYY-MM-DD</code>.</li>
+        <li>الأرقام بلا فواصل آلاف.</li>
+        <li>أي صف به خطأ يُرفض كاملًا، لا يُستورد جزئيًا.</li>
+        <li>خذ نسخة احتياطية قبل أي استيراد كبير.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="s13">
+    <h2>13. البحث والتحليلات والامتثال والتدقيق</h2>
+    <table>
+      <thead><tr><th>الصفحة</th><th>الاستخدام</th></tr></thead>
+      <tbody>
+        <tr><td>البحث</td><td>بحث موحّد في الأصول والمواقع والحركات، مع حفظ البحث.</td></tr>
+        <tr><td>التحليلات</td><td>رسوم توزيع القيمة والحالات والاتجاهات.</td></tr>
+        <tr><td>الامتثال</td><td>فحوص الالتزام وسياسات الأصول.</td></tr>
+        <tr><td>التدقيق</td><td>سجل غير قابل للتعديل لكل عملية حساسة.</td></tr>
+      </tbody>
+    </table>
+    <p><strong>التدقيق</strong> هو مرجعك عند السؤال «من غيّر هذا؟». لا تحاول تعديله من قاعدة البيانات.</p>
+  </section>
+
+  <section class="section" id="s14">
+    <h2>14. الإعدادات</h2>
+    <h3>14.1 هوية المؤسسة</h3>
+    <p>الاسم الرسمي (يظهر في ترويسة التقارير)، الشعار (PNG أو JPEG بحجم محدود)، تفعيل/تعطيل شريط التوقيعات، واتجاه الصفحة الافتراضي: تلقائي، طولي، عرضي.</p>
+
+    <h3>14.2 مصمم التقارير (النسخة الكاملة)</h3>
+    <p>في <strong>الإعدادات ← مصمم التقارير</strong> يمكن ضبط كل تقرير: الصفوف في الصفحة (5–100 أو تلقائي)، إظهار الإجماليات، ترقيم الصفوف، الأعمدة الافتراضية، عرض كل عمود (3–60%)، ارتفاع الصف (نقاط)، وحجم الخط (7–16).</p>
+    <p>نفس القيم يمكن ضبطها مباشرة من شاشة التقارير. الإعدادات هنا للإدارة المركزية.</p>
+
+    <h3>14.3 الفرق بين الحفظين</h3>
+    <table>
+      <thead><tr><th>الزر</th><th>النطاق</th><th>الصلاحية</th></tr></thead>
+      <tbody>
+        <tr><td>حفظ في هذا المتصفح</td><td>جهازك فقط</td><td>أي مستخدم للتقرير</td></tr>
+        <tr><td>حفظ للجميع</td><td>المؤسسة كلها</td><td><code>settings.update</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section" id="s15">
+    <h2>15. المستخدمون والأدوار والصلاحيات</h2>
+    <h3>15.1 الأدوار الحالية</h3>
+    <table>
+      <thead><tr><th>الدور</th><th>الاستخدام العام</th></tr></thead>
+      <tbody>
+        <tr><td>Administrator</td><td>كل شيء، بما فيه الإعدادات والمستخدمون.</td></tr>
+        <tr><td>Asset Manager</td><td>إدارة الأصول والمواقع والحركات والجرد والتقارير.</td></tr>
+        <tr><td>Auditor</td><td>قراءة وتدقيق وتحقق من الجرد وتصدير.</td></tr>
+        <tr><td>Department Manager</td><td>قراءة التقارير والأصول ضمن نطاقه.</td></tr>
+        <tr><td>Inventory Team</td><td>تنفيذ الجرد الميداني وإدخال النتائج.</td></tr>
+        <tr><td>Maintenance</td><td>أوامر الصيانة وقراءة الأصول.</td></tr>
+        <tr><td>Employee</td><td>قراءة الأصول والمواقع والإشعارات.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>15.2 مبدأ الصلاحيات</h3>
+    <ul>
+      <li>الصلاحية تُمنح للدور، ثم يرثها المستخدم.</li>
+      <li>يمكن منح <strong>صلاحيات إضافية لمستخدم بعينه</strong> دون تغيير دوره.</li>
+      <li>لا يمكن سحب صلاحية أساسية من مستخدم داخل دور إلا بصلاحية إدارية أعلى.</li>
+    </ul>
+
+    <h3>15.3 إدارة المستخدم</h3>
+    <p>من <strong>الإدارة</strong>:</p>
+    <ul>
+      <li><strong>إضافة مستخدم:</strong> اسم، بريد، اسم كامل، قسم، هاتف، كلمة مرور، أدوار.</li>
+      <li><strong>تعديل الأدوار:</strong> اختر/أزل الأدوار ثم احفظ.</li>
+      <li><strong>تعطيل/تفعيل:</strong> الحساب المعطّل لا يستطيع الدخول، وتبقى سجلاته.</li>
+      <li><strong>إعادة تعيين كلمة المرور:</strong> يعطيك النظام كلمة مؤقتة تُسلّمها للموظف.</li>
+      <li><strong>تغيير كلمة المرور:</strong> لكل مستخدم من صفحة حسابه.</li>
+    </ul>
+    <div class="callout warn"><strong>سياسة الحذف</strong>لا يُحذف المستخدم نهائيًا من الواجهة. يُعطّل فقط للحفاظ على سجل التدقيق. هذا قرار مقصود.</div>
+
+    <h3>15.4 مصفوفة الصلاحيات</h3>
+    <p>تجد المصفوفة الكاملة في الملحق أ. الصفحة نفسها تعرض لكل تبويب الصلاحية المطلوبة.</p>
+
+    <h3>15.5 نصائح أمنية</h3>
+    <ul>
+      <li>حساب منفصل لكل شخص.</li>
+      <li>لا تستخدم حساب المدير للعمل اليومي.</li>
+      <li>راجع المستخدمين النشطين كل شهر.</li>
+      <li>عطّل فورًا أي حساب لم يعد يعمل في المؤسسة.</li>
+      <li>كلمات المرور 12 حرفًا على الأقل مع أرقام وحروف.</li>
+    </ul>
+  </section>
+
+  <section class="section" id="s16">
+    <h2>16. النسخ الاحتياطي والاستعادة</h2>
+    <h3>16.1 السياسة الحالية</h3>
+    <ul>
+      <li><strong>نسخة أسبوعية</strong> تلقائية من قاعدة Neon.</li>
+      <li><strong>نسخة عند فتح النظام</strong> أو خلال الأسبوع.</li>
+      <li>لا يوجد نسخ يومي (قرار لتقليل الاستهلاك على الطبقة المجانية).</li>
+    </ul>
+    <h3>16.2 السكربتات</h3>
+    <table>
+      <thead><tr><th>السكربت</th><th>الغرض</th></tr></thead>
+      <tbody>
+        <tr><td><code>scripts\backup-neon.ps1</code></td><td>أخذ نسخة.</td></tr>
+        <tr><td><code>scripts\backup-neon.cmd</code></td><td>تشغيل النسخة بنقرة.</td></tr>
+        <tr><td>مهمة Windows الأسبوعية</td><td>تشغيل تلقائي.</td></tr>
+      </tbody>
+    </table>
+    <h3>16.3 الاستعادة</h3>
+    <ul>
+      <li>استعد فقط عند الحاجة الفعلية.</li>
+      <li>خذ نسخة من الحالة الحالية قبل الاستعادة.</li>
+      <li>جرّب الاستعادة على قاعدة مؤقتة أولًا.</li>
+      <li>بعد الاستعادة، أعد تشغيل الخادم وتحقق من عدد الأصول والدورات.</li>
+    </ul>
+    <h3>16.4 ما تحميه النسخة</h3>
+    <p>الأصول والمواقع والموظفون، دورات الجرد وسجلاتها، خطط الجرد واعتماداتها، المستخدمون والأدوار والصلاحيات، وإعدادات المؤسسة والتقارير.</p>
+    <h3>16.5 ما لا تحميه</h3>
+    <p>إعدادات Netlify/Vercel/Neon نفسها، وكلمات المرور القديمة بعد التدوير.</p>
+  </section>
+
+  <section class="section" id="s17">
+    <h2>17. التشغيل على الطبقات المجانية</h2>
+    <table>
+      <thead><tr><th>المكوّن</th><th>الخدمة</th><th>الطبقة</th></tr></thead>
+      <tbody>
+        <tr><td>الواجهة</td><td>Netlify</td><td>Free</td></tr>
+        <tr><td>الخادم</td><td>Vercel</td><td>Hobby</td></tr>
+        <tr><td>قاعدة البيانات</td><td>Neon</td><td>Free</td></tr>
+      </tbody>
+    </table>
+    <h3>17.1 النشر</h3>
+    <ul>
+      <li><strong>المعاينة:</strong> تُبنى من Pull Request تلقائيًا.</li>
+      <li><strong>الإنتاج:</strong> لا يُنشر إلا بعد معاينة وموافقة صريحة.</li>
+      <li><strong>Netlify:</strong> أوقف <strong>Auto publishing</strong> وانشر يدويًا بعد الموافقة.</li>
+      <li><strong>Vercel:</strong> انشر الخادم بعد تطبيق المهاجرات.</li>
+    </ul>
+    <h3>17.2 المهاجرات</h3>
+    <ul>
+      <li>كل تغيير في قاعدة البيانات يأتي في ملف مرقّم داخل <code>db/migrations</code>.</li>
+      <li>لا تعدّل ملفًا مطبّقًا؛ أضف ملفًا جديدًا.</li>
+      <li>طبّق المهاجرات بالترتيب، وخذ نسخة قبل التطبيق.</li>
+    </ul>
+    <h3>17.3 حدود يجب معرفتها</h3>
+    <ul>
+      <li>Neon Free قد يستهلك حصة الحوسبة؛ راقب الاستخدام.</li>
+      <li>Vercel Hobby يحدّ مدة التنفيذ؛ التقارير الكبيرة قد تتجاوز الحد.</li>
+      <li>Netlify Free كافٍ للواجهة الثابتة.</li>
+      <li>لا تعتمد على النسخ اليومي غير الموجود.</li>
+    </ul>
+  </section>
+
+  <section class="section" id="s18">
+    <h2>18. سيناريوهات تدريب عملية</h2>
+    <div class="grid2">
+      <div class="card">
+        <h4>1. إضافة أصل وطباعة بطاقته (15 دقيقة)</h4>
+        <ol>
+          <li>أنشئ موقعًا: «مكتبة التدريب».</li>
+          <li>أضف أصلًا: «حاسوب تدريب 1»، فئة «معدات تقنية المعلومات»، حالة «جديد»، كمية 1.</li>
+          <li>ابحث عنه بالباركود.</li>
+          <li>افتح بطاقته واطبعها.</li>
+          <li>تحقق من ظهور الموقع والمسار.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h4>2. حركة نقل واعتمادها (20 دقيقة)</h4>
+        <ol>
+          <li>أنشئ حركة نقل للأصل السابق إلى «مكتب المدير».</li>
+          <li>سجّل الدخول بحساب معتمد.</li>
+          <li>اعتمد الحركة.</li>
+          <li>تحقق من تغيّر موقع الأصل.</li>
+          <li>راجع سجل التدقيق.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h4>3. خطة جرد ميداني واعتمادها (30 دقيقة)</h4>
+        <ol>
+          <li>أنشئ خطة بتاريخ اليوم.</li>
+          <li>اختر 3 مواقع بترتيب محدد.</li>
+          <li>غيّر الترتيب بالسحب.</li>
+          <li>احفظ، ثم اعتمد.</li>
+          <li>افتح صفحة دورة السنة وتأكد من ظهور الخطة وعدد الأصول.</li>
+          <li>أعد الاعتماد وتأكد أن العدد لم يتغير.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h4>4. تقرير ومحرر مباشر (20 دقيقة)</h4>
+        <ol>
+          <li>افتح التقارير ← سجل الأصول.</li>
+          <li>حمّل المعاينة.</li>
+          <li>اسحب عرض عمود «الاسم» ليزيد.</li>
+          <li>غيّر ارتفاع الصف إلى 34 وحجم الخط إلى 12.</li>
+          <li>احفظ للجميع.</li>
+          <li>صدّر PDF وتحقق من التطبيق.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h4>5. جرد على الجوال (45 دقيقة)</h4>
+        <ol>
+          <li>دورة جديدة.</li>
+          <li>جرد موقعين.</li>
+          <li>سجل نتيجة «عجز» ونتيجة «منقول».</li>
+          <li>افصل الشبكة وسجّل، ثم أعد الاتصال وزامن.</li>
+          <li>أغلق الدورة واطبع النتائج.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h4>6. استيراد 10 أصول من Excel (25 دقيقة)</h4>
+        <ol>
+          <li>نزّل قالب الأصول.</li>
+          <li>أدخل 10 صفوف صحيحة وصفًا خاطئًا واحدًا.</li>
+          <li>ارفع الملف وراجع المعاينة.</li>
+          <li>أصلح الصف الخاطئ وأعد الرفع.</li>
+          <li>نفّذ الإنشاء وتأكد من العدد.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="s19">
+    <h2>19. استكشاف الأخطاء</h2>
+    <table>
+      <thead><tr><th>العَرَض</th><th>السبب المحتمل</th><th>الحل</th></tr></thead>
+      <tbody>
+        <tr><td>«تعذر الاتصال بالخادم»</td><td>الخادم متوقف أو الرابط خاطئ</td><td>شغّل الخادم، وتحقق من <code>NEXT_PUBLIC_API_URL</code>.</td></tr>
+        <tr><td>صفحة بيضاء بعد النشر</td><td>خطأ بناء أو متغير بيئة ناقص</td><td>راجع سجل Netlify/Vercel وأعد النشر.</td></tr>
+        <tr><td>500 عند تسجيل الدخول</td><td>نسخة إنتاج قديمة أو قاعدة غير مهاجرة</td><td>طبّق المهاجرات وانشر الخادم.</td></tr>
+        <tr><td>لا يظهر تبويب</td><td>صلاحية ناقصة</td><td>راجع الدور والمصفوفة.</td></tr>
+        <tr><td>التقرير فارغ</td><td>فلتر واسع/ضيق أو لا بيانات</td><td>أعد ضبط الفلاتر وتحقق من الدورة.</td></tr>
+        <tr><td>الطباعة بلا عربية</td><td>خط PDF لا يدعم العربية</td><td>استخدم طباعة PDF من الخادم لا طباعة المتصفح.</td></tr>
+        <tr><td>فشل استيراد</td><td>عمود ناقص أو تاريخ خاطئ</td><td>راجع المعاينة وأصلح الصفوف.</td></tr>
+        <tr><td>تعارض مزامنة الجوال</td><td>تعديل نفس السجل من جهازين</td><td>اعتمد أحدث إدخال ولا تكرره.</td></tr>
+        <tr><td>نسخة احتياطية فاشلة</td><td>كلمة مرور Neon أو الشبكة</td><td>أعد المحاولة وتحقق من الرابط.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section" id="s20">
+    <h2>20. قوائم التحقق الدورية</h2>
+    <div class="grid2">
+      <div class="card">
+        <h4>يوميًا</h4>
+        <ul class="check">
+          <li>الدخول للنظام يعمل.</li>
+          <li>لا إشعارات حرجة غير معالجة.</li>
+          <li>الحركات المعلّقة تحتاج قرارًا.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>أسبوعيًا</h4>
+        <ul class="check">
+          <li>نسخة احتياطية ناجحة.</li>
+          <li>مراجعة خطط الجرد المعتمدة.</li>
+          <li>مراجعة المستخدمين الجدد أو المعطلين.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>شهريًا</h4>
+        <ul class="check">
+          <li>تجربة استعادة على قاعدة مؤقتة.</li>
+          <li>مراجعة الأدوار والصلاحيات.</li>
+          <li>مراجعة جودة البيانات (الفحوص الستة).</li>
+          <li>تحديث كلمات المرور الحساسة.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>سنويًا</h4>
+        <ul class="check">
+          <li>إنشاء دورة الجرد الجديدة.</li>
+          <li>اعتماد خطط السنة.</li>
+          <li>إغلاق دورة السنة السابقة.</li>
+          <li>مراجعة شاملة للصلاحيات والأدوار.</li>
+          <li>اختبار استعادة كامل.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="s21">
+    <h2>21. الملاحق</h2>
+
+    <h3>أ. مصفوفة الصلاحيات</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>الصلاحية</th><th>Admin</th><th>Asset Mgr</th><th>Auditor</th><th>Dept Mgr</th><th>Inventory</th><th>Maintenance</th><th>Employee</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><code>asset.view</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
+        <tr><td><code>asset.create/update/delete</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>movement.view</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>—</td><td>✅</td><td>—</td></tr>
+        <tr><td><code>movement.create/approve</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>inventory.view</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>—</td><td>—</td></tr>
+        <tr><td><code>inventory.create/execute</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>✅</td><td>—</td><td>—</td></tr>
+        <tr><td><code>inventory.verify</code></td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>inventory.close</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>maintenance.*</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>✅</td><td>—</td></tr>
+        <tr><td><code>report.view</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>—</td><td>—</td></tr>
+        <tr><td><code>report.create/delete</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>report.export</code></td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>export.assets/movements/dashboard</code></td><td>✅</td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>export.inventory</code></td><td>✅</td><td>✅</td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>—</td></tr>
+        <tr><td><code>export.audit</code></td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>ai.use</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>—</td><td>—</td></tr>
+        <tr><td><code>analytics.view</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>search.view</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
+        <tr><td><code>search.save</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>audit.view</code></td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>compliance.view</code></td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>location.view</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
+        <tr><td><code>location.create/update/delete</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>category/model/status/employee.view</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>—</td></tr>
+        <tr><td><code>category/model/status/employee.create/update/delete</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>import.view</code></td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>settings.view/update</code></td><td>✅</td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td><code>admin.user</code> / <code>admin.role</code></td><td>✅</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <p class="small">المصفوفة تمثل الأدوار القياسية. يمكن منح صلاحيات إضافية لمستخدم بعينه من صفحة الإدارة.</p>
+
+    <h3>ب. حالات دورة الحياة</h3>
+    <table>
+      <thead><tr><th>الحالة</th><th>المعنى</th><th>عمليات نموذجية</th></tr></thead>
+      <tbody>
+        <tr><td><code>acquired</code></td><td>مكتسب حديثًا</td><td>إضافة، تعيين.</td></tr>
+        <tr><td><code>in_service</code></td><td>قيد الاستخدام</td><td>نقل، صيانة.</td></tr>
+        <tr><td><code>under_maintenance</code></td><td>تحت الصيانة</td><td>إغلاق صيانة، إرجاع.</td></tr>
+        <tr><td><code>lost</code></td><td>مفقود</td><td>تسوية، إتلاف.</td></tr>
+        <tr><td><code>disposed</code></td><td>مُتلف</td><td>لا عمليات.</td></tr>
+        <tr><td><code>archived</code></td><td>مؤرشف</td><td>قراءة فقط.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>ج. مفاتيح API الأساسية</h3>
+    <table>
+      <thead><tr><th>المسار</th><th>الغرض</th></tr></thead>
+      <tbody>
+        <tr><td><code>POST /auth/login</code></td><td>الدخول.</td></tr>
+        <tr><td><code>GET /settings/report-designer</code></td><td>قراءة تخطيط التقارير.</td></tr>
+        <tr><td><code>PUT /settings/report-designer</code></td><td>حفظ تخطيط التقارير.</td></tr>
+        <tr><td><code>GET /field-inventory-plans</code></td><td>قائمة خطط الجرد.</td></tr>
+        <tr><td><code>POST /field-inventory-plans</code></td><td>إنشاء خطة.</td></tr>
+        <tr><td><code>POST /field-inventory-plans/:id/approve</code></td><td>اعتماد الخطة.</td></tr>
+        <tr><td><code>GET /field-inventory-plans/by-cycle/:cycleId</code></td><td>خطط الدورة.</td></tr>
+        <tr><td><code>GET /exports/preview/:resource</code></td><td>معاينة تقرير.</td></tr>
+        <tr><td><code>GET /exports/:resource</code></td><td>تصدير/طباعة تقرير.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>د. مراجع داخل المشروع</h3>
+    <table>
+      <thead><tr><th>الملف</th><th>المحتوى</th></tr></thead>
+      <tbody>
+        <tr><td><code>docs/Field-Inventory-Mobile-Trial.md</code></td><td>تجربة الجرد على الجوال.</td></tr>
+        <tr><td><code>docs/Field-Inventory-Plan-Approval.md</code></td><td>اعتماد الخطط ودمج الدورات.</td></tr>
+        <tr><td><code>docs/Field-Inventory-Plan-Decisions-and-Corrections.md</code></td><td>قرارات التصميم الملزمة.</td></tr>
+        <tr><td><code>docs/RUNBOOK-ar.md</code></td><td>النسخ الاحتياطي المحلي.</td></tr>
+        <tr><td><code>docs/Production-Go-Live-Checklist.md</code></td><td>قائمة ما قبل الإنتاج.</td></tr>
+        <tr><td><code>docs/Free-Hosting-Neon-Vercel-Netlify.md</code></td><td>النشر المجاني.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <hr>
+  <p class="small" style="text-align:center">
+    دليل AssetX التشغيلي والتدريبي — ديسمبر 2026<br>
+    للطباعة: اضغط «طباعة / حفظ PDF» ثم اختر A4 وهوامش 15مم وتفعيل خلفيات الرسوم.
+  </p>
+
+</main>
+</body>
+</html>
