@@ -25,11 +25,12 @@ BEGIN
         "dashboard.view",
         "export.assets", "export.movements", "export.inventory", "export.audit", "export.dashboard",
         "report.view", "report.create", "report.delete", "report.export", "ai.use", "audit.export",
+        "analytics.view", "import.view",
         "audit.view", "compliance.view",
         "admin.user", "admin.role",
         "notification.view", "notification.manage",
         "maintenance.view", "maintenance.create", "maintenance.manage",
-        "search.global", "search.save",
+        "search.view", "search.save",
         "location.view", "location.create", "location.update", "location.delete",
         "category.view", "category.create", "category.update", "category.delete",
         "model.view", "model.create", "model.update", "model.delete",
@@ -43,8 +44,8 @@ BEGIN
         "movement.view", "movement.create", "movement.approve", "movement.reject",
         "inventory.view", "inventory.create", "inventory.execute", "inventory.close", "dashboard.view",
         "export.assets", "export.movements", "export.inventory", "export.dashboard",
-        "report.view", "report.create", "report.delete", "ai.use",
-        "notification.view", "search.global", "search.save",
+        "report.view", "report.create", "report.delete", "ai.use", "analytics.view",
+        "notification.view", "search.view", "search.save",
         "maintenance.view", "maintenance.create", "maintenance.manage",
         "location.view", "location.create", "location.update", "location.delete",
         "settings.view", "settings.update",
@@ -58,25 +59,26 @@ BEGIN
         "asset.view", "movement.view", "inventory.view", "inventory.verify", "dashboard.view",
         "export.assets", "export.movements", "export.inventory", "export.audit", "export.dashboard",
         "report.view", "report.export", "ai.use", "audit.export", "audit.view", "compliance.view",
-        "notification.view", "search.global", "search.save",
+        "analytics.view",
+        "notification.view", "search.view", "search.save",
         "location.view", "category.view", "model.view", "employee.view", "status.view", "location_type.view"
       ],
       "Department Manager": [
         "asset.view", "movement.view", "inventory.view", "dashboard.view",
-        "report.view", "ai.use",
-        "notification.view", "search.global", "search.save",
+        "report.view", "ai.use", "analytics.view",
+        "notification.view", "search.view", "search.save",
         "location.view", "category.view", "model.view", "employee.view", "status.view", "location_type.view"
       ],
       "Inventory Team": [
         "inventory.view", "inventory.create", "inventory.execute", "asset.view", "location.view", "location_type.view",
-        "status.view", "notification.view", "report.view", "export.inventory", "ai.use"
+        "status.view", "notification.view", "search.view", "report.view", "export.inventory", "ai.use"
       ],
       "Maintenance": [
-        "asset.view", "movement.view", "location.view", "status.view", "notification.view", "location_type.view",
+        "asset.view", "movement.view", "location.view", "status.view", "notification.view", "location_type.view", "search.view",
         "maintenance.view", "maintenance.create", "maintenance.manage"
       ],
       "Employee": [
-        "asset.view", "location.view", "status.view", "notification.view", "location_type.view"
+        "asset.view", "location.view", "status.view", "notification.view", "location_type.view", "search.view"
       ]
     }
     $catalog$::jsonb)

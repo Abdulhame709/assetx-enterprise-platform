@@ -79,6 +79,7 @@ export async function initLocalDatabase(pg: PGlite): Promise<void> {
     '024_inventory_team_field_permissions.sql',
     '025_field_inventory_plan_presentation.sql',
     '026_field_inventory_plan_approval.sql',
+    '027_permission_catalog_alignment.sql',
   ]) {
     await db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
   }

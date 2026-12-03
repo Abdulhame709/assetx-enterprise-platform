@@ -74,9 +74,8 @@ describe('Advanced Search — E2E HTTP', () => {
     expect(noAuth.status).toBe(401);
   });
 
-  it('a user without asset.view → 403', async () => {
-    // register a user with a role lacking asset.view — Employee has asset.view,
-    // so use global search (search.global) instead: Employee lacks it → 403
+  it('a user without search.view → 403', async () => {
+    // All default roles now carry search.view, so use a custom role with no grants.
     const adminToken = await login('admin', 'AdminPass123');
     await new Promise<any>((resolve) => {
       const r = http.request(`${baseUrl}/users/admin/users`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` } }, (res) => {
@@ -85,13 +84,18 @@ describe('Advanced Search — E2E HTTP', () => {
       r.write(JSON.stringify({ username: 's_emp', password: 'Pass123456' })); r.end();
     });
     await db.query(
+      `INSERT INTO roles (tenant_id, name, role_type)
+       VALUES ('${demo}', 'No Search', 'custom')
+       ON CONFLICT DO NOTHING`,
+    );
+    await db.query(
       `INSERT INTO user_roles (tenant_id, user_id, role_id)
        SELECT '${demo}', u.id, r.id FROM users u, roles r
-       WHERE u.username='s_emp' AND r.name='Employee' AND r.tenant_id='${demo}'
+       WHERE u.username='s_emp' AND r.name='No Search' AND r.tenant_id='${demo}'
        ON CONFLICT DO NOTHING`,
     );
     const token = await login('s_emp', 'Pass123456');
-    // global search requires search.global (Employee lacks it) → 403
+    // global search requires search.view (the custom role has no grants) → 403
     const res = await req('GET', '/search/global?q=x', token);
     expect(res.status).toBe(403);
   });

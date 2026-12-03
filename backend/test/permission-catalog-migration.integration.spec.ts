@@ -63,12 +63,13 @@ describe('migration 019 — permission catalog alignment', () => {
 
       const migration = projectFile('db/migrations/019_align_permission_catalog.sql');
       await pg.exec(migration);
+      await pg.exec(projectFile('db/migrations/027_permission_catalog_alignment.sql'));
 
       const versionAfterFirstRun = await pg.query<{ setting_value: string }>(
         `SELECT setting_value FROM settings WHERE tenant_id = $1 AND setting_key = 'permission_version';`,
         [tenantId],
       );
-      expect(versionAfterFirstRun.rows[0]?.setting_value).toBe('1');
+      expect(versionAfterFirstRun.rows[0]?.setting_value).toBe('2');
 
       const granted = await pg.query<{ role_name: string; permission: string }>(
         `SELECT r.name AS role_name, p.module_name AS permission
@@ -101,6 +102,7 @@ describe('migration 019 — permission catalog alignment', () => {
         [tenantId],
       );
       await pg.exec(migration);
+      await pg.exec(projectFile('db/migrations/027_permission_catalog_alignment.sql'));
       const countAfter = await pg.query<{ count: string }>(
         'SELECT count(*)::text AS count FROM role_permissions WHERE tenant_id = $1;',
         [tenantId],
@@ -111,7 +113,7 @@ describe('migration 019 — permission catalog alignment', () => {
         `SELECT setting_value FROM settings WHERE tenant_id = $1 AND setting_key = 'permission_version';`,
         [tenantId],
       );
-      expect(versionAfterSecondRun.rows[0]?.setting_value).toBe('1');
+      expect(versionAfterSecondRun.rows[0]?.setting_value).toBe('2');
 
       // No duplicate permission rows per (tenant, key).
       const duplicates = await pg.query<{ count: string }>(
@@ -125,6 +127,82 @@ describe('migration 019 — permission catalog alignment', () => {
         [tenantId],
       );
       expect(duplicates.rows[0]?.count).toBe('0');
+    } finally {
+      await pg.close();
+    }
+  });
+});
+
+describe('migration 027 — analytics, import and search permissions', () => {
+  it('adds the missing keys and grants them to the default roles only', async () => {
+    const pg = new PGlite();
+
+    try {
+      await pg.exec(`
+        DO $$ BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+            CREATE ROLE authenticated NOLOGIN;
+          END IF;
+        END $$;
+      `);
+      await pg.exec(projectFile('db/migrations/001_init.sql'));
+
+      const tenantId = (
+        await pg.query<{ id: string }>(
+          `INSERT INTO tenants (tenant_code, name, status)
+           VALUES ('perm027', 'Permission 027', 'active')
+           RETURNING id;`,
+        )
+      ).rows[0]!.id;
+
+      await pg.query(
+        `INSERT INTO roles (tenant_id, name, role_type)
+         VALUES ($1, 'Administrator', 'admin'), ($1, 'Inventory Team', 'field'), ($1, 'Custom Auditor', 'auditor');`,
+        [tenantId],
+      );
+
+      await pg.exec(projectFile('db/migrations/019_align_permission_catalog.sql'));
+      const migration = projectFile('db/migrations/027_permission_catalog_alignment.sql');
+      await pg.exec(migration);
+
+      const granted = await pg.query<{ role_name: string; permission: string }>(
+        `SELECT r.name AS role_name, p.module_name AS permission
+         FROM role_permissions rp
+         JOIN roles r ON r.id = rp.role_id
+         JOIN permissions p ON p.id = rp.permission_id
+         WHERE r.tenant_id = $1;`,
+        [tenantId],
+      );
+
+      const admin = new Set(granted.rows.filter((row) => row.role_name === 'Administrator').map((row) => row.permission));
+      expect(admin.has('analytics.view')).toBe(true);
+      expect(admin.has('import.view')).toBe(true);
+      expect(admin.has('search.view')).toBe(true);
+
+      const inventory = new Set(granted.rows.filter((row) => row.role_name === 'Inventory Team').map((row) => row.permission));
+      expect(inventory.has('search.view')).toBe(true);
+      expect(inventory.has('analytics.view')).toBe(false);
+      expect(inventory.has('import.view')).toBe(false);
+
+      const custom = granted.rows.filter((row) => row.role_name === 'Custom Auditor');
+      expect(custom).toEqual([]);
+
+      const countBefore = await pg.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM role_permissions WHERE tenant_id = $1;',
+        [tenantId],
+      );
+      await pg.exec(migration);
+      const countAfter = await pg.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM role_permissions WHERE tenant_id = $1;',
+        [tenantId],
+      );
+      expect(countAfter.rows[0]?.count).toBe(countBefore.rows[0]?.count);
+
+      const version = await pg.query<{ setting_value: string }>(
+        `SELECT setting_value FROM settings WHERE tenant_id = $1 AND setting_key = 'permission_version';`,
+        [tenantId],
+      );
+      expect(Number(version.rows[0]?.setting_value)).toBeGreaterThanOrEqual(1);
     } finally {
       await pg.close();
     }
