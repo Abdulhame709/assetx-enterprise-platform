@@ -32,7 +32,13 @@
 - `ops/monitoring/check-endpoints.js` + `.github/workflows/uptime.yml`: مراقبة كل 15 دقيقة من GitHub.
 - `backend/scripts/backup-posture.js`: فحص جاهزية PITR/الأرشفة.
 - `ops/production/rotate-jwt-secrets.js`: تدوير أسرار Vercel دون طباعتها.
+- `scripts/backup-neon.ps1` + `scripts/backup-neon.cmd`: نسخة احتياطية عند الطلب من Neon (ليست يومية)، مع تحقق `pg_restore` واحتفاظ بآخر 10 نسخ.
 - `scripts/db-restore-check.ps1`: صار يدعم `-AdminPassword` للتشغيل غير التفاعلي.
+
+### البيانات الفعلية في الإنتاج
+
+- نُقلت بيانات المستأجر الحقيقي من قاعدة `assetx` المحلية إلى Neon: **273 موقعًا، 1984 أصلًا (1968 نشطًا)، 90 موظفًا، 89 فئة، 18 حالة، 4 حركات**.
+- نُقل اسم المؤسسة والشعار وإعدادات التقارير، وأُخذت نسخة Neon قبل النقل.
 
 ---
 
