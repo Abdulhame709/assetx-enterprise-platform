@@ -79,11 +79,13 @@ describe('Settings — integration', () => {
 
   it('saves row height and font size per report and passes them to the report meta', async () => {
     const view = await settings.updateDesigner(h.tenantA, {
-      row_heights: { assets: 'tall', 'inventory-form': 'compact' },
-      font_sizes: { assets: 12, 'inventory-form': 7 },
+      row_heights: { assets: 'tall', 'inventory-form': 'compact', dashboard: 'normal' },
+      font_sizes: { assets: 12, 'inventory-form': 7, dashboard: 10 },
     });
-    expect(view.row_heights).toEqual({ assets: 'tall', 'inventory-form': 'compact' });
-    expect(view.font_sizes).toEqual({ assets: 12, 'inventory-form': 7 });
+    expect(view.row_heights).toEqual({ assets: 'tall', 'inventory-form': 'compact', dashboard: 'normal' });
+    expect(view.font_sizes).toEqual({ assets: 12, 'inventory-form': 7, dashboard: 10 });
+    // The dashboard summary is a three-column table in the export engine.
+    expect(view.catalog.dashboard?.columns).toEqual(['section', 'metric', 'value']);
 
     const built = await meta.build({ tenantId: h.tenantA, userName: 'x', resource: 'assets', lang: 'en' } as never);
     expect(built.rowHeight).toBe(34);
@@ -92,6 +94,10 @@ describe('Settings — integration', () => {
     const form = await meta.build({ tenantId: h.tenantA, userName: 'x', resource: 'inventory-form', lang: 'en' } as never);
     expect(form.rowHeight).toBe(22);
     expect(form.fontSize).toBe(7);
+
+    const dashboard = await meta.build({ tenantId: h.tenantA, userName: 'x', resource: 'dashboard', lang: 'en' } as never);
+    expect(dashboard.rowHeight).toBe(26);
+    expect(dashboard.fontSize).toBe(10);
   });
 
   it('clears a report row height and font size with null', async () => {

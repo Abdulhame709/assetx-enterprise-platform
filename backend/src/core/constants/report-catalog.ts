@@ -114,6 +114,12 @@ export const REPORT_CATALOG: Partial<Record<ExportResource, ReportCatalogEntry>>
     columns: ['created_at', 'action_type', 'entity', 'entity_id', 'user_name', 'ip_address', 'metadata'],
     defaults: ['created_at', 'action_type', 'entity', 'user_name', 'metadata'],
   },
+  // The dashboard export flattens analytics into these three columns, so it can
+  // use the same per-report widths/heights/fonts as every other table.
+  dashboard: {
+    columns: ['section', 'metric', 'value'],
+    defaults: ['section', 'metric', 'value'],
+  },
 };
 
 /** Resources the designer can configure, in display order. */
