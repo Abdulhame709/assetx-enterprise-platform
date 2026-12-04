@@ -767,22 +767,22 @@ function ReportRail({ items, selected, counts, favorites, onSelect, stickyTop }:
         onClick={() => onSelect(item.resource)}
         aria-pressed={active}
         className={cn(
-          'relative flex w-36 shrink-0 snap-start flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center transition-colors lg:w-full lg:flex-row lg:items-center lg:gap-2 lg:px-2 lg:py-1.5 lg:text-start',
+          'relative flex w-28 shrink-0 snap-start flex-col items-center gap-0.5 rounded-lg border px-1 py-1 text-center transition-colors lg:w-full lg:flex-row lg:items-center lg:gap-1 lg:rounded-md lg:px-1.5 lg:py-0.5 lg:text-start',
           active ? 'border-brand/40 bg-brand-soft/55 shadow-sm' : 'border-transparent hover:border-line hover:bg-surface-muted/60',
         )}
       >
-        <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg lg:h-7 lg:w-7', active ? 'bg-surface text-brand shadow-sm' : 'bg-surface-muted text-ink-muted')}>
-          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className={cn('grid h-6 w-6 shrink-0 place-items-center rounded-md lg:h-5 lg:w-5 lg:rounded', active ? 'bg-surface text-brand shadow-sm' : 'bg-surface-muted text-ink-muted')}>
+          <Icon className="h-3 w-3 lg:h-2.5 lg:w-2.5" aria-hidden="true" />
         </span>
         <span className="min-w-0 lg:flex-1">
-          <span className={cn('flex items-center justify-center gap-1 text-[10px] font-semibold lg:justify-start lg:text-[11.5px]', active ? 'text-brand' : 'text-ink')}>
-            <span className="max-w-[5rem] truncate lg:max-w-none">{t(item.labelKey)}</span>
-            {pinned && <Star className="h-3 w-3 shrink-0 fill-current text-brand" aria-hidden="true" />}
+          <span className={cn('flex items-center justify-center gap-0.5 text-[9px] font-semibold lg:justify-start lg:text-[10.5px]', active ? 'text-brand' : 'text-ink')}>
+            <span className="max-w-[4rem] truncate lg:max-w-none">{t(item.labelKey)}</span>
+            {pinned && <Star className="h-2.5 w-2.5 shrink-0 fill-current text-brand" aria-hidden="true" />}
           </span>
-          <span className="hidden truncate text-[9.5px] font-normal text-ink-faint lg:block">{t(item.descriptionKey)}</span>
+          <span className="hidden truncate text-[8.5px] font-normal text-ink-faint lg:block">{t(item.descriptionKey)}</span>
         </span>
         {count !== undefined && count > 0 && (
-          <span className={cn('absolute end-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold tabular-nums lg:static', active ? 'bg-brand/10 text-brand' : 'bg-warning/10 text-warning')}>
+          <span className={cn('absolute end-1 top-1 rounded-full px-1 py-0.5 text-[8px] font-semibold tabular-nums lg:static', active ? 'bg-brand/10 text-brand' : 'bg-warning/10 text-warning')}>
             {count.toLocaleString(intlLocale(locale))}
           </span>
         )}
