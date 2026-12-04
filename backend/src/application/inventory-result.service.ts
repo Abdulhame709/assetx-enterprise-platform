@@ -31,6 +31,7 @@ export interface MobileInventorySnapshotRecord {
   inventory_date: string | null;
   notes: string | null;
   is_verified: boolean;
+  added_during_cycle: boolean;
   updated_at: Date;
 }
 
@@ -149,6 +150,7 @@ export class InventoryResultService {
          ir.inventory_date,
          ir.notes,
          ir.is_verified,
+         ir.added_during_cycle,
          ir.updated_at
        FROM inventory_records ir
        JOIN assets a ON a.id = ir.asset_id AND a.tenant_id = ir.tenant_id

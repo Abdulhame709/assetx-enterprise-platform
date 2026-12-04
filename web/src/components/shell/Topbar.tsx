@@ -26,6 +26,7 @@ function useBreadcrumbs(): Crumb[] {
     search: 'nav.search', administration: 'nav.administrationPage', notifications: 'nav.notifications',
     employees: 'nav.employees', settings: 'nav.settings', 'import-data': 'nav.importData',
     locations: 'nav.locations', 'asset-types': 'nav.assetTypes', statuses: 'nav.statuses', models: 'nav.models',
+    count: 'inventory.countStation',
   };
   const crumbs: Crumb[] = [{ label: t('common.home'), href: '/dashboard' }];
   let acc = '';

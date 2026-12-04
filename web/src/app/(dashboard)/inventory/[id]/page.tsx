@@ -348,6 +348,7 @@ export default function InventoryCyclePage() {
                 actions={[
                   { id: 'back', label: t('inventory.backToCycles'), icon: locale === 'ar' ? ArrowRight : ArrowLeft, href: '/inventory', separated: true },
                   { id: 'refresh', label: t('common.refresh'), icon: RefreshCw, onClick: state.reload, loading: state.status === 'loading' },
+                  { id: 'count-station', label: t('inventory.openCountStation'), icon: ScanSearch, href: `/inventory/${id}/count`, permission: PERMISSIONS.INVENTORY_VIEW, variant: 'primary' },
                   { id: 'print', label: t('common.print'), icon: Printer, onClick: () => window.print() },
                   { id: 'snapshot', label: t('inventory.downloadSnapshot'), icon: Download, onClick: () => void onDownloadSnapshot(), separated: true },
                   ...(pendingMutations.length > 0 ? [{ id: 'sync', label: t('inventory.syncPending'), icon: CloudUpload, onClick: () => void onSyncPending(), loading: syncing, disabled: syncing, permission: PERMISSIONS.INVENTORY_EXECUTE }] : []),

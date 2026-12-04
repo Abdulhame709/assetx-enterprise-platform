@@ -18,7 +18,7 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import { CurrentUser, RequestUser } from '../../common/decorators/current-user.decorator';
 import { assertUuid, assertOptionalUuid } from '../../common/utils/uuid';
 import {
-  CreateCycleDto, RecordResultDto, UpdateRecordDto, VerifyRecordDto, InventorySyncDto,
+  CreateCycleDto, RecordResultDto, UpdateRecordDto, VerifyRecordDto, InventorySyncDto, AttachRecordDto,
 } from '../dto/inventory.dto';
 
 /** Largest offline batch accepted by POST cycles/:id/sync (mobile sends 100 per request). */
@@ -239,6 +239,29 @@ export class InventoryController {
     assertOptionalUuid(dto.actual_status_id);
     assertOptionalUuid(dto.actual_employee_id);
     return this.records.record(id, user.tenant_id, dto.asset_id, {
+      actual_location_id: dto.actual_location_id,
+      actual_quantity: dto.actual_quantity,
+      actual_status_id: dto.actual_status_id,
+      actual_employee_id: dto.actual_employee_id,
+      notes: dto.notes,
+    }, user.sub);
+  }
+
+  /**
+   * Attach an asset that is not in the snapshot (new asset found on site or an
+   * active asset outside the cycle scope). It is stored as an expected-0,
+   * added-during-cycle record; the asset master itself is not rewritten.
+   */
+  @Post('cycles/:id/records/attach')
+  @RequirePermission('inventory.execute')
+  attach(@Param('id') id: string, @Body() dto: AttachRecordDto, @CurrentUser() user: RequestUser) {
+    assertUuid(id);
+    assertUuid(dto.asset_id);
+    assertOptionalUuid(dto.actual_location_id);
+    assertOptionalUuid(dto.actual_status_id);
+    assertOptionalUuid(dto.actual_employee_id);
+    return this.records.attach(id, user.tenant_id, {
+      asset_id: dto.asset_id,
       actual_location_id: dto.actual_location_id,
       actual_quantity: dto.actual_quantity,
       actual_status_id: dto.actual_status_id,
