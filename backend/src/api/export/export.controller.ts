@@ -17,6 +17,7 @@ import { isAssetSortKey } from '../../application/export/export-sort';
 import { DataQualityService, MAX_DAYS } from '../../application/export/data-quality.service';
 import { contentDisposition } from './content-disposition';
 import { ExportColumn, ExportFormat, ExportOptions, ExportResource } from '../../core/entities/export.entity';
+import { parseLayoutOverrides } from './layout-overrides';
 import { ReportAggregation, ReportGroup, ReportSort } from '../../core/entities/report.entity';
 import { ExportProfileId } from '../../core/entities/export-profile.entity';
 import { ReportLang } from '../../core/constants/export-labels';
@@ -264,6 +265,12 @@ export class ExportController {
       summary,
       orientation,
     });
+    // The Reports workspace prints exactly what its layout sliders show, even
+    // before the layout is saved: the request carries the live values.
+    const layout = parseLayoutOverrides({ font_size: q.font_size, row_height: q.row_height, widths: q.widths });
+    if (layout.fontSize !== undefined) meta.fontSize = layout.fontSize;
+    if (layout.rowHeight !== undefined) meta.rowHeight = layout.rowHeight;
+    if (layout.columnWidths) meta.columnWidths = layout.columnWidths;
     // No columns named (and no summary-style grouping): print the ones set in the Report Designer.
     if (!columns && !profile && !(grouping && grouping.length > 0)) {
       columns = await this.reportMeta.defaultColumns(u.tenant_id, resource);
