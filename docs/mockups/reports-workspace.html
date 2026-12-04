@@ -155,6 +155,12 @@
   .pill-ready{background:var(--brand-soft);color:var(--brand);border-color:#cfe6d9}
   .pill-ready::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
   .report-header h1{margin:6px 0 4px;font-size:24px;line-height:1.25;letter-spacing:-.01em}
+  .report-title-row{display:flex;align-items:center;gap:7px;min-width:0}
+  .favorite-btn{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--faint);cursor:pointer;flex:0 0 30px}
+  .favorite-btn:hover{background:#f0ede5;color:var(--ink)}
+  .favorite-btn[aria-pressed="true"]{background:var(--brand-soft);border-color:#cfe6d9;color:var(--brand)}
+  .favorite-btn .icon{width:16px;height:16px}
+  .favorite-btn[aria-pressed="true"] .icon{fill:currentColor}
   .report-sub{margin:0;color:var(--muted);font-size:12.5px}
   .header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 
@@ -298,6 +304,25 @@
   .bar-fill.gray{background:#a9b2ac}
 
   .ai-card{background:linear-gradient(145deg,#f2faf5,#e8f3ec);border-color:#cfe6d9}
+  .health-card .health-ring{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;flex:0 0 84px;background:conic-gradient(#2f9e6b 352.8deg,#f0ece2 0deg)}
+  .health-card .health-ring-inner{width:66px;height:66px;border-radius:50%;background:var(--surface);display:grid;place-items:center;text-align:center}
+  .health-card .health-ring-inner b{display:block;font-size:17px;line-height:1.1}
+  .health-card .health-ring-inner span{font-size:9px;color:var(--faint)}
+  .health-card .health-copy{min-width:0;flex:1}
+  .health-card h3{margin:0;font-size:13px;display:flex;align-items:center;gap:6px}
+  .health-card p{margin:4px 0 0;font-size:11px;color:var(--muted);line-height:1.65}
+  .health-card a{display:inline-block;margin-top:7px;font-size:11px;font-weight:700;color:#a9690f;text-decoration:none}
+  .health-card a:hover{text-decoration:underline}
+  .report-item .star{width:12px;height:12px;color:var(--brand);fill:currentColor;flex:0 0 12px;margin-inline-start:auto}
+  .density-group{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:2px;background:var(--surface-2);gap:2px}
+  .density-group button{border:0;background:transparent;border-radius:7px;padding:4px 9px;font:inherit;font-size:10.5px;font-weight:700;color:var(--muted);cursor:pointer}
+  .density-group button.active{background:var(--surface);color:var(--brand);box-shadow:0 1px 4px rgba(31,122,84,.12)}
+  .data-table.compact td{padding:5px 10px}
+  .data-table.compact .sub{display:none}
+  .column-search{position:relative;margin-bottom:10px}
+  .column-search .input{height:34px;font-size:11.5px;padding-inline-start:32px}
+  .column-search .icon{position:absolute;inset-inline-start:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--faint)}
+  .range-row.is-hidden{display:none}
   .ai-card .ai-icon{width:34px;height:34px;border-radius:10px;background:#fff;color:var(--brand);display:grid;place-items:center;box-shadow:0 2px 8px rgba(31,122,84,.12)}
   .ai-card h3{margin:9px 0 4px;font-size:13px}
   .ai-card p{margin:0;font-size:11.5px;color:#456554;line-height:1.7}
@@ -546,6 +571,7 @@
   <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.4 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.1.37.32.7.6 1 .3.27.68.42 1.1.4H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.6Z"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3Z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
@@ -634,7 +660,12 @@
             <span>تقرير تشغيلي</span>
             <span class="pill pill-ready">جاهز</span>
           </div>
-          <h1 id="report-title">سجل الأصول</h1>
+          <div class="report-title-row">
+            <h1 id="report-title">سجل الأصول</h1>
+            <button type="button" class="favorite-btn" id="favorite-report" aria-pressed="false" aria-label="تثبيت التقرير" title="تثبيت التقرير">
+              <svg class="icon"><use href="#i-star"/></svg>
+            </button>
+          </div>
           <p class="report-sub" id="report-subtitle">1,984 أصلًا · آخر تحديث اليوم 14:05 · جميع المواقع</p>
         </div>
         <div class="header-actions">
@@ -696,6 +727,19 @@
                 </div>
 
                 <div class="stack">
+                  <div class="card health-card">
+                    <div class="card-body" style="display:flex;align-items:center;gap:12px">
+                      <div class="health-ring" style="background:conic-gradient(#d9a441 3.6deg,#f0ece2 0deg)" role="img" aria-label="صحة البيانات 1%">
+                        <div class="health-ring-inner"><div><b>1%</b><span>صحة البيانات</span></div></div>
+                      </div>
+                      <div class="health-copy">
+                        <h3><svg class="icon" style="width:15px;height:15px;color:#a9690f"><use href="#i-alert"/></svg>صحة البيانات</h3>
+                        <p>نسبة الأصول المكتملة البيانات الأساسية.</p>
+                        <a href="#preview" data-goto="preview">1,968 أصلًا يحتاج مراجعة بيانات ←</a>
+                      </div>
+                    </div>
+                  </div>
+
                   <div class="card ai-card" id="ai-card">
                     <div class="card-body">
                       <div class="ai-icon"><svg class="icon"><use href="#i-spark"/></svg></div>
@@ -723,10 +767,10 @@
               <div class="callout">
                 <div class="icon-box tone-warning"><svg class="icon"><use href="#i-alert"/></svg></div>
                 <div class="callout-body">
-                  <b>جودة البيانات خارج صفحة التقارير</b>
-                  <span>1,968 أصلًا ينقصها بيانات أساسية و264 اسمًا غير متسق. انتقلت هذه المراجعة إلى التحليلات حتى تبقى صفحة التقارير مخصصة للعرض والتصدير.</span>
+                  <b>جودة البيانات تحتاج مراجعة</b>
+                  <span>1,968 أصلًا ينقصها بيانات أساسية و264 اسمًا غير متسق. افتح قائمة جودة البيانات من الشريط الجانبي ثم راجع السجلات.</span>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" data-action="quality">فتح في التحليلات <svg class="icon"><use href="#i-external"/></svg></button>
+                <button type="button" class="btn btn-secondary btn-sm" data-goto="preview">فتح القائمة <svg class="icon"><use href="#i-chev"/></svg></button>
               </div>
             </section>
 
@@ -810,7 +854,11 @@
                 <div class="card table-card">
                   <div class="table-head">
                     <div><h2>نتائج التقرير</h2><p><span id="preview-count">1,984</span> سجلًا · عرض 7 صفوف</p></div>
-                    <div style="display:flex;gap:6px;align-items:center">
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                      <div class="density-group" role="group" aria-label="كثافة المعاينة">
+                        <button type="button" class="active" data-density="comfortable">مريحة</button>
+                        <button type="button" data-density="compact">مضغوطة</button>
+                      </div>
                       <input class="input search-input" id="table-search" placeholder="ابحث في النتائج...">
                       <button type="button" class="btn btn-ghost btn-icon btn-sm" title="تحديث" aria-label="تحديث"><svg class="icon"><use href="#i-refresh"/></svg></button>
                     </div>
@@ -904,10 +952,14 @@
 
                   <div class="control-block">
                     <label>عرض الأعمدة</label>
-                    <div class="range-row"><span>الرمز</span><input type="range" id="range-code" min="8" max="24" value="14"><span class="value-badge" id="val-code">14%</span></div>
-                    <div class="range-row"><span>الاسم</span><input type="range" id="range-name" min="20" max="45" value="32"><span class="value-badge" id="val-name">32%</span></div>
-                    <div class="range-row"><span>الموقع</span><input type="range" id="range-location" min="15" max="35" value="24"><span class="value-badge" id="val-location">24%</span></div>
-                    <div class="range-row"><span>الحالة</span><input type="range" id="range-status" min="8" max="20" value="14"><span class="value-badge" id="val-status">14%</span></div>
+                    <div class="column-search">
+                      <svg class="icon"><use href="#i-search"/></svg>
+                      <input class="input" id="column-search" placeholder="ابحث في الأعمدة..." aria-label="بحث الأعمدة">
+                    </div>
+                    <div class="range-row" data-column="الرمز"><span>الرمز</span><input type="range" id="range-code" min="8" max="24" value="14"><span class="value-badge" id="val-code">14%</span></div>
+                    <div class="range-row" data-column="الاسم"><span>الاسم</span><input type="range" id="range-name" min="20" max="45" value="32"><span class="value-badge" id="val-name">32%</span></div>
+                    <div class="range-row" data-column="الموقع"><span>الموقع</span><input type="range" id="range-location" min="15" max="35" value="24"><span class="value-badge" id="val-location">24%</span></div>
+                    <div class="range-row" data-column="الحالة"><span>الحالة</span><input type="range" id="range-status" min="8" max="20" value="14"><span class="value-badge" id="val-status">14%</span></div>
                     <p class="hint">النوع يأخذ العرض المتبقي تلقائيًا.</p>
                   </div>
 
@@ -1037,11 +1089,15 @@
           </div>
           <div class="report-list" id="report-list">
             <div class="rail-group">
-              <p class="rail-group-label">التقارير التشغيلية</p>
-              <button type="button" class="report-item active" data-title="سجل الأصول" data-subtitle="1,984 أصلًا · آخر تحديث اليوم 14:05 · جميع المواقع">
+              <p class="rail-group-label">المثبتة</p>
+              <button type="button" class="report-item active" data-pinned="true" data-title="سجل الأصول" data-subtitle="1,984 أصلًا · آخر تحديث اليوم 14:05 · جميع المواقع">
                 <span class="report-icon"><svg class="icon"><use href="#i-table"/></svg></span>
                 <span class="report-text"><strong>سجل الأصول</strong><small>1,984 سجلًا</small></span>
+                <svg class="icon star"><use href="#i-star"/></svg>
               </button>
+            </div>
+            <div class="rail-group">
+              <p class="rail-group-label">التقارير التشغيلية</p>
               <button type="button" class="report-item" data-title="تقرير الجرد" data-subtitle="1,120 سجل جرد · الدورة السنوية 2026 · جميع الفرق">
                 <span class="report-icon"><svg class="icon"><use href="#i-check"/></svg></span>
                 <span class="report-text"><strong>تقرير الجرد</strong><small>1,120 سجلًا</small></span>
@@ -1166,6 +1222,30 @@
     result.hidden = false;
     result.textContent = 'أبرز الملاحظات: 1,965 أصلًا نشطًا (99%)، و40 أصلًا تحت الصيانة، و1,968 سجلًا ينقصه حقل أساسي واحد على الأقل. أعلى تركيز في مبنى الإدارة.';
     showToast('تم توليد الملخص (نموذج)');
+  });
+
+  const favoriteBtn = $('favorite-report');
+  favoriteBtn.addEventListener('click', () => {
+    const pinned = favoriteBtn.getAttribute('aria-pressed') === 'true';
+    favoriteBtn.setAttribute('aria-pressed', pinned ? 'false' : 'true');
+    favoriteBtn.title = pinned ? 'تثبيت التقرير' : 'إلغاء تثبيت التقرير';
+    favoriteBtn.setAttribute('aria-label', favoriteBtn.title);
+    showToast(pinned ? 'أُزيل تثبيت التقرير' : 'ثُبّت التقرير في أعلى القائمة');
+  });
+
+  $$('[data-density]').forEach((button) => {
+    button.addEventListener('click', () => {
+      $$('[data-density]').forEach((other) => other.classList.toggle('active', other === button));
+      $$('.data-table').forEach((table) => table.classList.toggle('compact', button.dataset.density === 'compact'));
+    });
+  });
+
+  $('column-search').addEventListener('input', (event) => {
+    const query = event.target.value.trim();
+    $$('.range-row').forEach((row) => {
+      const matches = !query || (row.dataset.column || '').includes(query);
+      row.classList.toggle('is-hidden', !matches);
+    });
   });
 
   $$('.report-item').forEach((item) => {

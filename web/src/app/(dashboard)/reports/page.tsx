@@ -2,14 +2,14 @@
 'use client';
 
 import { intlLocale } from '@/lib/format';
-import { Activity, Archive, ArrowDown, ArrowLeftRight, ArrowUp, BrainCircuit, Check, CircleCheckBig, ClipboardCheck, ClipboardList, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FolderOpen, Hourglass, LayoutDashboard, Layers3, ListFilter, MapPin, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, RotateCcw, Save, ShieldCheck, Table2, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeftRight, ArrowUp, BrainCircuit, Check, ChevronLeft, CircleCheckBig, ClipboardCheck, ClipboardList, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FileSpreadsheet, FileText, FileType2, FolderOpen, Gauge, Hourglass, LayoutDashboard, Layers3, Link2, ListFilter, MapPin, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, Star, Table2, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
+import { ActionMenu, type ActionItem } from '@/components/ui/ActionMenu';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
-import { KpiCard } from '@/components/ui/KpiCard';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { TabItem, Tabs } from '@/components/ui/Tabs';
 import { useToast } from '@/components/ui/Toast';
@@ -106,6 +106,7 @@ const NO_COLUMNS: ReportColumnOption[] = [];
 const SORT_KEYS: AssetSortKey[] = ['location', 'category', 'name', 'status', 'employee', 'code', 'price'];
 const NO_EMPLOYEE = 'none';
 const MAX_BLANK_ROWS = 500;
+const FAVORITES_STORAGE_KEY = 'assetx.reports.favorites.v1';
 
 /** What the filter lists hold; an empty value always means "All". */
 interface FilterForm {
@@ -365,27 +366,32 @@ interface LifecyclePanelProps {
 }
 
 function LifecyclePanel({ title, subtitle, buckets, emptyLabel }: LifecyclePanelProps) {
-  const { t, label, locale } = useI18n();
+  const { label, locale } = useI18n();
   const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
+  const barTones = ['bg-brand', 'bg-warning', 'bg-info', 'bg-success', 'bg-danger', 'bg-ink-faint'];
   return (
     <Card className="min-w-0">
-      <CardHeader title={title} subtitle={subtitle} actions={<Activity className="h-4 w-4 text-brand" aria-hidden="true" />} />
+      <CardHeader
+        title={title}
+        subtitle={subtitle}
+        actions={<span className="rounded-full border border-line bg-surface-muted/60 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">{total.toLocaleString(intlLocale(locale))}</span>}
+      />
       <CardBody>
         {buckets.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border bg-surface-muted/40 px-4 py-8 text-center text-sm text-ink-muted">
             {emptyLabel}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {buckets.map((bucket) => {
+          <div className="space-y-3 pt-1">
+            {buckets.map((bucket, index) => {
               const percentage = total > 0 ? Math.round((bucket.count / total) * 100) : 0;
               return (
-                <div key={bucket.state} className="rounded-xl border border-border bg-surface-muted/30 p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-sm font-medium text-ink">{stateLabel(bucket.state, label)}</span>
-                    <span className="text-lg font-semibold tabular-nums text-ink">{bucket.count.toLocaleString(intlLocale(locale))}</span>
+                <div key={bucket.state} className="grid grid-cols-[minmax(5.5rem,9rem)_minmax(0,1fr)_2.75rem] items-center gap-2.5 text-xs">
+                  <span className="truncate font-medium text-ink-muted" title={stateLabel(bucket.state, label)}>{stateLabel(bucket.state, label)}</span>
+                  <div className="h-2 overflow-hidden rounded-full bg-surface-muted" role="progressbar" aria-valuenow={percentage} aria-valuemin={0} aria-valuemax={100} aria-label={`${stateLabel(bucket.state, label)}: ${percentage}%`}>
+                    <div className={cn('h-full rounded-full transition-all', barTones[index % barTones.length])} style={{ width: `${Math.max(percentage, percentage > 0 ? 2 : 0)}%` }} />
                   </div>
-                  <p className="mt-1 text-xs text-ink-muted">{percentage}% {t('module.reportsPercentOfAssets')}</p>
+                  <span className="text-end font-semibold tabular-nums text-ink">{percentage}%</span>
                 </div>
               );
             })}
@@ -396,8 +402,158 @@ function LifecyclePanel({ title, subtitle, buckets, emptyLabel }: LifecyclePanel
   );
 }
 
+interface WorkspaceKpiProps {
+  label: string;
+  value: string;
+  meta: string;
+  icon: LucideIcon;
+  tone: 'brand' | 'success' | 'info' | 'warning' | 'danger' | 'neutral';
+  compact?: boolean;
+}
+
+/** KPI tile that mirrors the workspace mockup: label, value, meta and a soft icon box. */
+function WorkspaceKpi({ label, value, meta, icon: Icon, tone, compact = false }: WorkspaceKpiProps) {
+  const tones: Record<WorkspaceKpiProps['tone'], string> = {
+    brand: 'bg-brand-soft text-brand',
+    success: 'bg-success/10 text-success',
+    info: 'bg-info/10 text-info',
+    warning: 'bg-warning/10 text-warning',
+    danger: 'bg-danger/10 text-danger',
+    neutral: 'bg-surface-muted text-ink-muted',
+  };
+  return (
+    <div className={cn('flex items-start justify-between gap-2 rounded-xl border border-line bg-surface shadow-card', compact ? 'px-3 py-2.5' : 'px-3.5 py-3')}>
+      <div className="min-w-0">
+        <p className="truncate text-[11px] font-semibold text-ink-muted">{label}</p>
+        <p className={cn('mt-0.5 font-bold tracking-tight text-ink tabular-nums', compact ? 'text-lg' : 'text-2xl')}>{value}</p>
+        <p className="mt-0.5 truncate text-[10px] text-ink-faint">{meta}</p>
+      </div>
+      <span className={cn('grid shrink-0 place-items-center rounded-lg', tones[tone], compact ? 'h-8 w-8' : 'h-9 w-9')}>
+        <Icon className={compact ? 'h-4 w-4' : 'h-[18px] w-[18px]'} aria-hidden="true" />
+      </span>
+    </div>
+  );
+}
+
+/** Range control that mirrors the workspace mockup: label, live value badge and slider. */
+function LayoutSlider({ label, value, min, max, step = 1, unit, disabled, hint, onChange }: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  disabled?: boolean;
+  hint?: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-surface p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-ink">{label}</p>
+        <span className="rounded-full border border-brand/25 bg-brand-soft px-2 py-0.5 text-[11px] font-semibold tabular-nums text-brand">
+          {value}{unit ? ` ${unit}` : ''}
+        </span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(Number(event.target.value))}
+        aria-label={label}
+        className="mt-2 h-1.5 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+        style={{ accentColor: 'rgb(var(--ax-primary))' }}
+      />
+      {hint && <p className="mt-1 text-[10px] text-ink-faint">{hint}</p>}
+    </div>
+  );
+}
+
+/** Small A4-style paper that reflects font size, row height and column widths live. */
+function LayoutPaperPreview({ state, layout, orientation, title, loading, onLoad }: {
+  state: PreviewState;
+  layout: ReportLayout;
+  orientation: ReportOrientation;
+  title: string;
+  loading: boolean;
+  onLoad: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const data = state.status === 'ready' ? state.data : null;
+  const effective = (orientation === 'auto' ? data?.orientation ?? 'portrait' : orientation) as 'portrait' | 'landscape';
+  const columns = data ? data.columns.slice(0, 6) : [];
+  const columnPercents = computeLayoutPercents(columns.map((column) => column.key), layout.widths);
+  const rows = data ? data.rows.filter((row) => !isBandRow(row)).slice(0, 6) : [];
+  const rowHeightPx = Math.max(14, Math.round(layout.rowHeight * 4 / 3));
+  return (
+    <Card className="min-w-0">
+      <CardHeader
+        title={t('module.reportsLivePaperTitle')}
+        subtitle={t('module.reportsLivePaperHint')}
+        actions={<Printer className="h-4 w-4 text-brand" aria-hidden="true" />}
+      />
+      <CardBody>
+        {!data ? (
+          <div className="rounded-xl border border-dashed border-line bg-surface-muted/30 px-4 py-8 text-center">
+            <span className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-surface text-ink-muted shadow-sm"><FileSearch className="h-5 w-5" aria-hidden="true" /></span>
+            <p className="mx-auto mt-3 max-w-xs text-sm text-ink-muted">{t('module.reportsLivePaperEmpty')}</p>
+            <Button className="mt-3" variant="secondary" size="sm" onClick={onLoad} loading={loading}><Eye className="h-4 w-4" aria-hidden="true" />{t('module.reportsLivePreview')}</Button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div
+              className={cn('mx-auto w-full rounded-md border border-line bg-white p-3 text-ink shadow-sm', effective === 'portrait' ? 'max-w-[22rem]' : 'max-w-full')}
+              style={{ fontSize: `${layout.fontSize}pt` }}
+            >
+              <div className="mb-2 flex items-start justify-between gap-2 border-b border-line pb-2">
+                <div>
+                  <p className="text-[9px] font-bold uppercase tracking-wide text-brand">AssetX</p>
+                  <p className="mt-0.5 text-[8px] text-ink-muted">A4 · {t(`module.reportsOrientation.${effective}`)} · {layout.fontSize} pt</p>
+                </div>
+                <span className="rounded border border-line px-1 py-0.5 text-[7px] text-ink-faint">PDF / Excel</span>
+              </div>
+              <p className="truncate text-[11px] font-semibold text-ink">{title}</p>
+              <p className="mt-0.5 truncate text-[8px] text-ink-muted">
+                {data.total.toLocaleString(intlLocale(locale))} {t('rc.rows')} · {data.filtersText || t('module.reportsHeaderAllData')}
+              </p>
+              <table className="mt-2 w-full table-fixed border-collapse [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line">
+                <colgroup>
+                  {columns.map((column, index) => (
+                    <col key={column.key} style={{ width: `${columnPercents[index] ?? 0}%` }} />
+                  ))}
+                </colgroup>
+                <thead className="bg-surface-muted">
+                  <tr>{columns.map((column) => <th key={column.key} scope="col" className="truncate px-1 py-0.5 text-start text-[0.85em] font-semibold text-ink-muted">{column.label}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, index) => (
+                    <tr key={index} style={{ height: rowHeightPx }}>
+                      {columns.map((column) => (
+                        <td key={column.key} className="truncate px-1 py-0.5 text-[0.9em] text-ink" style={{ height: rowHeightPx }}>{String(row[column.key] ?? '-')}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {data.columns.length > columns.length && <p className="mt-1 text-[7px] text-ink-faint">+{data.columns.length - columns.length} {t('module.reportsSelectedColumns').toLowerCase()}</p>}
+              <div className="mt-2 flex items-center justify-between border-t border-line pt-1 text-[7px] text-ink-faint">
+                <span>{t('module.reportsSignature')}</span>
+                <span>1 / 1</span>
+              </div>
+            </div>
+            <p className="text-center text-[10px] text-ink-faint">{t('module.reportsLivePaperFootnote')}</p>
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
 /** On-screen view of a report: the same columns, filters and location bands as the printed file. */
-function ReportPreviewCard({ state, orientation, onRetry, layout }: { state: PreviewState; orientation: ReportOrientation; onRetry: () => void; layout: ReportLayout }) {
+function ReportPreviewCard({ state, orientation, onRetry, layout, density, rowQuery }: { state: PreviewState; orientation: ReportOrientation; onRetry: () => void; layout: ReportLayout; density: 'comfortable' | 'compact'; rowQuery: string }) {
   const { t } = useI18n();
   return (
     <Card aria-live="polite">
@@ -413,15 +569,22 @@ function ReportPreviewCard({ state, orientation, onRetry, layout }: { state: Pre
             <Button variant="secondary" size="sm" onClick={onRetry}><RefreshCw className="h-4 w-4" /> {t('common.refresh')}</Button>
           </div>
         )}
-        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} layout={layout} />}
+        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} layout={layout} density={density} rowQuery={rowQuery} />}
       </CardBody>
     </Card>
   );
 }
 
-function PreviewTable({ data, orientation, layout }: { data: ReportPreview; orientation: ReportOrientation; layout: ReportLayout }) {
+function PreviewTable({ data, orientation, layout, density, rowQuery }: { data: ReportPreview; orientation: ReportOrientation; layout: ReportLayout; density: 'comfortable' | 'compact'; rowQuery: string }) {
   const { t } = useI18n();
-  const detail = data.rows.filter((row) => !isBandRow(row)).length;
+  const needle = rowQuery.trim().toLowerCase();
+  const rows = useMemo(() => {
+    if (!needle) return data.rows;
+    return data.rows.filter((row) => isBandRow(row)
+      ? (row.__group || '').toLowerCase().includes(needle)
+      : data.columns.some((column) => String(row[column.key] ?? '').toLowerCase().includes(needle)));
+  }, [data.columns, data.rows, needle]);
+  const detail = rows.filter((row) => !isBandRow(row)).length;
   const numericColumns = useMemo(() => numericColumnKeys(data), [data]);
   const effectiveOrientation = data.orientation && data.orientation !== 'auto' ? data.orientation : orientation;
   const paperClass = effectiveOrientation === 'portrait'
@@ -429,9 +592,11 @@ function PreviewTable({ data, orientation, layout }: { data: ReportPreview; orie
     : effectiveOrientation === 'landscape'
       ? 'max-w-6xl'
       : 'max-w-full';
-  const rowHeightPx = Math.max(16, Math.round(layout.rowHeight * 4 / 3));
-  const fontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, layout.fontSize));
-  if (data.rows.length === 0) return <p className="rounded-lg bg-surface-muted/50 px-3 py-4 text-sm text-ink-muted">{t('rc.empty')}</p>;
+  const compact = density === 'compact';
+  const rowHeightPx = Math.max(16, Math.round((layout.rowHeight * 4 / 3) * (compact ? 0.72 : 1)));
+  const fontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(layout.fontSize * (compact ? 0.9 : 1) * 10) / 10));
+  const minTableWidth = Math.max(736, data.columns.length * 110);
+  if (rows.length === 0) return <p className="rounded-lg bg-surface-muted/50 px-3 py-4 text-sm text-ink-muted">{t('rc.empty')}</p>;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
@@ -441,7 +606,7 @@ function PreviewTable({ data, orientation, layout }: { data: ReportPreview; orie
         </span>
       </div>
       <div className={`mx-auto w-full ${paperClass} max-h-[32rem] overflow-auto rounded-lg border border-line bg-surface`}>
-        <table className="w-full table-fixed border-collapse [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line" style={{ fontSize: `${fontSize}pt` }}>
+        <table className="w-full min-w-[46rem] table-fixed border-collapse [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line" style={{ fontSize: `${fontSize}pt`, minWidth: minTableWidth }}>
           <caption className="sr-only">{data.title}</caption>
           <colgroup>
             {data.columns.map((column) => (
@@ -452,7 +617,7 @@ function PreviewTable({ data, orientation, layout }: { data: ReportPreview; orie
             <tr>{data.columns.map((column) => <th key={column.key} scope="col" className={`whitespace-normal break-words px-3 py-2 font-semibold ${numericColumns.has(column.key) ? 'text-end' : 'text-start'}`}>{column.label}</th>)}</tr>
           </thead>
           <tbody>
-            {data.rows.map((row, index) => isBandRow(row) ? (
+            {rows.map((row, index) => isBandRow(row) ? (
               <tr key={index} className={row.__level === 0 ? 'bg-brand/10' : 'bg-surface-muted/60'}>
                 <td colSpan={Math.max(data.columns.length, 1)} className="py-1.5 pe-3 font-semibold text-ink" style={{ height: rowHeightPx, paddingInlineStart: `${0.75 + row.__level * 1.25}rem` }}>
                   {row.__group === '' ? '-' : row.__group} <span className="font-normal text-ink-muted">({row.__count})</span>
@@ -460,7 +625,7 @@ function PreviewTable({ data, orientation, layout }: { data: ReportPreview; orie
               </tr>
             ) : (
               <tr key={index} className="transition-colors hover:bg-surface-muted/50" style={{ height: rowHeightPx }}>
-                {data.columns.map((column) => <PreviewCell key={column.key} value={row[column.key]} numeric={numericColumns.has(column.key)} rowHeight={rowHeightPx} />)}
+                {data.columns.map((column) => <PreviewCell key={column.key} value={row[column.key]} numeric={numericColumns.has(column.key)} rowHeight={rowHeightPx} compact={compact} />)}
               </tr>
             ))}
           </tbody>
@@ -501,10 +666,11 @@ function numericColumnKeys(data: ReportPreview): Set<string> {
 }
 
 /** Numbers align to the column end with equal-width digits; mixed Arabic/Latin text (codes, names) isolates its own direction. */
-function PreviewCell({ value, numeric, rowHeight }: { value: unknown; numeric: boolean; rowHeight: number }) {
-  if (isEmptyCell(value)) return <td className="whitespace-normal break-words px-3 py-1.5 text-ink-faint" style={{ height: rowHeight }}>-</td>;
-  if (numeric) return <td className="whitespace-normal break-words px-3 py-1.5 text-end tabular-nums text-ink" style={{ height: rowHeight }}>{String(value)}</td>;
-  return <td className="whitespace-normal break-words px-3 py-1.5 text-ink" style={{ height: rowHeight }}><bdi dir="auto">{String(value)}</bdi></td>;
+function PreviewCell({ value, numeric, rowHeight, compact }: { value: unknown; numeric: boolean; rowHeight: number; compact: boolean }) {
+  const cellClass = `whitespace-normal break-words ${compact ? 'px-2 py-0.5' : 'px-3 py-1.5'}`;
+  if (isEmptyCell(value)) return <td className={`${cellClass} text-ink-faint`} style={{ height: rowHeight }}>-</td>;
+  if (numeric) return <td className={`${cellClass} text-end tabular-nums text-ink`} style={{ height: rowHeight }}>{String(value)}</td>;
+  return <td className={`${cellClass} text-ink`} style={{ height: rowHeight }}><bdi dir="auto" className="line-clamp-2" title={String(value)}>{String(value)}</bdi></td>;
 }
 
 /** On-screen copy of the printed signature strip and footer. */
@@ -536,84 +702,138 @@ interface ReportRailProps {
   items: Array<{ resource: AnyReportResource; permission: PermissionKey; labelKey: string; descriptionKey: string }>;
   selected: AnyReportResource;
   counts: Partial<Record<AnyReportResource, number>>;
+  favorites: AnyReportResource[];
   onSelect: (resource: AnyReportResource) => void;
+  stickyTop?: number;
 }
 
 /** The report list sits immediately beside the app sidebar, before the five workspace tabs. */
-function ReportRail({ items, selected, counts, onSelect }: ReportRailProps) {
+function ReportRail({ items, selected, counts, favorites, onSelect, stickyTop }: ReportRailProps) {
   const { t, locale } = useI18n();
   const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const activeRef = useRef<HTMLButtonElement>(null);
   const needle = query.trim().toLowerCase();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+      if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === 'Escape' && document.activeElement === searchRef.current) {
+        setQuery('');
+        searchRef.current?.blur();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [selected]);
+
+  const matches = (item: ReportRailProps['items'][number]) => !needle
+    || t(item.labelKey).toLowerCase().includes(needle)
+    || t(item.descriptionKey).toLowerCase().includes(needle);
+  const favoriteItems = favorites.flatMap((resource) => {
+    const item = items.find((entry) => entry.resource === resource);
+    return item && matches(item) ? [item] : [];
+  });
   const groups = REPORT_GROUPS
     .map((group) => ({
       ...group,
       items: group.resources.flatMap((resource) => {
+        if (favorites.includes(resource)) return [];
         const item = items.find((entry) => entry.resource === resource);
-        if (!item) return [];
-        const matches = !needle
-          || t(item.labelKey).toLowerCase().includes(needle)
-          || t(item.descriptionKey).toLowerCase().includes(needle);
-        return matches ? [item] : [];
+        return item && matches(item) ? [item] : [];
       }),
     }))
     .filter((group) => group.items.length > 0);
+  const visibleCount = favoriteItems.length + groups.reduce((sum, group) => sum + group.items.length, 0);
+
+  const renderItem = (item: ReportRailProps['items'][number], pinned = false) => {
+    const Icon = REPORT_ICONS[item.resource];
+    const count = counts[item.resource];
+    const active = item.resource === selected;
+    return (
+      <button
+        key={item.resource}
+        ref={active ? activeRef : undefined}
+        type="button"
+        onClick={() => onSelect(item.resource)}
+        aria-pressed={active}
+        className={cn(
+          'relative flex w-40 shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl border px-2 py-2.5 text-center transition-colors lg:w-full lg:flex-row lg:items-center lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-start',
+          active ? 'border-brand/40 bg-brand-soft/55 shadow-sm' : 'border-transparent hover:border-line hover:bg-surface-muted/60',
+        )}
+      >
+        <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg lg:h-8 lg:w-8', active ? 'bg-surface text-brand shadow-sm' : 'bg-surface-muted text-ink-muted')}>
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 lg:flex-1">
+          <span className={cn('flex items-center justify-center gap-1 text-[10.5px] font-semibold lg:justify-start lg:text-xs', active ? 'text-brand' : 'text-ink')}>
+            <span className="max-w-[5.25rem] truncate lg:max-w-none">{t(item.labelKey)}</span>
+            {pinned && <Star className="h-3 w-3 shrink-0 fill-current text-brand" aria-hidden="true" />}
+          </span>
+          <span className="hidden truncate text-[10px] font-normal text-ink-faint lg:block">{t(item.descriptionKey)}</span>
+        </span>
+        {count !== undefined && count > 0 && (
+          <span className={cn('absolute end-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums lg:static', active ? 'bg-brand/10 text-brand' : 'bg-warning/10 text-warning')}>
+            {count.toLocaleString(intlLocale(locale))}
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
-    <aside className="print-hide min-w-0 lg:sticky lg:top-36" aria-label={t('module.reportsRailTitle')}>
-      <div className="rounded-2xl border border-line bg-surface p-3 shadow-card">
-        <div className="flex items-center justify-between gap-2">
+    <aside className="print-hide min-w-0 lg:sticky" style={stickyTop ? { top: stickyTop } : undefined} aria-label={t('module.reportsRailTitle')}>
+      <div className="rounded-2xl border border-line bg-surface shadow-card">
+        <div className="flex items-center justify-between gap-2 px-3 pt-3">
           <h2 className="text-sm font-semibold text-ink">{t('module.reportsRailTitle')}</h2>
           <span className="text-[10px] font-medium text-ink-faint">{t('module.reportsCount').replace('{count}', String(items.length))}</span>
         </div>
-        <label className="mt-2 block">
-          <span className="sr-only">{t('module.reportsRailSearch')}</span>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('module.reportsRailSearch')}
-            className="h-9 w-full rounded-lg border border-line bg-surface-muted/50 px-3 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          />
-        </label>
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-4 lg:overflow-visible lg:pb-0">
-          {groups.length === 0 && <p className="px-1 py-3 text-xs text-ink-muted">{t('module.reportsRailEmpty')}</p>}
+        <div className="px-3 pb-2 pt-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t('module.reportsRailSearch')}
+              aria-label={t('module.reportsRailSearch')}
+              className="h-9 w-full rounded-lg border border-line bg-surface-muted/50 ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+            />
+            <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface px-1 text-[9px] font-medium text-ink-faint lg:block">/</kbd>
+          </div>
+        </div>
+        <div className="flex snap-x gap-1.5 overflow-x-auto px-2 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:block lg:space-y-3 lg:overflow-visible lg:px-2 lg:pb-3">
+          {favoriteItems.length > 0 && (
+            <div className="min-w-0 shrink-0 lg:shrink">
+              <p className="mb-1 hidden items-center gap-1 px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint lg:flex">
+                <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                {t('module.reportsRailFavorites')}
+              </p>
+              <div className="flex gap-1.5 lg:block lg:space-y-1">
+                {favoriteItems.map((item) => renderItem(item, true))}
+              </div>
+            </div>
+          )}
           {groups.map((group) => (
             <div key={group.key} className="min-w-0 shrink-0 lg:shrink">
               <p className="mb-1 hidden px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint lg:block">{t(group.labelKey)}</p>
               <div className="flex gap-1.5 lg:block lg:space-y-1">
-                {group.items.map((item) => {
-                  const Icon = REPORT_ICONS[item.resource];
-                  const count = counts[item.resource];
-                  const active = item.resource === selected;
-                  return (
-                    <button
-                      key={item.resource}
-                      type="button"
-                      onClick={() => onSelect(item.resource)}
-                      aria-pressed={active}
-                      className={cn(
-                        'flex shrink-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-start transition-colors lg:w-full',
-                        active ? 'border-brand/40 bg-brand-soft/50 text-brand' : 'border-transparent text-ink hover:bg-surface-muted',
-                      )}
-                    >
-                      <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg', active ? 'bg-surface text-brand' : 'bg-surface-muted text-ink-muted')}>
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <span className="min-w-0 lg:flex-1">
-                        <span className="block whitespace-nowrap text-xs font-semibold lg:truncate">{t(item.labelKey)}</span>
-                        <span className="hidden truncate text-[10px] font-normal text-ink-faint lg:block">{t(item.descriptionKey)}</span>
-                      </span>
-                      {count !== undefined && count > 0 && (
-                        <span className="rounded-full bg-warning/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-warning">
-                          {count.toLocaleString(intlLocale(locale))}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                {group.items.map((item) => renderItem(item))}
               </div>
             </div>
           ))}
+          {visibleCount === 0 && <p className="px-1 py-3 text-xs text-ink-muted">{t('module.reportsRailEmpty')}</p>}
         </div>
+        <p className="mx-3 mb-3 mt-0 hidden border-t border-line pt-2 text-[10px] leading-5 text-ink-faint lg:block">{t('module.reportsRailHint')}</p>
       </div>
     </aside>
   );
@@ -649,6 +869,25 @@ export default function ReportsPage() {
   const [aiGenerating, setAiGenerating] = useState(false);
   const [filterForm, setFilterForm] = useState<FilterForm>(EMPTY_FILTERS);
   const [preview, setPreview] = useState<PreviewState>({ status: 'idle' });
+  const [previewDensity, setPreviewDensity] = useState<'comfortable' | 'compact'>('comfortable');
+  const [previewQuery, setPreviewQuery] = useState('');
+  const [columnQuery, setColumnQuery] = useState('');
+  const [layoutColumnQuery, setLayoutColumnQuery] = useState('');
+  const [favorites, setFavorites] = useState<AnyReportResource[]>([]);
+  const [favoritesReady, setFavoritesReady] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+  const [mountedAt, setMountedAt] = useState('');
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  // Capture the incoming deep link before any effect can rewrite the hash.
+  const [initialDeepLink] = useState<{ report: string | null; tab: WorkspaceTab | null }>(() => {
+    if (typeof window === 'undefined') return { report: null, tab: null };
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const rawTab = params.get('tab');
+    const tab: WorkspaceTab | null = rawTab === 'overview' || rawTab === 'filters' || rawTab === 'preview' || rawTab === 'layout' || rawTab === 'export' ? rawTab : null;
+    return { report: params.get('report'), tab };
+  });
+  const [deepLinkReady, setDeepLinkReady] = useState(false);
   /** Saved Report Designer values (column widths, row height, font size) for every report. */
   const [designer, setDesigner] = useState<ReportDesigner | null>(null);
   /** The live layout being edited inside this screen, before it is saved. */
@@ -667,6 +906,11 @@ export default function ReportsPage() {
   const selectedResource = availableResources.find((item) => item.resource === resource) ?? availableResources[0] ?? null;
   const designerResource = DESIGNER_RESOURCES.includes(resource) ? resource : null;
   const columnCatalog = designerResource ? (REPORT_COLUMN_CATALOG[designerResource] ?? NO_COLUMNS) : NO_COLUMNS;
+  const filteredColumnCatalog = useMemo(() => {
+    const needle = columnQuery.trim().toLowerCase();
+    if (!needle) return columnCatalog;
+    return columnCatalog.filter((option) => t(option.labelKey).toLowerCase().includes(needle) || option.key.toLowerCase().includes(needle));
+  }, [columnCatalog, columnQuery, t]);
   const filterKeys = RESOURCE_FILTERS[resource] ?? NO_FILTERS;
   const has = (key: FilterKey) => filterKeys.includes(key);
   const canPreview = (PREVIEW_RESOURCES as string[]).includes(resource);
@@ -678,10 +922,48 @@ export default function ReportsPage() {
   const canDeleteTemplates = can(PERMISSIONS.REPORT_DELETE);
   const canUseAi = can(PERMISSIONS.REPORT_VIEW) && can(PERMISSIONS.AI_USE);
   const aiResourceSupported = resource === 'assets' || resource === 'dashboard';
-  const printGeneratedAt = new Intl.DateTimeFormat(intlLocale(locale), {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date());
+  const printGeneratedAt = mountedAt || '—';
+  const isFavorite = favorites.includes(resource);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        setFavorites(parsed.filter((value): value is AnyReportResource => typeof value === 'string'));
+      }
+    } catch { /* storage unavailable */ }
+    setFavoritesReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!favoritesReady) return;
+    try { window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favorites)); } catch { /* storage unavailable */ }
+  }, [favorites, favoritesReady]);
+
+  useEffect(() => {
+    setMountedAt(new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date()));
+  }, [locale]);
+
+  useEffect(() => {
+    if (state.status !== 'success' && preview.status !== 'ready') return;
+    setLastUpdatedAt(new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit' }).format(new Date()));
+  }, [locale, preview, state.data, state.status]);
+
+  useEffect(() => {
+    const element = headerRef.current;
+    if (!element) return undefined;
+    const measure = () => setHeaderHeight(element.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [selectedResource]);
+
+  const toggleFavorite = (value: AnyReportResource) => {
+    setFavorites((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
+  };
 
   useEffect(() => {
     if (selectedResource && selectedResource.resource !== resource) setResource(selectedResource.resource);
@@ -693,22 +975,21 @@ export default function ReportsPage() {
   }, [resource]);
 
   // Deep-link the active report and tab (#report=assets&tab=layout) without a router round-trip.
+  // Wait for the permitted reports to load so an unavailable report never wins, then apply once.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const report = params.get('report');
-    if (report && availableResources.some((item) => item.resource === report)) setResource(report as AnyReportResource);
-    const tab = params.get('tab');
-    if (tab === 'overview' || tab === 'filters' || tab === 'preview' || tab === 'layout' || tab === 'export') setActiveTab(tab);
-    // Read the deep link once; later changes are written by the effect below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (deepLinkReady || availableResources.length === 0) return;
+    if (initialDeepLink.report && availableResources.some((item) => item.resource === initialDeepLink.report)) setResource(initialDeepLink.report as AnyReportResource);
+    if (initialDeepLink.tab) setActiveTab(initialDeepLink.tab);
+    setDeepLinkReady(true);
+  }, [availableResources, deepLinkReady, initialDeepLink]);
 
   useEffect(() => {
+    if (!deepLinkReady) return;
     const params = new URLSearchParams();
     params.set('report', resource);
     params.set('tab', activeTab);
     window.history.replaceState(null, '', `#${params.toString()}`);
-  }, [activeTab, resource]);
+  }, [activeTab, deepLinkReady, resource]);
 
   // The filter lists are loaded once, the first time a report that uses them is opened.
   const needsReferences = filterKeys.some((key) => key !== 'days') && can(PERMISSIONS.EXPORT_ASSETS);
@@ -813,6 +1094,11 @@ export default function ReportsPage() {
     () => computeLayoutPercents(layoutColumns.map((column) => column.key), layout.widths),
     [layoutColumns, layout.widths],
   );
+  const visibleLayoutColumns = useMemo(() => {
+    const query = layoutColumnQuery.trim().toLocaleLowerCase();
+    if (!query) return layoutColumns;
+    return layoutColumns.filter((column) => column.label.toLocaleLowerCase().includes(query));
+  }, [layoutColumns, layoutColumnQuery]);
 
   const setColumnWidth = (key: string, text: string) => {
     const digits = text.replace(/[^0-9]/g, '').slice(0, 2);
@@ -1094,9 +1380,9 @@ export default function ReportsPage() {
     setPreview({ status: 'idle' });
   };
 
-  const viewReport = async () => {
+  const viewReport = async (goToPreview = true) => {
     if (!canPreview) return;
-    setActiveTab('preview');
+    if (goToPreview) setActiveTab('preview');
     setPreview({ status: 'loading' });
     try {
       const data = await getReportPreview(resource as ReportCenterResource, { filters: buildFilters(), ...buildDefinition(), orientation });
@@ -1113,7 +1399,19 @@ export default function ReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dqOpenCount]);
 
+  // Deep links and report switches that land on the preview tab should show data without an extra click.
+  useEffect(() => {
+    if (activeTab !== 'preview' || !canPreview || preview.status !== 'idle') return;
+    void viewReport();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, resource, preview.status]);
+
   /** Selecting another report keeps the current tab when it still makes sense. */
+  const changeTab = (next: WorkspaceTab) => {
+    setActiveTab(next);
+    if (next === 'preview' && canPreview && preview.status === 'idle') void viewReport();
+  };
+
   const selectReport = (next: AnyReportResource) => {
     if (next === resource) return;
     setResource(next);
@@ -1216,16 +1514,33 @@ export default function ReportsPage() {
           <FileSearch className="h-4 w-4" aria-hidden="true" />
           {t('module.reportsTabPreview')}
           {preview.status === 'loading' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" aria-hidden="true" />}
+          {preview.status === 'ready' && preview.data.total > 0 && (
+            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{preview.data.total.toLocaleString(intlLocale(locale))}</span>
+          )}
         </span>
       ),
     },
     {
       id: 'layout',
-      label: <span className="inline-flex items-center gap-2"><Columns3 className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabLayout')}</span>,
+      label: (
+        <span className="inline-flex items-center gap-2">
+          <Columns3 className="h-4 w-4" aria-hidden="true" />
+          {t('module.reportsTabLayout')}
+          {designerResource && selectedColumns.length > 0 && (
+            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{selectedColumns.length}</span>
+          )}
+        </span>
+      ),
     },
     {
       id: 'export',
-      label: <span className="inline-flex items-center gap-2"><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</span>,
+      label: (
+        <span className="inline-flex items-center gap-2">
+          <Download className="h-4 w-4" aria-hidden="true" />
+          {t('module.reportsTabExport')}
+          <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold uppercase text-ink-muted">{format}</span>
+        </span>
+      ),
     },
   ];
 
@@ -1236,6 +1551,41 @@ export default function ReportsPage() {
   }
 
   const exportFileName = `${resource}-report-${new Date().toISOString().slice(0, 10)}.${format}`;
+  const recordCount = reportCounts[resource];
+  const railStickyTop = headerHeight > 0 ? headerHeight + 12 : undefined;
+
+  const openPreview = () => {
+    setActiveTab('preview');
+    if (canPreview && preview.status === 'idle') void viewReport();
+  };
+
+  const openAiSummary = () => {
+    setActiveTab('overview');
+    if (canUseAi && aiResourceSupported && !aiSummary && !aiGenerating) void generateAiSummary();
+  };
+
+  const copyReportLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success(t('module.reportsHeaderLinkCopied'));
+    } catch {
+      toast.error(t('common.error'), t('module.reportsHeaderCopyLink'));
+    }
+  };
+
+  const headerMenuItems: ActionItem[] = [
+    { key: 'refresh', label: t('module.reportsHeaderRefresh'), icon: RefreshCw, onClick: () => state.reload() },
+    {
+      key: 'rail',
+      label: railCollapsed ? t('module.reportsHeaderShowRail') : t('module.reportsHeaderHideRail'),
+      icon: railCollapsed ? PanelLeftOpen : PanelLeftClose,
+      onClick: () => setRailCollapsed((value) => !value),
+    },
+    { key: 'link', label: t('module.reportsHeaderCopyLink'), icon: Link2, onClick: () => void copyReportLink() },
+    ...(activeFilterCount > 0
+      ? [{ key: 'clear', label: t('module.reportsClearFilters'), icon: RotateCcw, onClick: resetFilters }]
+      : []),
+  ];
 
   return (
     <div className="reports-page">
@@ -1251,44 +1601,70 @@ export default function ReportsPage() {
         </Card>
       ) : (
         <>
-          <header className="print-hide sticky top-0 z-30 -mx-4 -mt-4 mb-4 border-b border-line bg-surface-raised/95 px-4 py-3 backdrop-blur md:-mx-5 md:-mt-5 md:px-5 lg:-mx-6 lg:-mt-6 lg:px-6 xl:-mx-8 xl:-mt-8 xl:px-8">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint">{t('module.reportsWorkspace')}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <h1 className="truncate text-xl font-semibold tracking-tight text-ink md:text-2xl">{t(selectedResource.labelKey)}</h1>
-                  <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold', canPreview ? 'border-success/30 bg-success/10 text-success' : 'border-line bg-surface-muted text-ink-muted')}>
-                    <span className={cn('h-1.5 w-1.5 rounded-full', canPreview ? 'bg-success' : 'bg-ink-faint')} aria-hidden="true" />
-                    {canPreview ? t('module.reportsHeaderReady') : t('module.reportsHeaderExportOnly')}
-                  </span>
+          <header ref={headerRef} className="print-hide sticky top-0 z-30 -mx-4 -mt-4 mb-3 border-b border-line/70 bg-surface-raised/85 px-4 py-3 backdrop-blur-md md:-mx-5 md:-mt-5 md:px-5 lg:-mx-6 lg:-mt-6 lg:px-6 xl:-mx-8 xl:-mt-8 xl:px-8">
+            <div className="rounded-2xl border border-line bg-surface p-3.5 shadow-card md:p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-faint">{t('module.reportsHeaderEyebrow')}</p>
+                    <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold', canPreview ? 'border-success/30 bg-success/10 text-success' : 'border-line bg-surface-muted text-ink-muted')}>
+                      <span className={cn('h-1.5 w-1.5 rounded-full', canPreview ? 'bg-success' : 'bg-ink-faint')} aria-hidden="true" />
+                      {canPreview ? t('module.reportsHeaderReady') : t('module.reportsHeaderExportOnly')}
+                    </span>
+                    {activeFilterCount > 0 && (
+                      <span className="rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-[10px] font-semibold text-brand">
+                        {t('module.reportsHeaderMetaFilters').replace('{count}', String(activeFilterCount))}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex min-w-0 items-center gap-1.5">
+                    <h1 className="truncate text-xl font-semibold tracking-tight text-ink md:text-2xl">{t(selectedResource.labelKey)}</h1>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(resource)}
+                      aria-pressed={isFavorite}
+                      title={isFavorite ? t('module.reportsHeaderUnfavorite') : t('module.reportsHeaderFavorite')}
+                      aria-label={isFavorite ? t('module.reportsHeaderUnfavorite') : t('module.reportsHeaderFavorite')}
+                      className={cn(
+                        'grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition-colors',
+                        isFavorite ? 'border-brand/30 bg-brand-soft text-brand' : 'border-transparent text-ink-faint hover:border-line hover:bg-surface-muted hover:text-ink',
+                      )}
+                    >
+                      <Star className={cn('h-4 w-4', isFavorite && 'fill-current')} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <p className="mt-1 hidden truncate text-xs text-ink-muted xl:block" title={t(selectedResource.descriptionKey)}>{t(selectedResource.descriptionKey)}</p>
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-muted">
+                    {recordCount !== undefined && (
+                      <>
+                        <span className="font-medium text-ink">{t('module.reportsHeaderMetaRecords').replace('{count}', recordCount.toLocaleString(intlLocale(locale)))}</span>
+                        <span className="text-ink-faint" aria-hidden="true">·</span>
+                      </>
+                    )}
+                    <span>{lastUpdatedAt ? t('module.reportsHeaderMetaUpdated').replace('{time}', lastUpdatedAt) : t('module.reportsHeaderReady')}</span>
+                    <span className="text-ink-faint" aria-hidden="true">·</span>
+                    <span>{activeFilterCount > 0 ? t('module.reportsHeaderMetaFilters').replace('{count}', String(activeFilterCount)) : t('module.reportsHeaderAllData')}</span>
+                  </p>
                 </div>
-                <p className="mt-1 max-w-3xl text-xs text-ink-muted">{t(selectedResource.descriptionKey)}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {filterChips.slice(0, 3).map((chip) => (
-                    <span key={chip} className="max-w-[18rem] truncate rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-muted" title={chip}>{chip}</span>
-                  ))}
-                  {filterChips.length > 3 && (
-                    <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-muted">+{filterChips.length - 3}</span>
-                  )}
-                  {filterChips.length === 0 && (
-                    <span className="rounded-full border border-dashed border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-faint">{t('module.reportsHeaderAllData')}</span>
-                  )}
+                <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:justify-end">
+                  <Button variant="primary" size="sm" onClick={openPreview} disabled={!canPreview} title={canPreview ? t('module.reportsHeaderPreview') : t('module.reportsNoPreview')} aria-label={t('module.reportsHeaderPreview')}>
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">{t('module.reportsHeaderPreview')}</span>
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setActiveTab('layout')} title={t('module.reportsHeaderLayout')} aria-label={t('module.reportsHeaderLayout')}>
+                    <Columns3 className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden md:inline">{t('module.reportsHeaderLayout')}</span>
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setActiveTab('export')} title={t('module.reportsHeaderExport')} aria-label={t('module.reportsHeaderExport')}>
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden md:inline">{t('module.reportsHeaderExport')}</span>
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={openAiSummary} disabled={!canUseAi || !aiResourceSupported} title={!canUseAi ? t('module.reportsAiDisabled') : t('module.reportsHeaderAi')} aria-label={t('module.reportsHeaderAi')}>
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden xl:inline">{t('module.reportsHeaderAi')}</span>
+                  </Button>
+                  <ActionMenu items={headerMenuItems} triggerLabel={t('module.reportsHeaderMore')} />
                 </div>
-              </div>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" onClick={state.reload} loading={state.status === 'loading'} title={t('module.reportsHeaderRefresh')} aria-label={t('module.reportsHeaderRefresh')}>
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="hidden lg:inline-flex"
-                  onClick={() => setRailCollapsed((value) => !value)}
-                  title={railCollapsed ? t('module.reportsHeaderShowRail') : t('module.reportsHeaderHideRail')}
-                  aria-label={railCollapsed ? t('module.reportsHeaderShowRail') : t('module.reportsHeaderHideRail')}
-                >
-                  {railCollapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
-                </Button>
               </div>
             </div>
           </header>
@@ -1313,74 +1689,55 @@ export default function ReportsPage() {
             </div>
           </section>
 
-          <div className={cn('print-hide mt-4 grid items-start gap-4', railCollapsed ? 'lg:grid-cols-1' : 'lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]')}>
-            {!railCollapsed && <ReportRail items={availableResources} selected={resource} counts={reportCounts} onSelect={selectReport} />}
+          <div className={cn('print-hide grid items-start gap-3', railCollapsed ? 'lg:grid-cols-1' : 'lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]')}>
+            {!railCollapsed && <ReportRail items={availableResources} selected={resource} counts={reportCounts} favorites={favorites} onSelect={selectReport} stickyTop={railStickyTop} />}
 
             <div className="min-w-0">
               <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
                 <div className="px-2 pt-1">
-                  <Tabs items={workspaceTabs} value={activeTab} onChange={setActiveTab} />
+                  <Tabs items={workspaceTabs} value={activeTab} onChange={changeTab} scrollable className="border-b-0" />
                 </div>
-                <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="p-3 md:p-4 xl:p-5">
+                <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="border-t border-line p-3 md:p-4">
                   {activeTab === 'overview' && (
                     <AsyncBoundary state={state}>
                       {(data) => {
-                        const activeRate = data.total_assets > 0 ? Math.round((data.active_assets / data.total_assets) * 100) : 0;
-                        const assignedRate = data.total_assets > 0 ? Math.round((data.assigned_assets / data.total_assets) * 100) : 0;
+                        const total = data.total_assets;
+                        const activeRate = total > 0 ? Math.round((data.active_assets / total) * 100) : 0;
+                        const assignedRate = total > 0 ? Math.round((data.assigned_assets / total) * 100) : 0;
+                        const locationCount = data.by_location.length;
+                        const missingEssentials = dqCounts?.['dq-missing-fields'] ?? 0;
+                        const dataHealth = total > 0 ? Math.max(0, Math.round(((total - Math.min(missingEssentials, total)) / total) * 100)) : 100;
+                        const ofTotal = (percent: number) => t('module.reportsKpiOfTotal').replace('{percent}', String(percent));
+                        const quickActions = [
+                          { key: 'preview', label: t('module.reportsQuickPreview'), description: t('module.reportsQuickPreviewDesc'), icon: Eye, onClick: openPreview },
+                          { key: 'layout', label: t('module.reportsQuickLayout'), description: t('module.reportsQuickLayoutDesc'), icon: Columns3, onClick: () => setActiveTab('layout') },
+                          { key: 'export', label: t('module.reportsQuickExport'), description: t('module.reportsQuickExportDesc'), icon: Download, onClick: () => setActiveTab('export') },
+                        ];
                         return (
-                          <div className="space-y-4">
-                            <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-                              <KpiCard label={t('module.reportsTotal')} value={data.total_assets.toLocaleString(intlLocale(locale))} icon={Layers3} tone="info" />
-                              <KpiCard label={t('module.reportsActive')} value={data.active_assets.toLocaleString(intlLocale(locale))} icon={CircleCheckBig} tone="success" />
-                              <KpiCard label={t('assetDashboard.assigned')} value={data.assigned_assets.toLocaleString(intlLocale(locale))} icon={Users} tone="brand" />
-                              <KpiCard label={t('assetDashboard.maintenance')} value={data.maintenance_assets.toLocaleString(intlLocale(locale))} icon={Wrench} tone="warning" />
-                              <KpiCard label={t('assetDashboard.disposed')} value={data.disposed_assets.toLocaleString(intlLocale(locale))} icon={PackageCheck} tone="danger" />
-                              <KpiCard label={t('assetDashboard.archived')} value={data.archived_assets.toLocaleString(intlLocale(locale))} icon={Archive} tone="neutral" />
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
+                              <WorkspaceKpi label={t('module.reportsTotal')} value={total.toLocaleString(intlLocale(locale))} meta={t('module.reportsKpiAllRecords')} icon={Layers3} tone="brand" />
+                              <WorkspaceKpi label={t('module.reportsActive')} value={data.active_assets.toLocaleString(intlLocale(locale))} meta={ofTotal(activeRate)} icon={CircleCheckBig} tone="success" />
+                              <WorkspaceKpi label={t('assetDashboard.assigned')} value={data.assigned_assets.toLocaleString(intlLocale(locale))} meta={ofTotal(assignedRate)} icon={Users} tone="info" />
+                              <WorkspaceKpi label={t('module.reportsKpiLocations')} value={locationCount.toLocaleString(intlLocale(locale))} meta={t('module.reportsKpiLocationsMeta').replace('{count}', String(locationCount))} icon={MapPin} tone="warning" />
                             </div>
 
-                            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)]">
-                              <div className="space-y-4">
-                                <Card className="border-info/20 bg-gradient-to-br from-info/5 via-surface to-surface" aria-live="polite">
-                                  <CardBody className="space-y-3">
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
-                                      <div className="flex items-start gap-3">
-                                        <span className="rounded-xl bg-info/10 p-2.5 text-info"><BrainCircuit className="h-5 w-5" aria-hidden="true" /></span>
-                                        <div>
-                                          <p className="font-semibold text-ink">{t('module.reportsAiTitle')}</p>
-                                          <p className="mt-1 text-xs text-ink-muted">{t('module.reportsAiDescription')}</p>
-                                        </div>
-                                      </div>
-                                      <Button variant="secondary" size="sm" onClick={() => void generateAiSummary()} loading={aiGenerating} disabled={!canUseAi || !aiResourceSupported} title={!canUseAi ? t('module.reportsAiDisabled') : undefined}>
-                                        <BrainCircuit className="h-4 w-4" aria-hidden="true" />
-                                        {aiGenerating ? t('module.reportsAiGenerating') : t('module.reportsAiGenerate')}
-                                      </Button>
-                                    </div>
-                                    {!canUseAi ? (
-                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiDisabled')}</p>
-                                    ) : !aiResourceSupported ? (
-                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiUnavailable')}</p>
-                                    ) : aiSummary ? (
-                                      <div className="space-y-3">
-                                        <div className="rounded-xl border border-info/20 bg-info/5 p-3">
-                                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                            <span className="text-xs font-semibold text-info">{aiSummary.source === 'llm' ? t('module.reportsAiLlm') : t('module.reportsAiDeterministic')}</span>
-                                            <span className="text-xs text-ink-muted">{t('module.reportsAiConfidence')}: {Math.round(aiSummary.confidence * 100).toLocaleString(intlLocale(locale))}%</span>
-                                          </div>
-                                          <p className="text-sm leading-7 text-ink">{aiSummary.summary}</p>
-                                        </div>
-                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiFindings')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.key_findings.map((item, index) => <li key={`finding-${index}`} className="rounded-lg bg-surface-muted/50 px-2 py-1.5">{item}</li>)}</ul></div>
-                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiWarnings')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.warnings.length > 0 ? aiSummary.warnings.map((item, index) => <li key={`warning-${index}`} className="rounded-lg bg-warning/10 px-2 py-1.5">{item}</li>) : <li className="rounded-lg bg-surface-muted/50 px-2 py-1.5">—</li>}</ul></div>
-                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiEvidence')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.evidence.map((item, index) => <li key={`evidence-${index}`} className="rounded-lg bg-surface-muted/50 px-2 py-1.5 font-mono">{item}</li>)}</ul></div>
-                                        </div>
-                                      </div>
-                                    ) : (
-                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiUnavailable')}</p>
-                                    )}
-                                  </CardBody>
-                                </Card>
+                            <div className="grid grid-cols-3 gap-2.5">
+                              <WorkspaceKpi compact label={t('assetDashboard.maintenance')} value={data.maintenance_assets.toLocaleString(intlLocale(locale))} meta={t('module.reportsOtherStates')} icon={Wrench} tone="warning" />
+                              <WorkspaceKpi compact label={t('assetDashboard.disposed')} value={data.disposed_assets.toLocaleString(intlLocale(locale))} meta={t('module.reportsOtherStates')} icon={PackageCheck} tone="danger" />
+                              <WorkspaceKpi compact label={t('assetDashboard.archived')} value={data.archived_assets.toLocaleString(intlLocale(locale))} meta={t('module.reportsOtherStates')} icon={Archive} tone="neutral" />
+                            </div>
 
-                                <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(17rem,0.8fr)]">
+                              <div className="space-y-3">
+                                <LifecyclePanel
+                                  title={t('module.reportsStatusDistribution')}
+                                  subtitle={t('module.reportsStatusDistributionDesc').replace('{total}', total.toLocaleString(intlLocale(locale)))}
+                                  buckets={data.lifecycle_distribution}
+                                  emptyLabel={t('states.emptyDescription')}
+                                />
+
+                                <div className="grid gap-3 sm:grid-cols-2">
                                   <DistributionPanel
                                     title={t('assetDashboard.byCategory')}
                                     subtitle={t('assetDashboard.currentStateMix')}
@@ -1398,34 +1755,115 @@ export default function ReportsPage() {
                                 </div>
                               </div>
 
-                              <div className="space-y-4">
-                                <LifecyclePanel
-                                  title={t('assetDashboard.lifecycleDistribution')}
-                                  subtitle={t('assetDashboard.distribution')}
-                                  buckets={data.lifecycle_distribution}
-                                  emptyLabel={t('states.emptyDescription')}
-                                />
+                              <div className="space-y-3">
+                                <Card className={dataHealth >= 70 ? 'border-success/20' : 'border-warning/30'}>
+                                  <CardBody className="flex items-center gap-3.5">
+                                    <div
+                                      className="relative grid h-[5.5rem] w-[5.5rem] shrink-0 place-items-center rounded-full"
+                                      style={{ background: `conic-gradient(rgb(var(${dataHealth >= 70 ? '--ax-success' : '--ax-warning'})) ${dataHealth * 3.6}deg, rgb(var(--ax-surface-muted)) 0deg)` }}
+                                      role="img"
+                                      aria-label={`${t('module.reportsDataHealth')}: ${dataHealth}%`}
+                                    >
+                                      <div className="grid h-[4.25rem] w-[4.25rem] place-items-center rounded-full bg-surface text-center">
+                                        <div>
+                                          <p className="text-lg font-bold tabular-nums text-ink">{dataHealth}%</p>
+                                          <p className="text-[9px] text-ink-faint">{t('module.reportsDataHealth')}</p>
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="flex items-center gap-1.5 text-sm font-semibold text-ink"><Gauge className={cn('h-4 w-4', dataHealth >= 70 ? 'text-success' : 'text-warning')} aria-hidden="true" />{t('module.reportsDataHealth')}</p>
+                                      <p className="mt-1 text-xs text-ink-muted">{t('module.reportsDataHealthDesc')}</p>
+                                      {missingEssentials > 0 ? (
+                                        <button type="button" onClick={() => selectReport('dq-missing-fields')} className="mt-2 text-start text-xs font-semibold text-brand hover:underline">
+                                          {t('module.reportsDataHealthIssues').replace('{count}', missingEssentials.toLocaleString(intlLocale(locale)))}
+                                        </button>
+                                      ) : (
+                                        <p className="mt-2 text-xs font-medium text-success">{t('module.reportsDataHealthGood')}</p>
+                                      )}
+                                    </div>
+                                  </CardBody>
+                                </Card>
+
+                                <Card className="border-brand/20 bg-gradient-to-br from-brand-soft/60 via-surface to-surface" aria-live="polite">
+                                  <CardBody className="space-y-3">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                      <div className="flex items-start gap-3">
+                                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface text-brand shadow-sm"><BrainCircuit className="h-5 w-5" aria-hidden="true" /></span>
+                                        <div>
+                                          <p className="font-semibold text-ink">{t('module.reportsAiTitle')}</p>
+                                          <p className="mt-1 text-xs text-ink-muted">{t('module.reportsAiDescription')}</p>
+                                        </div>
+                                      </div>
+                                      <Button variant="secondary" size="sm" onClick={() => void generateAiSummary()} loading={aiGenerating} disabled={!canUseAi || !aiResourceSupported} title={!canUseAi ? t('module.reportsAiDisabled') : undefined}>
+                                        <BrainCircuit className="h-4 w-4" aria-hidden="true" />
+                                        {aiGenerating ? t('module.reportsAiGenerating') : t('module.reportsAiGenerate')}
+                                      </Button>
+                                    </div>
+                                    {!canUseAi ? (
+                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiDisabled')}</p>
+                                    ) : !aiResourceSupported ? (
+                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiUnavailable')}</p>
+                                    ) : aiSummary ? (
+                                      <div className="space-y-3">
+                                        <div className="rounded-xl border border-brand/20 bg-surface/80 p-3">
+                                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-brand">{aiSummary.source === 'llm' ? t('module.reportsAiLlm') : t('module.reportsAiDeterministic')}</span>
+                                            <span className="text-xs text-ink-muted">{t('module.reportsAiConfidence')}: {Math.round(aiSummary.confidence * 100).toLocaleString(intlLocale(locale))}%</span>
+                                          </div>
+                                          <p className="text-sm leading-7 text-ink">{aiSummary.summary}</p>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiFindings')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.key_findings.map((item, index) => <li key={`finding-${index}`} className="rounded-lg bg-surface/70 px-2 py-1.5">{item}</li>)}</ul></div>
+                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiWarnings')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.warnings.length > 0 ? aiSummary.warnings.map((item, index) => <li key={`warning-${index}`} className="rounded-lg bg-warning/10 px-2 py-1.5">{item}</li>) : <li className="rounded-lg bg-surface/70 px-2 py-1.5">—</li>}</ul></div>
+                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiEvidence')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.evidence.map((item, index) => <li key={`evidence-${index}`} className="rounded-lg bg-surface/70 px-2 py-1.5 font-mono">{item}</li>)}</ul></div>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiUnavailable')}</p>
+                                    )}
+                                  </CardBody>
+                                </Card>
 
                                 <Card>
-                                  <CardHeader title={t('module.reportsExportSummary')} />
-                                  <CardBody className="space-y-3">
-                                    <dl className="space-y-2 text-xs">
-                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsResource')}</dt><dd className="truncate font-medium text-ink">{t(selectedResource.labelKey)}</dd></div>
-                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsFormat')}</dt><dd className="font-medium text-ink">{t(`module.reportsFormat.${format}`)}</dd></div>
-                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsOrientation')}</dt><dd className="font-medium text-ink">{t(`module.reportsOrientation.${orientation}`)}</dd></div>
-                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsExportFilters')}</dt><dd className="font-medium text-ink">{activeFilterCount}</dd></div>
-                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsSelectedColumns')}</dt><dd className="font-medium text-ink">{designerResource ? selectedColumns.length : '—'}</dd></div>
-                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsLimit')}</dt><dd className="font-medium text-ink">{Number(limit || 0).toLocaleString(intlLocale(locale))}</dd></div>
-                                    </dl>
-                                    <p className="text-[11px] text-ink-faint">{activeRate}% {t('module.reportsActive').toLowerCase()} · {assignedRate}% {t('assetDashboard.assigned').toLowerCase()}</p>
-                                    <div className="flex flex-wrap gap-2">
-                                      <Button size="sm" variant="secondary" onClick={() => setActiveTab('filters')}><ListFilter className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabFilters')}</Button>
-                                      <Button size="sm" variant="primary" onClick={() => void viewReport()} loading={preview.status === 'loading'} disabled={!canPreview}><FileSearch className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabPreview')}</Button>
-                                    </div>
+                                  <CardHeader title={t('module.reportsQuickActions')} />
+                                  <CardBody className="space-y-1 p-2 pt-0">
+                                    {quickActions.map((action) => {
+                                      const Icon = action.icon;
+                                      return (
+                                        <button
+                                          key={action.key}
+                                          type="button"
+                                          onClick={action.onClick}
+                                          className="flex w-full items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-2 text-start transition-colors hover:border-line hover:bg-surface-muted/60"
+                                        >
+                                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon className="h-4 w-4" aria-hidden="true" /></span>
+                                          <span className="min-w-0 flex-1">
+                                            <span className="block text-xs font-semibold text-ink">{action.label}</span>
+                                            <span className="block truncate text-[10px] text-ink-faint">{action.description}</span>
+                                          </span>
+                                          <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-ink-faint ltr:rotate-180" aria-hidden="true" />
+                                        </button>
+                                      );
+                                    })}
                                   </CardBody>
                                 </Card>
                               </div>
                             </div>
+
+                            {missingEssentials > 0 && (
+                              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
+                                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-warning/10 text-warning"><TriangleAlert className="h-4 w-4" aria-hidden="true" /></span>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-semibold text-ink">{t('module.reportsDqCalloutTitle')}</p>
+                                  <p className="mt-0.5 text-xs text-ink-muted">{t('module.reportsDqCalloutDesc').replace('{count}', missingEssentials.toLocaleString(intlLocale(locale)))}</p>
+                                </div>
+                                <Button variant="secondary" size="sm" onClick={() => selectReport('dq-missing-fields')}>
+                                  {t('module.reportsDqOpen')}
+                                  <ChevronLeft className="h-3.5 w-3.5 ltr:rotate-180" aria-hidden="true" />
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         );
                       }}
@@ -1601,7 +2039,31 @@ export default function ReportsPage() {
                             <RefreshCw className="h-4 w-4" aria-hidden="true" /> {t('module.reportsPreviewRefresh')}
                           </Button>
                         </div>
-                        <ReportPreviewCard state={preview} orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation} onRetry={() => void viewReport()} layout={layout} />
+                        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-muted/30 p-2">
+                          <div className="relative min-w-[12rem] flex-1">
+                            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
+                            <input
+                              value={previewQuery}
+                              onChange={(event) => setPreviewQuery(event.target.value)}
+                              placeholder={t('module.reportsPreviewSearch')}
+                              aria-label={t('module.reportsPreviewSearch')}
+                              className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-3 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-semibold text-ink-faint">{t('module.reportsPreviewDensity')}</span>
+                            <SegmentedControl
+                              ariaLabel={t('module.reportsPreviewDensity')}
+                              value={previewDensity}
+                              onChange={setPreviewDensity}
+                              options={[
+                                { value: 'comfortable', label: t('module.reportsPreviewComfortable') },
+                                { value: 'compact', label: t('module.reportsPreviewCompact') },
+                              ]}
+                            />
+                          </div>
+                        </div>
+                        <ReportPreviewCard state={preview} orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation} onRetry={() => void viewReport()} layout={layout} density={previewDensity} rowQuery={previewQuery} />
                       </div>
                     )
                   )}
@@ -1648,7 +2110,7 @@ export default function ReportsPage() {
                                   </div>
                                   <div className="flex flex-wrap items-center gap-2">
                                     {preview.status !== 'ready' && (
-                                      <Button variant="secondary" size="sm" onClick={() => void viewReport()} disabled={!canPreview}>
+                                      <Button variant="secondary" size="sm" onClick={() => void viewReport(false)} disabled={!canPreview}>
                                         <Eye className="h-4 w-4" aria-hidden="true" /> {t('module.reportsLivePreview')}
                                       </Button>
                                     )}
@@ -1666,111 +2128,164 @@ export default function ReportsPage() {
                                   <p className="rounded-lg border border-dashed border-line bg-surface px-3 py-2 text-xs text-ink-muted">{t('module.reportsLiveHint')}</p>
                                 )}
 
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                  <Field
-                                    label={t('module.reportsLiveRowHeight')}
-                                    hint={t('module.reportsLiveRowHeightHint').replace('{min}', String(MIN_ROW_HEIGHT_POINTS)).replace('{max}', String(MAX_ROW_HEIGHT_POINTS))}
-                                  >
-                                    <Input
-                                      type="number"
-                                      min={MIN_ROW_HEIGHT_POINTS}
-                                      max={MAX_ROW_HEIGHT_POINTS}
-                                      value={layout.rowHeight}
-                                      disabled={!canEditDesigner}
-                                      onChange={(event) => {
-                                        const value = Number(event.target.value);
-                                        if (!Number.isFinite(value)) return;
-                                        setLayout((current) => ({ ...current, rowHeight: Math.min(MAX_ROW_HEIGHT_POINTS, Math.max(MIN_ROW_HEIGHT_POINTS, Math.round(value))) }));
-                                      }}
-                                    />
-                                  </Field>
-                                  <Field
-                                    label={t('module.reportsLiveFontSize')}
-                                    hint={t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}
-                                  >
-                                    <Input
-                                      type="number"
-                                      min={MIN_FONT_SIZE}
-                                      max={MAX_FONT_SIZE}
-                                      value={layout.fontSize}
-                                      disabled={!canEditDesigner}
-                                      onChange={(event) => {
-                                        const value = Number(event.target.value);
-                                        if (!Number.isFinite(value)) return;
-                                        setLayout((current) => ({ ...current, fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) }));
-                                      }}
-                                    />
-                                  </Field>
-                                </div>
+                                <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+                                  <div className="space-y-3">
+                                    <div>
+                                      <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsOrientation')}</p>
+                                      <SegmentedControl
+                                        ariaLabel={t('module.reportsOrientation')}
+                                        value={orientation}
+                                        onChange={setOrientation}
+                                        options={REPORT_ORIENTATIONS.map((item) => ({ value: item, label: t(`module.reportsOrientation.${item}`) }))}
+                                      />
+                                    </div>
 
-                                <div>
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <p className="text-xs font-semibold text-ink">{t('module.reportsLiveWidths')}</p>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="text-[11px] text-ink-muted">{t('module.reportsLiveWidthsHint')}</span>
-                                      {canEditDesigner && (
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1">
+                                      <LayoutSlider
+                                        label={t('module.reportsLiveRowHeight')}
+                                        value={layout.rowHeight}
+                                        min={MIN_ROW_HEIGHT_POINTS}
+                                        max={MAX_ROW_HEIGHT_POINTS}
+                                        step={2}
+                                        unit="pt"
+                                        disabled={!canEditDesigner}
+                                        hint={t('module.reportsLiveRowHeightHint').replace('{min}', String(MIN_ROW_HEIGHT_POINTS)).replace('{max}', String(MAX_ROW_HEIGHT_POINTS))}
+                                        onChange={(value) => setLayout((current) => ({ ...current, rowHeight: Math.min(MAX_ROW_HEIGHT_POINTS, Math.max(MIN_ROW_HEIGHT_POINTS, Math.round(value))) }))}
+                                      />
+                                      <LayoutSlider
+                                        label={t('module.reportsLiveFontSize')}
+                                        value={layout.fontSize}
+                                        min={MIN_FONT_SIZE}
+                                        max={MAX_FONT_SIZE}
+                                        step={1}
+                                        unit="pt"
+                                        disabled={!canEditDesigner}
+                                        hint={t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}
+                                        onChange={(value) => setLayout((current) => ({ ...current, fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) }))}
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="text-xs font-semibold text-ink">{t('module.reportsLiveWidths')}</p>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="text-[11px] text-ink-muted">{t('module.reportsLiveWidthsHint')}</span>
+                                          {canEditDesigner && (
+                                            <>
+                                              <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>{t('module.reportsLiveWidthReset')}</Button>
+                                              <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                disabled={layoutColumns.length === 0}
+                                                onClick={() => setLayout((current) => ({
+                                                  ...current,
+                                                  widths: Object.fromEntries(layoutColumns.map((column) => [column.key, Math.round((100 / layoutColumns.length) * 10) / 10])),
+                                                }))}
+                                              >
+                                                {t('module.reportsLiveWidthEqual')}
+                                              </Button>
+                                              <Button variant="ghost" size="sm" onClick={() => setLayout(DEFAULT_LAYOUT)}>{t('module.reportsLiveResetAll')}</Button>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+                                      {layoutColumns.length === 0 ? (
+                                        <p className="mt-2 rounded-lg border border-dashed border-line bg-surface px-3 py-3 text-center text-xs text-ink-muted">{t('module.reportsNoColumns')}</p>
+                                      ) : (
                                         <>
-                                          <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>{t('module.reportsLiveWidthReset')}</Button>
-                                          <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            disabled={layoutColumns.length === 0}
-                                            onClick={() => setLayout((current) => ({
-                                              ...current,
-                                              widths: Object.fromEntries(layoutColumns.map((column) => [column.key, Math.round((100 / layoutColumns.length) * 10) / 10])),
-                                            }))}
-                                          >
-                                            {t('module.reportsLiveWidthEqual')}
-                                          </Button>
-                                          <Button variant="ghost" size="sm" onClick={() => setLayout(DEFAULT_LAYOUT)}>{t('module.reportsLiveResetAll')}</Button>
+                                          <div className="relative mt-2">
+                                            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
+                                            <input
+                                              value={layoutColumnQuery}
+                                              onChange={(event) => setLayoutColumnQuery(event.target.value)}
+                                              placeholder={t('module.reportsColumnSearch')}
+                                              aria-label={t('module.reportsColumnSearch')}
+                                              className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                                            />
+                                            {layoutColumnQuery && (
+                                              <button type="button" onClick={() => setLayoutColumnQuery('')} aria-label={t('common.close')} className="absolute end-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-ink-faint hover:bg-surface-muted hover:text-ink">
+                                                <X className="h-3 w-3" aria-hidden="true" />
+                                              </button>
+                                            )}
+                                          </div>
+                                          <div ref={widthBarRef} className="mt-2 flex h-10 w-full select-none overflow-hidden rounded-lg border border-line bg-surface">
+                                            {layoutColumns.map((column, index) => (
+                                              <div key={column.key} className="relative flex min-w-0 items-center justify-center border-e border-line last:border-e-0" style={{ width: `${layoutPercents[index] ?? 0}%` }}>
+                                                <span className="truncate px-1 text-[10px] font-medium text-ink-muted" title={column.label}>{column.label}</span>
+                                                {index < layoutColumns.length - 1 && canEditDesigner && (
+                                                  <button
+                                                    type="button"
+                                                    role="separator"
+                                                    aria-orientation="vertical"
+                                                    aria-label={`${column.label} — ${t('module.reportsLiveWidths')}`}
+                                                    className={`absolute top-0 z-10 h-full w-3 cursor-col-resize transition-colors hover:bg-brand/30 ${draggingDivider === index ? 'bg-brand/40' : ''}`}
+                                                    style={{ insetInlineEnd: -6, touchAction: 'none' }}
+                                                    onPointerDown={(event) => startWidthDrag(index, event)}
+                                                    onPointerMove={moveWidthDrag}
+                                                    onPointerUp={endWidthDrag}
+                                                    onPointerCancel={endWidthDrag}
+                                                  />
+                                                )}
+                                              </div>
+                                            ))}
+                                          </div>
+                                          <div className="mt-2 space-y-1.5">
+                                            {visibleLayoutColumns.length === 0 && (
+                                              <p className="rounded-lg border border-dashed border-line px-3 py-3 text-center text-xs text-ink-muted">{t('module.reportsColumnSearchEmpty')}</p>
+                                            )}
+                                            {visibleLayoutColumns.map((column) => {
+                                              const explicitWidth = layout.widths[column.key];
+                                              const fallbackWidth = Math.round(100 / layoutColumns.length);
+                                              return (
+                                                <div key={column.key} className="grid grid-cols-[minmax(4.5rem,7.5rem)_minmax(0,1fr)_3.75rem] items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
+                                                  <span className="truncate text-xs text-ink" title={column.label}>{column.label}</span>
+                                                  <input
+                                                    type="range"
+                                                    min={MIN_COLUMN_WIDTH}
+                                                    max={MAX_COLUMN_WIDTH}
+                                                    step={1}
+                                                    value={explicitWidth ?? fallbackWidth}
+                                                    disabled={!canEditDesigner}
+                                                    aria-label={column.label}
+                                                    onChange={(event) => setColumnWidth(column.key, event.target.value)}
+                                                    className="h-1.5 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                                                    style={{ accentColor: 'rgb(var(--ax-primary))' }}
+                                                  />
+                                                  <button
+                                                    type="button"
+                                                    disabled={!canEditDesigner || explicitWidth === undefined}
+                                                    onClick={() => setLayout((current) => {
+                                                      const widths = { ...current.widths };
+                                                      delete widths[column.key];
+                                                      return { ...current, widths };
+                                                    })}
+                                                    title={explicitWidth === undefined ? t('module.reportsLiveWidthAuto') : t('module.reportsLiveWidthReset')}
+                                                    className={cn(
+                                                      'rounded-full border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums transition-colors',
+                                                      explicitWidth === undefined
+                                                        ? 'border-line bg-surface-muted text-ink-faint'
+                                                        : 'border-brand/25 bg-brand-soft text-brand hover:bg-brand/15',
+                                                    )}
+                                                  >
+                                                    {explicitWidth === undefined ? t('module.reportsLiveWidthAuto') : `${explicitWidth}%`}
+                                                  </button>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
                                         </>
                                       )}
                                     </div>
                                   </div>
-                                  {layoutColumns.length === 0 ? (
-                                    <p className="mt-2 rounded-lg border border-dashed border-line bg-surface px-3 py-3 text-center text-xs text-ink-muted">{t('module.reportsNoColumns')}</p>
-                                  ) : (
-                                    <>
-                                      <div ref={widthBarRef} className="mt-2 flex h-10 w-full select-none overflow-hidden rounded-lg border border-line bg-surface">
-                                        {layoutColumns.map((column, index) => (
-                                          <div key={column.key} className="relative flex min-w-0 items-center justify-center border-e border-line last:border-e-0" style={{ width: `${layoutPercents[index] ?? 0}%` }}>
-                                            <span className="truncate px-1 text-[10px] font-medium text-ink-muted" title={column.label}>{column.label}</span>
-                                            {index < layoutColumns.length - 1 && canEditDesigner && (
-                                              <button
-                                                type="button"
-                                                role="separator"
-                                                aria-orientation="vertical"
-                                                aria-label={`${column.label} — ${t('module.reportsLiveWidths')}`}
-                                                className={`absolute top-0 z-10 h-full w-3 cursor-col-resize transition-colors hover:bg-brand/30 ${draggingDivider === index ? 'bg-brand/40' : ''}`}
-                                                style={{ insetInlineEnd: -6, touchAction: 'none' }}
-                                                onPointerDown={(event) => startWidthDrag(index, event)}
-                                                onPointerMove={moveWidthDrag}
-                                                onPointerUp={endWidthDrag}
-                                                onPointerCancel={endWidthDrag}
-                                              />
-                                            )}
-                                          </div>
-                                        ))}
-                                      </div>
-                                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                                        {layoutColumns.map((column) => (
-                                          <label key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-xs">
-                                            <span className="min-w-0 flex-1 truncate text-ink" title={column.label}>{column.label}</span>
-                                            <Input
-                                              inputMode="numeric"
-                                              className="w-16 text-center"
-                                              value={layout.widths[column.key] === undefined ? '' : String(layout.widths[column.key])}
-                                              placeholder={t('module.reportsLiveWidthAuto')}
-                                              disabled={!canEditDesigner}
-                                              onChange={(event) => setColumnWidth(column.key, event.target.value)}
-                                              aria-label={column.label}
-                                            />
-                                            <span className="text-ink-muted">%</span>
-                                          </label>
-                                        ))}
-                                      </div>
-                                    </>
-                                  )}
+
+                                  <LayoutPaperPreview
+                                    state={preview}
+                                    layout={layout}
+                                    orientation={orientation}
+                                    title={t(selectedResource.labelKey)}
+                                    loading={preview.status === 'loading'}
+                                    onLoad={() => void viewReport(false)}
+                                  />
                                 </div>
                               </div>
                             )}
@@ -1792,8 +2307,23 @@ export default function ReportsPage() {
                                   <span className="text-xs text-ink-muted">{columnCatalog.length}</span>
                                 </div>
                               </div>
+                              <div className="relative mb-2">
+                                <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
+                                <input
+                                  value={columnQuery}
+                                  onChange={(event) => setColumnQuery(event.target.value)}
+                                  placeholder={t('module.reportsColumnSearch')}
+                                  aria-label={t('module.reportsColumnSearch')}
+                                  className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                                />
+                                {columnQuery && (
+                                  <button type="button" onClick={() => setColumnQuery('')} aria-label={t('common.close')} className="absolute end-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-ink-faint hover:bg-surface-muted hover:text-ink">
+                                    <X className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
                               <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-                                {columnCatalog.map((option) => {
+                                {filteredColumnCatalog.map((option) => {
                                   const isSelected = selectedColumns.some((column) => column.key === option.key);
                                   return (
                                     <button
@@ -1808,6 +2338,9 @@ export default function ReportsPage() {
                                     </button>
                                   );
                                 })}
+                                {filteredColumnCatalog.length === 0 && (
+                                  <p className="col-span-full rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsColumnSearchEmpty')}</p>
+                                )}
                               </div>
                             </div>
 
@@ -1945,14 +2478,40 @@ export default function ReportsPage() {
                         <CardHeader title={t('module.reportsExportSettings')} subtitle={t('module.reportsExportDesc')} actions={<Download className="h-4 w-4 text-brand" aria-hidden="true" />} />
                         <CardBody className="space-y-4">
                           <div className="grid gap-4 md:grid-cols-2">
-                            <div>
+                            <div className="md:col-span-2">
                               <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsFormat')}</p>
-                              <SegmentedControl
-                                ariaLabel={t('module.reportsFormat')}
-                                value={format}
-                                onChange={setFormat}
-                                options={REPORT_FORMATS.map((item) => ({ value: item, label: t(`module.reportsFormat.${item}`) }))}
-                              />
+                              <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('module.reportsFormat')}>
+                                {REPORT_FORMATS.map((item) => {
+                                  const FormatIcon = item === 'csv' ? FileText : item === 'xlsx' ? FileSpreadsheet : FileType2;
+                                  const active = format === item;
+                                  return (
+                                    <button
+                                      key={item}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={active}
+                                      onClick={() => setFormat(item)}
+                                      className={cn(
+                                        'relative flex items-start gap-2.5 rounded-xl border p-3 text-start transition-colors',
+                                        active ? 'border-brand/40 bg-brand-soft/50 shadow-sm' : 'border-line bg-surface hover:bg-surface-muted/50',
+                                      )}
+                                    >
+                                      <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', active ? 'bg-surface text-brand shadow-sm' : 'bg-surface-muted text-ink-muted')}>
+                                        <FormatIcon className="h-[18px] w-[18px]" aria-hidden="true" />
+                                      </span>
+                                      <span className="min-w-0">
+                                        <span className={cn('flex items-center gap-1.5 text-sm font-semibold', active ? 'text-brand' : 'text-ink')}>
+                                          {t(`module.reportsFormat.${item}`)}
+                                          {item === 'xlsx' && (
+                                            <span className="rounded-full bg-success/10 px-1.5 py-0.5 text-[9px] font-semibold text-success">{t('module.reportsExportRecommended')}</span>
+                                          )}
+                                        </span>
+                                        <span className="mt-0.5 block text-[11px] leading-4 text-ink-muted">{t(`module.reportsFormat${item === 'csv' ? 'Csv' : item === 'xlsx' ? 'Xlsx' : 'Pdf'}Desc`)}</span>
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </div>
                             <div>
                               <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsOrientation')}</p>
