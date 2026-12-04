@@ -422,13 +422,13 @@ function WorkspaceKpi({ label, value, meta, icon: Icon, tone, compact = false }:
     neutral: 'bg-surface-muted text-ink-muted',
   };
   return (
-    <div className={cn('flex items-start justify-between gap-2 rounded-xl border border-line bg-surface shadow-card', compact ? 'px-3 py-2.5' : 'px-3.5 py-3')}>
+    <div className={cn('flex items-start justify-between gap-2 rounded-xl border border-line bg-surface shadow-card', compact ? 'px-2.5 py-2' : 'px-3 py-2.5')}>
       <div className="min-w-0">
-        <p className="truncate text-[11px] font-semibold text-ink-muted">{label}</p>
-        <p className={cn('mt-0.5 font-bold tracking-tight text-ink tabular-nums', compact ? 'text-lg' : 'text-2xl')}>{value}</p>
-        <p className="mt-0.5 truncate text-[10px] text-ink-faint">{meta}</p>
+        <p className="truncate text-[10px] font-semibold text-ink-muted">{label}</p>
+        <p className={cn('mt-0.5 font-bold tracking-tight text-ink tabular-nums', compact ? 'text-base' : 'text-xl')}>{value}</p>
+        <p className="mt-0.5 truncate text-[9.5px] text-ink-faint">{meta}</p>
       </div>
-      <span className={cn('grid shrink-0 place-items-center rounded-lg', tones[tone], compact ? 'h-8 w-8' : 'h-9 w-9')}>
+      <span className={cn('grid shrink-0 place-items-center rounded-lg', tones[tone], compact ? 'h-7 w-7' : 'h-8 w-8')}>
         <Icon className={compact ? 'h-4 w-4' : 'h-[18px] w-[18px]'} aria-hidden="true" />
       </span>
     </div>
@@ -767,22 +767,22 @@ function ReportRail({ items, selected, counts, favorites, onSelect, stickyTop }:
         onClick={() => onSelect(item.resource)}
         aria-pressed={active}
         className={cn(
-          'relative flex w-40 shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl border px-2 py-2.5 text-center transition-colors lg:w-full lg:flex-row lg:items-center lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-start',
+          'relative flex w-36 shrink-0 snap-start flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center transition-colors lg:w-full lg:flex-row lg:items-center lg:gap-2 lg:px-2 lg:py-1.5 lg:text-start',
           active ? 'border-brand/40 bg-brand-soft/55 shadow-sm' : 'border-transparent hover:border-line hover:bg-surface-muted/60',
         )}
       >
-        <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg lg:h-8 lg:w-8', active ? 'bg-surface text-brand shadow-sm' : 'bg-surface-muted text-ink-muted')}>
-          <Icon className="h-4 w-4" aria-hidden="true" />
+        <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg lg:h-7 lg:w-7', active ? 'bg-surface text-brand shadow-sm' : 'bg-surface-muted text-ink-muted')}>
+          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
         <span className="min-w-0 lg:flex-1">
-          <span className={cn('flex items-center justify-center gap-1 text-[10.5px] font-semibold lg:justify-start lg:text-xs', active ? 'text-brand' : 'text-ink')}>
-            <span className="max-w-[5.25rem] truncate lg:max-w-none">{t(item.labelKey)}</span>
+          <span className={cn('flex items-center justify-center gap-1 text-[10px] font-semibold lg:justify-start lg:text-[11.5px]', active ? 'text-brand' : 'text-ink')}>
+            <span className="max-w-[5rem] truncate lg:max-w-none">{t(item.labelKey)}</span>
             {pinned && <Star className="h-3 w-3 shrink-0 fill-current text-brand" aria-hidden="true" />}
           </span>
-          <span className="hidden truncate text-[10px] font-normal text-ink-faint lg:block">{t(item.descriptionKey)}</span>
+          <span className="hidden truncate text-[9.5px] font-normal text-ink-faint lg:block">{t(item.descriptionKey)}</span>
         </span>
         {count !== undefined && count > 0 && (
-          <span className={cn('absolute end-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums lg:static', active ? 'bg-brand/10 text-brand' : 'bg-warning/10 text-warning')}>
+          <span className={cn('absolute end-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold tabular-nums lg:static', active ? 'bg-brand/10 text-brand' : 'bg-warning/10 text-warning')}>
             {count.toLocaleString(intlLocale(locale))}
           </span>
         )}
@@ -878,7 +878,7 @@ export default function ReportsPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [mountedAt, setMountedAt] = useState('');
   const headerRef = useRef<HTMLElement>(null);
-  const [headerHeight, setHeaderHeight] = useState(0);
+  const [railStickyTop, setRailStickyTop] = useState<number>();
   // Capture the incoming deep link before any effect can rewrite the hash.
   const [initialDeepLink] = useState<{ report: string | null; tab: WorkspaceTab | null }>(() => {
     if (typeof window === 'undefined') return { report: null, tab: null };
@@ -953,12 +953,22 @@ export default function ReportsPage() {
   useEffect(() => {
     const element = headerRef.current;
     if (!element) return undefined;
-    const measure = () => setHeaderHeight(element.offsetHeight);
+    const measure = () => {
+      const main = element.closest('main');
+      const paddingTop = main ? Number.parseFloat(getComputedStyle(main).paddingTop) || 0 : 0;
+      const paddingEdge = main ? main.getBoundingClientRect().top + paddingTop : 0;
+      const stickyOffset = main ? element.getBoundingClientRect().top - paddingEdge : 0;
+      setRailStickyTop(Math.round(element.offsetHeight + stickyOffset + 12));
+    };
     measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
+    window.addEventListener('resize', measure);
+    if (typeof ResizeObserver === 'undefined') return () => window.removeEventListener('resize', measure);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [selectedResource]);
 
   const toggleFavorite = (value: AnyReportResource) => {
@@ -1552,7 +1562,6 @@ export default function ReportsPage() {
 
   const exportFileName = `${resource}-report-${new Date().toISOString().slice(0, 10)}.${format}`;
   const recordCount = reportCounts[resource];
-  const railStickyTop = headerHeight > 0 ? headerHeight + 12 : undefined;
 
   const openPreview = () => {
     setActiveTab('preview');
@@ -1601,8 +1610,8 @@ export default function ReportsPage() {
         </Card>
       ) : (
         <>
-          <header ref={headerRef} className="print-hide sticky top-0 z-30 -mx-4 -mt-4 mb-3 border-b border-line/70 bg-surface-raised/85 px-4 py-3 backdrop-blur-md md:-mx-5 md:-mt-5 md:px-5 lg:-mx-6 lg:-mt-6 lg:px-6 xl:-mx-8 xl:-mt-8 xl:px-8">
-            <div className="rounded-2xl border border-line bg-surface p-3.5 shadow-card md:p-4">
+          <header ref={headerRef} className="print-hide sticky -top-4 z-30 -mx-4 -mt-4 mb-3 border-b border-line/70 bg-surface-raised/85 px-4 pb-3 pt-0 backdrop-blur-md md:-top-5 md:-mx-5 md:-mt-5 md:px-5 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6 xl:-top-8 xl:-mx-8 xl:-mt-8 xl:px-8">
+            <div className="rounded-b-2xl border-x border-b border-line bg-surface p-3.5 shadow-card md:p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1695,7 +1704,7 @@ export default function ReportsPage() {
             <div className="min-w-0">
               <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
                 <div className="px-2 pt-1">
-                  <Tabs items={workspaceTabs} value={activeTab} onChange={changeTab} scrollable className="border-b-0" />
+                  <Tabs items={workspaceTabs} value={activeTab} onChange={changeTab} scrollable compact className="border-b-0" />
                 </div>
                 <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="border-t border-line p-3 md:p-4">
                   {activeTab === 'overview' && (
