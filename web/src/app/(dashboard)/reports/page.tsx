@@ -2,7 +2,7 @@
 'use client';
 
 import { intlLocale } from '@/lib/format';
-import { Activity, Archive, ArrowDown, ArrowLeftRight, ArrowUp, BarChart3, BrainCircuit, Check, CircleCheckBig, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FolderOpen, Hourglass, Layers3, MapPin, PackageCheck, Plus, Printer, RefreshCw, RotateCcw, Save, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
+import { Activity, Archive, ArrowDown, ArrowLeftRight, ArrowUp, BrainCircuit, Check, CircleCheckBig, ClipboardCheck, ClipboardList, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FolderOpen, Hourglass, LayoutDashboard, Layers3, ListFilter, MapPin, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, RotateCcw, Save, ShieldCheck, Table2, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
@@ -10,9 +10,10 @@ import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { KpiCard } from '@/components/ui/KpiCard';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { CommandToolbar } from '@/components/ui/CommandToolbar';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { TabItem, Tabs } from '@/components/ui/Tabs';
 import { useToast } from '@/components/ui/Toast';
+import { cn } from '@/lib/cn';
 import { useAnalytics } from '@/features/assets/use-assets';
 import { AnyReportResource, AssetSortKey, DATA_QUALITY_RESOURCES, DataQualityResource, DataQualitySummary, downloadReportExport, generateReportAiSummary, getDataQualitySummary, getReportPreview, isDataQualityResource, isBandRow, printReportExport, ReportAggregation, ReportAiSummary, ReportCenterResource, ReportColumn, ReportDefinition, ReportFilters, ReportFormat, ReportGroup, ReportOrientation, ReportPreview, ReportProfileId, ReportSort } from '@/features/reports/api';
 import {
@@ -50,8 +51,26 @@ const REPORT_RESOURCES: Array<{ resource: AnyReportResource; permission: Permiss
   })),
 ];
 
-/** Icon of each data-quality card on the Reports page. */
-const DATA_QUALITY_ICONS: Record<DataQualityResource, LucideIcon> = {
+/** Reports with their own column list, profiles, sorting, grouping and saved templates. */
+const DESIGNER_RESOURCES: AnyReportResource[] = ['assets', 'movements', 'inventory', 'audit', 'dashboard', 'inventory-form'];
+
+/** Reports that can be viewed on screen before printing (the server previews these). */
+const PREVIEW_RESOURCES: ReportCenterResource[] = ['assets', 'asset-locations', 'asset-types', 'duplicates', 'inventory-form', ...DATA_QUALITY_RESOURCES];
+
+/** The five working modes of the report workspace. */
+type WorkspaceTab = 'overview' | 'filters' | 'preview' | 'layout' | 'export';
+
+/** Icon shown next to each report in the workspace list. */
+const REPORT_ICONS: Record<AnyReportResource, LucideIcon> = {
+  assets: Table2,
+  movements: ArrowLeftRight,
+  inventory: ClipboardCheck,
+  audit: ShieldCheck,
+  dashboard: LayoutDashboard,
+  'asset-locations': MapPin,
+  'asset-types': Tags,
+  duplicates: Copy,
+  'inventory-form': ClipboardList,
   'dq-duplicate-ids': Copy,
   'dq-missing-fields': FileQuestion,
   'dq-naming': Tags,
@@ -60,11 +79,12 @@ const DATA_QUALITY_ICONS: Record<DataQualityResource, LucideIcon> = {
   'dq-movements': ArrowLeftRight,
 };
 
-/** Reports with their own column list, profiles, sorting, grouping and saved templates. */
-const DESIGNER_RESOURCES: AnyReportResource[] = ['assets', 'movements', 'inventory', 'audit', 'dashboard', 'inventory-form'];
-
-/** Reports that can be viewed on screen before printing (the server previews these). */
-const PREVIEW_RESOURCES: ReportCenterResource[] = ['assets', 'asset-locations', 'asset-types', 'duplicates', 'inventory-form', ...DATA_QUALITY_RESOURCES];
+/** Sidebar groups; a report appears only once, in its first matching group. */
+const REPORT_GROUPS: Array<{ key: string; labelKey: string; resources: AnyReportResource[] }> = [
+  { key: 'ops', labelKey: 'module.reportsGroupOps', resources: ['assets', 'movements', 'inventory', 'audit', 'dashboard'] },
+  { key: 'assets', labelKey: 'module.reportsGroupAssets', resources: ['asset-locations', 'asset-types', 'duplicates', 'inventory-form'] },
+  { key: 'quality', labelKey: 'module.reportsGroupQuality', resources: [...DATA_QUALITY_RESOURCES] },
+];
 
 type FilterKey = 'location' | 'range' | 'scope' | 'category' | 'status' | 'employee' | 'search' | 'sort' | 'blank' | 'group' | 'days';
 
@@ -512,6 +532,93 @@ function PreviewSignatures({ data }: { data: ReportPreview }) {
   );
 }
 
+interface ReportRailProps {
+  items: Array<{ resource: AnyReportResource; permission: PermissionKey; labelKey: string; descriptionKey: string }>;
+  selected: AnyReportResource;
+  counts: Partial<Record<AnyReportResource, number>>;
+  onSelect: (resource: AnyReportResource) => void;
+}
+
+/** The report list sits immediately beside the app sidebar, before the five workspace tabs. */
+function ReportRail({ items, selected, counts, onSelect }: ReportRailProps) {
+  const { t, locale } = useI18n();
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLowerCase();
+  const groups = REPORT_GROUPS
+    .map((group) => ({
+      ...group,
+      items: group.resources.flatMap((resource) => {
+        const item = items.find((entry) => entry.resource === resource);
+        if (!item) return [];
+        const matches = !needle
+          || t(item.labelKey).toLowerCase().includes(needle)
+          || t(item.descriptionKey).toLowerCase().includes(needle);
+        return matches ? [item] : [];
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  return (
+    <aside className="print-hide min-w-0 lg:sticky lg:top-36" aria-label={t('module.reportsRailTitle')}>
+      <div className="rounded-2xl border border-line bg-surface p-3 shadow-card">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-ink">{t('module.reportsRailTitle')}</h2>
+          <span className="text-[10px] font-medium text-ink-faint">{t('module.reportsCount').replace('{count}', String(items.length))}</span>
+        </div>
+        <label className="mt-2 block">
+          <span className="sr-only">{t('module.reportsRailSearch')}</span>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('module.reportsRailSearch')}
+            className="h-9 w-full rounded-lg border border-line bg-surface-muted/50 px-3 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+          />
+        </label>
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-4 lg:overflow-visible lg:pb-0">
+          {groups.length === 0 && <p className="px-1 py-3 text-xs text-ink-muted">{t('module.reportsRailEmpty')}</p>}
+          {groups.map((group) => (
+            <div key={group.key} className="min-w-0 shrink-0 lg:shrink">
+              <p className="mb-1 hidden px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint lg:block">{t(group.labelKey)}</p>
+              <div className="flex gap-1.5 lg:block lg:space-y-1">
+                {group.items.map((item) => {
+                  const Icon = REPORT_ICONS[item.resource];
+                  const count = counts[item.resource];
+                  const active = item.resource === selected;
+                  return (
+                    <button
+                      key={item.resource}
+                      type="button"
+                      onClick={() => onSelect(item.resource)}
+                      aria-pressed={active}
+                      className={cn(
+                        'flex shrink-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-start transition-colors lg:w-full',
+                        active ? 'border-brand/40 bg-brand-soft/50 text-brand' : 'border-transparent text-ink hover:bg-surface-muted',
+                      )}
+                    >
+                      <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg', active ? 'bg-surface text-brand' : 'bg-surface-muted text-ink-muted')}>
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 lg:flex-1">
+                        <span className="block whitespace-nowrap text-xs font-semibold lg:truncate">{t(item.labelKey)}</span>
+                        <span className="hidden truncate text-[10px] font-normal text-ink-faint lg:block">{t(item.descriptionKey)}</span>
+                      </span>
+                      {count !== undefined && count > 0 && (
+                        <span className="rounded-full bg-warning/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-warning">
+                          {count.toLocaleString(intlLocale(locale))}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
 export default function ReportsPage() {
   const state = useAnalytics();
   const toast = useToast();
@@ -535,13 +642,13 @@ export default function ReportsPage() {
   const [templateShared, setTemplateShared] = useState(false);
   const [templateSaving, setTemplateSaving] = useState(false);
   const [templateDeleting, setTemplateDeleting] = useState<string | null>(null);
-  const [showDesigner, setShowDesigner] = useState(true);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
+  const [railCollapsed, setRailCollapsed] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [aiSummary, setAiSummary] = useState<ReportAiSummary | null>(null);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [filterForm, setFilterForm] = useState<FilterForm>(EMPTY_FILTERS);
   const [preview, setPreview] = useState<PreviewState>({ status: 'idle' });
-  const previewRef = useRef<HTMLDivElement>(null);
   /** Saved Report Designer values (column widths, row height, font size) for every report. */
   const [designer, setDesigner] = useState<ReportDesigner | null>(null);
   /** The live layout being edited inside this screen, before it is saved. */
@@ -555,7 +662,6 @@ export default function ReportsPage() {
   const [statuses, setStatuses] = useState<SelectOption[]>([]);
   const [employees, setEmployees] = useState<SelectOption[]>([]);
   const [dqCounts, setDqCounts] = useState<DataQualitySummary | null>(null);
-  const [dqState, setDqState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [dqOpenCount, setDqOpenCount] = useState(0);
   const availableResources = useMemo(() => REPORT_RESOURCES.filter((item) => can(item.permission)), [can]);
   const selectedResource = availableResources.find((item) => item.resource === resource) ?? availableResources[0] ?? null;
@@ -586,23 +692,35 @@ export default function ReportsPage() {
     setPreview({ status: 'idle' });
   }, [resource]);
 
+  // Deep-link the active report and tab (#report=assets&tab=layout) without a router round-trip.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const report = params.get('report');
+    if (report && availableResources.some((item) => item.resource === report)) setResource(report as AnyReportResource);
+    const tab = params.get('tab');
+    if (tab === 'overview' || tab === 'filters' || tab === 'preview' || tab === 'layout' || tab === 'export') setActiveTab(tab);
+    // Read the deep link once; later changes are written by the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    params.set('report', resource);
+    params.set('tab', activeTab);
+    window.history.replaceState(null, '', `#${params.toString()}`);
+  }, [activeTab, resource]);
+
   // The filter lists are loaded once, the first time a report that uses them is opened.
   const needsReferences = filterKeys.some((key) => key !== 'days') && can(PERMISSIONS.EXPORT_ASSETS);
   const canSeeDataQuality = can(PERMISSIONS.EXPORT_ASSETS);
 
-  // Counts of the data-quality checks (a light server call), shown as cards.
-  const loadDataQuality = () => {
-    setDqState('loading');
-    getDataQualitySummary()
-      .then((counts) => { setDqCounts(counts); setDqState('idle'); })
-      .catch(() => setDqState('error'));
-  };
+  // Counts of the data-quality checks (a light server call), shown as badges in the report list.
   useEffect(() => {
     if (!canSeeDataQuality) return undefined;
     let active = true;
     getDataQualitySummary()
       .then((counts) => { if (active) setDqCounts(counts); })
-      .catch(() => { if (active) setDqState('error'); });
+      .catch(() => undefined);
     return () => { active = false; };
   }, [canSeeDataQuality]);
   useEffect(() => {
@@ -978,8 +1096,8 @@ export default function ReportsPage() {
 
   const viewReport = async () => {
     if (!canPreview) return;
+    setActiveTab('preview');
     setPreview({ status: 'loading' });
-    window.requestAnimationFrame(() => previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     try {
       const data = await getReportPreview(resource as ReportCenterResource, { filters: buildFilters(), ...buildDefinition(), orientation });
       setPreview({ status: 'ready', data });
@@ -988,18 +1106,28 @@ export default function ReportsPage() {
     }
   };
 
-  /** A data-quality card: select that report with default filters and open it on screen. */
-  const openDataQuality = (target: DataQualityResource) => {
-    setFilterForm(EMPTY_FILTERS);
-    setResource(target);
-    setDqOpenCount((n) => n + 1);
-  };
   // Runs after the new report is selected (and the earlier reset effect), so the right report is opened.
   useEffect(() => {
     if (dqOpenCount === 0 || !isDataQualityResource(resource)) return;
     void viewReport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dqOpenCount]);
+
+  /** Selecting another report keeps the current tab when it still makes sense. */
+  const selectReport = (next: AnyReportResource) => {
+    if (next === resource) return;
+    setResource(next);
+    setPreview({ status: 'idle' });
+    setAiSummary(null);
+    if (isDataQualityResource(next)) {
+      // Data-quality reports are meant to be read immediately: open them on screen.
+      setFilterForm(EMPTY_FILTERS);
+      setActiveTab('preview');
+      setDqOpenCount((n) => n + 1);
+    } else if (activeTab === 'preview' && !(PREVIEW_RESOURCES as string[]).includes(next)) {
+      setActiveTab('overview');
+    }
+  };
 
   const printServerPdf = async () => {
     if (!selectedResource) return;
@@ -1031,652 +1159,878 @@ export default function ReportsPage() {
     }
   };
 
+  const resourceLabel = (value: string, options: SelectOption[]) => {
+    const match = options.find((option) => option.value === value);
+    return match ? match.label : value;
+  };
+
+  /** Readable chips for the filters that will actually be sent to the backend. */
+  const filterChips = (() => {
+    const chips: string[] = [];
+    if (has('range')) {
+      if (filterForm.location_from_id) chips.push(`${t('rc.f.locationFrom')}: ${resourceLabel(filterForm.location_from_id, locations)}`);
+      if (filterForm.location_to_id) chips.push(`${t('rc.f.locationTo')}: ${resourceLabel(filterForm.location_to_id, locations)}`);
+    } else if (has('location') && filterForm.location_id) {
+      chips.push(`${t('rc.f.location')}: ${resourceLabel(filterForm.location_id, locations)}`);
+    }
+    if (has('scope') && filterForm.location_scope) chips.push(`${t('rc.f.scope')}: ${t(`rc.scope.${filterForm.location_scope}`)}`);
+    if (has('category') && filterForm.category_id) chips.push(`${t('rc.f.category')}: ${resourceLabel(filterForm.category_id, categories)}`);
+    if (has('status') && filterForm.status_id) chips.push(`${t('rc.f.status')}: ${label(resourceLabel(filterForm.status_id, statuses))}`);
+    if (has('employee') && filterForm.employee_id) {
+      chips.push(`${t('rc.f.employee')}: ${filterForm.employee_id === NO_EMPLOYEE ? t('rc.employee.none') : resourceLabel(filterForm.employee_id, employees)}`);
+    }
+    if (has('search') && filterForm.q.trim()) chips.push(`${t('rc.f.search')}: ${filterForm.q.trim()}`);
+    if (has('sort') && filterForm.sort_by) chips.push(`${t('rc.f.sortBy')}: ${t(`rc.sort.${filterForm.sort_by}`)} · ${t(`rc.dir.${filterForm.sort_dir}`)}`);
+    if (has('days')) {
+      const days = parseInt(filterForm.days, 10);
+      if (days > 0) chips.push(`${t('rc.f.days')}: ${days}`);
+    }
+    if (has('blank')) {
+      const blank = parseInt(filterForm.blank_rows, 10);
+      if (blank > 0) chips.push(`${t('rc.f.blankRows')}: ${blank}`);
+    }
+    if (has('group') && groupByLocation) chips.push(t('rc.f.groupByLocation'));
+    return chips;
+  })();
+  const activeFilterCount = filterChips.length;
+
+  const workspaceTabs: TabItem<WorkspaceTab>[] = [
+    {
+      id: 'overview',
+      label: <span className="inline-flex items-center gap-2"><LayoutDashboard className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabOverview')}</span>,
+    },
+    {
+      id: 'filters',
+      label: (
+        <span className="inline-flex items-center gap-2">
+          <ListFilter className="h-4 w-4" aria-hidden="true" />
+          {t('module.reportsTabFilters')}
+          {activeFilterCount > 0 && <span className="rounded-full bg-brand-soft px-1.5 text-[10px] font-semibold tabular-nums text-brand">{activeFilterCount}</span>}
+        </span>
+      ),
+    },
+    {
+      id: 'preview',
+      label: (
+        <span className="inline-flex items-center gap-2">
+          <FileSearch className="h-4 w-4" aria-hidden="true" />
+          {t('module.reportsTabPreview')}
+          {preview.status === 'loading' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" aria-hidden="true" />}
+        </span>
+      ),
+    },
+    {
+      id: 'layout',
+      label: <span className="inline-flex items-center gap-2"><Columns3 className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabLayout')}</span>,
+    },
+    {
+      id: 'export',
+      label: <span className="inline-flex items-center gap-2"><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</span>,
+    },
+  ];
+
+  const reportCounts: Partial<Record<AnyReportResource, number>> = {};
+  if (state.status === 'success' && state.data) reportCounts.assets = state.data.total_assets;
+  if (dqCounts) {
+    for (const key of DATA_QUALITY_RESOURCES) reportCounts[key] = dqCounts[key];
+  }
+
+  const exportFileName = `${resource}-report-${new Date().toISOString().slice(0, 10)}.${format}`;
+
   return (
-    <div className="reports-page space-y-6">
-      <PageHeader title={t('nav.reports')} subtitle={t('module.reportsSubtitle')} />
-      <CommandToolbar
-        label={t('module.reportsToolbar')}
-        actions={[
-          { id: 'refresh', label: t('common.refresh'), icon: RefreshCw, onClick: state.reload, loading: state.status === 'loading' },
-          { id: 'view', label: t('rc.view'), icon: FileSearch, onClick: () => void viewReport(), loading: preview.status === 'loading', disabled: !selectedResource || !canPreview, variant: 'primary' },
-          { id: 'export', label: t('module.reportsExport'), icon: Download, onClick: () => void download(), loading: exporting, disabled: !selectedResource },
-          { id: 'ai-summary', label: t('module.reportsAiGenerate'), icon: BrainCircuit, onClick: () => void generateAiSummary(), loading: aiGenerating, disabled: !canUseAi || !aiResourceSupported, separated: true },
-          { id: 'print', label: t('common.print'), icon: Printer, onClick: () => void printServerPdf(), disabled: !selectedResource, separated: true },
-          { id: 'designer', label: showDesigner ? t('module.reportsDesignerHide') : t('module.reportsDesignerShow'), icon: Columns3, onClick: () => setShowDesigner((visible) => !visible), disabled: !designerResource, separated: true },
-          { id: 'view-assets', label: t('module.reportsViewAssets'), icon: Eye, href: '/assets', separated: true },
-        ]}
-      />
-
-      <section className="report-print-only rounded-xl border border-brand/30 bg-surface p-5" aria-hidden="true">
-        <div className="border-b-2 border-brand pb-3 text-center">
-          <p className="text-sm font-semibold text-brand">AssetX Enterprise Platform</p>
-          <h1 className="mt-1 text-2xl font-bold text-ink">{t('module.reportsPrintTitle')}</h1>
-          <p className="mt-1 text-sm text-ink-muted">{t('module.reportsPrintSubtitle')}</p>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
-          <div><span className="font-semibold text-ink">{t('module.reportsPrintSource')}:</span> {selectedResource ? t(selectedResource.labelKey) : t('module.reportsPrintNoSource')}</div>
-          <div><span className="font-semibold text-ink">{t('module.reportsPrintFormat')}:</span> {t(`module.reportsFormat.${format}`)}</div>
-          <div><span className="font-semibold text-ink">{t('module.reportsOrientation')}:</span> {t(`module.reportsOrientation.${orientation}`)}</div>
-          <div><span className="font-semibold text-ink">{t('module.reportsPrintLimit')}:</span> {Number(limit || 0).toLocaleString(intlLocale(locale))}</div>
-          <div><span className="font-semibold text-ink">{t('module.reportsPrintGeneratedAt')}:</span> {printGeneratedAt}</div>
-        </div>
-        <div className="mt-3 border-t border-line pt-3 text-sm">
-          <span className="font-semibold text-ink">{t('module.reportsProfile')}:</span> {selectedProfile ? t(selectedProfile.labelKey) : t('module.reportsNoProfile')}
-          <span className="mx-2 text-ink-faint">·</span>
-          <span className="font-semibold text-ink">{t('module.reportsSelectedColumns')}:</span> {selectedColumns.map((column) => column.label).join(' · ')}
-        </div>
-      </section>
-
-      <AsyncBoundary state={state}>
-        {(data) => {
-          const activeRate = data.total_assets > 0 ? Math.round((data.active_assets / data.total_assets) * 100) : 0;
-          const assignedRate = data.total_assets > 0 ? Math.round((data.assigned_assets / data.total_assets) * 100) : 0;
-          const summary = `${activeRate}% ${t('module.reportsActive').toLowerCase()} · ${assignedRate}% ${t('assetDashboard.assigned').toLowerCase()}`;
-
-          return (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <KpiCard label={t('module.reportsTotal')} value={data.total_assets.toLocaleString(intlLocale(locale))} icon={Layers3} tone="info" />
-                <KpiCard label={t('module.reportsActive')} value={data.active_assets.toLocaleString(intlLocale(locale))} icon={CircleCheckBig} tone="success" />
-                <KpiCard label={t('assetDashboard.assigned')} value={data.assigned_assets.toLocaleString(intlLocale(locale))} icon={Users} tone="brand" />
-                <KpiCard label={t('assetDashboard.maintenance')} value={data.maintenance_assets.toLocaleString(intlLocale(locale))} icon={Wrench} tone="warning" />
-                <KpiCard label={t('assetDashboard.disposed')} value={data.disposed_assets.toLocaleString(intlLocale(locale))} icon={PackageCheck} tone="danger" />
-                <KpiCard label={t('assetDashboard.archived')} value={data.archived_assets.toLocaleString(intlLocale(locale))} icon={Archive} tone="neutral" />
-              </div>
-
-              {canSeeDataQuality && (
-                <Card className="print-hide" aria-labelledby="dq-title">
-                  <CardBody className="space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <h3 id="dq-title" className="text-sm font-semibold text-ink">{t('rc.dq.title')}</h3>
-                        <p className="mt-0.5 text-xs text-ink-muted">{t('rc.dq.hint')}</p>
-                      </div>
-                      <Button variant="ghost" onClick={loadDataQuality} loading={dqState === 'loading'}>
-                        <RefreshCw className="h-4 w-4" /> {t('common.refresh')}
-                      </Button>
-                    </div>
-                    {dqState === 'error' && <p role="alert" className="text-sm text-danger">{t('rc.dq.failed')}</p>}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      {DATA_QUALITY_RESOURCES.map((key) => {
-                        const Icon = DATA_QUALITY_ICONS[key];
-                        const count = dqCounts?.[key];
-                        const active = resource === key;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => openDataQuality(key)}
-                            aria-pressed={active}
-                            className={`flex items-start gap-3 rounded-xl border p-3 text-start transition-colors hover:border-brand/50 hover:bg-brand-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${active ? 'border-brand bg-brand-soft/40' : 'border-line bg-surface'}`}
-                          >
-                            <span className={`rounded-lg p-2 ${count === undefined ? 'bg-surface-muted text-ink-muted' : count > 0 ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'}`}>
-                              <Icon className="h-4 w-4" aria-hidden="true" />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-medium text-ink">{t(`rc.type.${key}`)}</span>
-                              <span className="mt-0.5 block text-xs text-ink-faint">{t(`rc.type.${key}Desc`)}</span>
-                            </span>
-                            <bdi dir="auto" className="shrink-0 text-lg font-semibold text-ink">
-                              {count === undefined ? '—' : count.toLocaleString(intlLocale(locale))}
-                            </bdi>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </CardBody>
-                </Card>
-              )}
-
-              <Card className="border-brand/20 bg-gradient-to-br from-brand-soft/60 via-surface to-surface print-hide">
-                <CardBody className="space-y-4">
-                  <div className="flex items-start gap-3">
-                    <span className="rounded-xl bg-brand/10 p-2.5 text-brand"><BarChart3 className="h-5 w-5" aria-hidden="true" /></span>
-                    <div>
-                      <p className="font-semibold text-ink">{t('module.reportsExportTitle')}</p>
-                      <p className="mt-1 text-sm text-ink-muted">{t('module.reportsExportDesc')}</p>
-                      <p className="mt-2 text-xs font-medium text-brand">{summary}</p>
-                    </div>
-                  </div>
-                  {availableResources.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-border bg-surface-muted/40 px-4 py-5 text-sm text-ink-muted">
-                      {t('module.reportsNoExportAccess')}
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-                      <Field label={t('module.reportsResource')}>
-                        <Select value={selectedResource?.resource ?? ''} onChange={(event) => setResource(event.target.value as AnyReportResource)} aria-label={t('module.reportsResource')}>
-                          {availableResources.filter((item) => !isDataQualityResource(item.resource)).map((item) => <option key={item.resource} value={item.resource}>{t(item.labelKey)}</option>)}
-                          {availableResources.some((item) => isDataQualityResource(item.resource)) && (
-                            <optgroup label={t('rc.dq.group')}>
-                              {availableResources.filter((item) => isDataQualityResource(item.resource)).map((item) => <option key={item.resource} value={item.resource}>{t(item.labelKey)}</option>)}
-                            </optgroup>
-                          )}
-                        </Select>
-                        {selectedResource && <p className="mt-1 text-xs text-ink-faint">{t(selectedResource.descriptionKey)}</p>}
-                      </Field>
-                      <Field label={t('module.reportsFormat')}>
-                        <Select value={format} onChange={(event) => setFormat(event.target.value as ReportFormat)} aria-label={t('module.reportsFormat')}>
-                          {REPORT_FORMATS.map((item) => <option key={item} value={item}>{t(`module.reportsFormat.${item}`)}</option>)}
-                        </Select>
-                      </Field>
-                      <Field label={t('module.reportsOrientation')} hint={t('module.reportsOrientationHint')}>
-                        <Select value={orientation} onChange={(event) => setOrientation(event.target.value as ReportOrientation)} aria-label={t('module.reportsOrientation')}>
-                          {REPORT_ORIENTATIONS.map((item) => <option key={item} value={item}>{t(`module.reportsOrientation.${item}`)}</option>)}
-                        </Select>
-                      </Field>
-                      <Field label={t('module.reportsLimit')} hint={t('module.reportsLimitHint')}>
-                        <Input type="number" min={1} max={100000} step={1} value={limit} onChange={(event) => setLimit(event.target.value)} aria-label={t('module.reportsLimit')} />
-                      </Field>
-                    </div>
-                  )}
-                  {availableResources.length > 0 && filterKeys.length > 0 && (
-                    <div className="space-y-3 border-t border-line pt-4">
-                      <div>
-                        <p className="ax-label">{t('rc.filters')}</p>
-                        <p className="text-xs text-ink-faint">{t('rc.filtersHint')}</p>
-                      </div>
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                        {has('location') && (
-                          <Field label={t('rc.f.location')} hint={t('rc.f.locationHint')}>
-                            <SearchableSelect options={locations} value={filterForm.location_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_id: value ?? '', location_from_id: '', location_to_id: '', group: value && !current.location_id ? true : current.group }))} />
-                          </Field>
-                        )}
-                        {has('range') && (
-                          <>
-                            <Field label={t('rc.f.locationFrom')} hint={t('rc.f.locationRangeHint')}>
-                              <SearchableSelect options={locations} value={filterForm.location_from_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_from_id: value ?? '', location_id: '', group: value && !current.location_from_id && !current.location_to_id && !current.location_id ? true : current.group }))} />
-                            </Field>
-                            <Field label={t('rc.f.locationTo')}>
-                              <SearchableSelect options={locations} value={filterForm.location_to_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_to_id: value ?? '', location_id: '', group: value && !current.location_from_id && !current.location_to_id && !current.location_id ? true : current.group }))} />
-                            </Field>
-                          </>
-                        )}
-                        {has('scope') && (
-                          <Field label={t('rc.f.scope')}>
-                            <Select value={filterForm.location_scope} onChange={(event) => setFilter('location_scope', event.target.value as FilterForm['location_scope'])}>
-                              <option value="">{t('rc.scope.all')}</option>
-                              <option value="main">{t('rc.scope.main')}</option>
-                              <option value="sub">{t('rc.scope.sub')}</option>
-                            </Select>
-                          </Field>
-                        )}
-                        {has('category') && (
-                          <Field label={t('rc.f.category')}>
-                            <SearchableSelect options={categories} value={filterForm.category_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('category_id', value ?? '')} />
-                          </Field>
-                        )}
-                        {has('status') && (
-                          <Field label={t('rc.f.status')}>
-                            <SearchableSelect options={statuses.map((o) => ({ ...o, label: label(o.label) }))} value={filterForm.status_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('status_id', value ?? '')} />
-                          </Field>
-                        )}
-                        {has('employee') && (
-                          <Field label={t('rc.f.employee')}>
-                            <SearchableSelect options={[{ value: NO_EMPLOYEE, label: t('rc.employee.none') }, ...employees]} value={filterForm.employee_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('employee_id', value ?? '')} />
-                          </Field>
-                        )}
-                        {has('search') && (
-                          <Field label={t('rc.f.search')}>
-                            <Input value={filterForm.q} maxLength={100} onChange={(event) => setFilter('q', event.target.value)} aria-label={t('rc.f.search')} />
-                          </Field>
-                        )}
-                        {has('sort') && (
-                          <>
-                            <Field label={t('rc.f.sortBy')}>
-                              <Select value={filterForm.sort_by} onChange={(event) => setFilter('sort_by', event.target.value as FilterForm['sort_by'])}>
-                                <option value="">{t('rc.sort.none')}</option>
-                                {SORT_KEYS.map((key) => <option key={key} value={key}>{t('rc.sort.' + key)}</option>)}
-                              </Select>
-                            </Field>
-                            <Field label={t('rc.f.sortDir')}>
-                              <Select value={filterForm.sort_dir} disabled={!filterForm.sort_by} onChange={(event) => setFilter('sort_dir', event.target.value as 'asc' | 'desc')}>
-                                <option value="asc">{t('rc.dir.asc')}</option>
-                                <option value="desc">{t('rc.dir.desc')}</option>
-                              </Select>
-                            </Field>
-                          </>
-                        )}
-                        {has('days') && isDataQualityResource(resource) && (
-                          <Field label={t('rc.f.days')} hint={t(`rc.f.days.${resource}Hint`)}>
-                            <Input
-                              inputMode="numeric"
-                              dir="ltr"
-                              value={filterForm.days}
-                              placeholder={String(DEFAULT_DAYS[resource] ?? '')}
-                              onChange={(event) => setFilter('days', event.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
-                              aria-label={t('rc.f.days')}
-                            />
-                          </Field>
-                        )}
-                        {has('blank') && (
-                          <Field label={t('rc.f.blankRows')} hint={t('rc.f.blankRowsHint')}>
-                            <Input inputMode="numeric" value={filterForm.blank_rows} onChange={(event) => setFilter('blank_rows', event.target.value.replace(/[^0-9]/g, '').slice(0, 3))} aria-label={t('rc.f.blankRows')} />
-                          </Field>
-                        )}
-                      </div>
-                      {has('group') && (
-                        <Switch
-                          checked={groupByLocation}
-                          disabled={grouping.length > 0}
-                          onChange={(next) => setFilter('group', next)}
-                          label={t('rc.f.groupByLocation')}
-                          description={grouping.length > 0 ? t('rc.f.groupDisabled') : t('rc.f.groupByLocationHint')}
-                        />
-                      )}
-                    </div>
-                  )}
-                  {availableResources.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-                      {canPreview && (
-                        <Button variant="primary" loading={preview.status === 'loading'} onClick={() => void viewReport()}>
-                          <FileSearch className="h-4 w-4" /> {t('rc.view')}
-                        </Button>
-                      )}
-                      <Button variant="secondary" onClick={() => void printServerPdf()} disabled={!selectedResource}>
-                        <Printer className="h-4 w-4" /> {t('rc.print')}
-                      </Button>
-                      <Button variant="secondary" loading={exporting} onClick={() => void download()} disabled={!selectedResource}>
-                        <Download className="h-4 w-4" /> {t('rc.download')}
-                      </Button>
-                      {filterKeys.length > 0 && (
-                        <Button variant="ghost" onClick={resetFilters}>
-                          <RotateCcw className="h-4 w-4" /> {t('rc.reset')}
-                        </Button>
-                      )}
-                      {!designerResource && <p className="basis-full text-xs text-ink-faint">{t('rc.fixedLayout')}</p>}
-                    </div>
-                  )}
-                </CardBody>
-              </Card>
-
-              {preview.status !== 'idle' && (
-                <div ref={previewRef} className="scroll-mt-4 print-hide">
-                  <ReportPreviewCard state={preview} orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation} onRetry={() => void viewReport()} layout={layout} />
+    <div className="reports-page">
+      {!selectedResource ? (
+        <Card>
+          <CardBody className="py-16 text-center">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-surface-muted text-ink-muted">
+              <FileQuestion className="h-7 w-7" aria-hidden="true" />
+            </span>
+            <h1 className="mt-4 text-lg font-semibold text-ink">{t('module.reportsNoReports')}</h1>
+            <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{t('module.reportsNoReportsDesc')}</p>
+          </CardBody>
+        </Card>
+      ) : (
+        <>
+          <header className="print-hide sticky top-0 z-30 -mx-4 -mt-4 mb-4 border-b border-line bg-surface-raised/95 px-4 py-3 backdrop-blur md:-mx-5 md:-mt-5 md:px-5 lg:-mx-6 lg:-mt-6 lg:px-6 xl:-mx-8 xl:-mt-8 xl:px-8">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint">{t('module.reportsWorkspace')}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <h1 className="truncate text-xl font-semibold tracking-tight text-ink md:text-2xl">{t(selectedResource.labelKey)}</h1>
+                  <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold', canPreview ? 'border-success/30 bg-success/10 text-success' : 'border-line bg-surface-muted text-ink-muted')}>
+                    <span className={cn('h-1.5 w-1.5 rounded-full', canPreview ? 'bg-success' : 'bg-ink-faint')} aria-hidden="true" />
+                    {canPreview ? t('module.reportsHeaderReady') : t('module.reportsHeaderExportOnly')}
+                  </span>
                 </div>
-              )}
-
-              <Card className="border-brand/20 bg-gradient-to-br from-info/10 via-surface to-surface print-hide" aria-live="polite">
-                <CardBody className="space-y-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <span className="rounded-xl bg-info/10 p-2.5 text-info"><BrainCircuit className="h-5 w-5" aria-hidden="true" /></span>
-                      <div>
-                        <p className="font-semibold text-ink">{t('module.reportsAiTitle')}</p>
-                        <p className="mt-1 text-sm text-ink-muted">{t('module.reportsAiDescription')}</p>
-                      </div>
-                    </div>
-                    <Button variant="secondary" size="sm" onClick={() => void generateAiSummary()} loading={aiGenerating} disabled={!canUseAi || !aiResourceSupported} title={!canUseAi ? t('module.reportsAiDisabled') : undefined}>
-                      <BrainCircuit className="h-4 w-4" />
-                      {aiGenerating ? t('module.reportsAiGenerating') : t('module.reportsAiGenerate')}
-                    </Button>
-                  </div>
-                  {!canUseAi ? (
-                    <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiDisabled')}</p>
-                  ) : !aiResourceSupported ? (
-                    <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiUnavailable')}</p>
-                  ) : aiSummary ? (
-                    <div className="space-y-4">
-                      <div className="rounded-xl border border-info/20 bg-info/5 p-3">
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-info">{aiSummary.source === 'llm' ? t('module.reportsAiLlm') : t('module.reportsAiDeterministic')}</span>
-                          <span className="text-xs text-ink-muted">{t('module.reportsAiConfidence')}: {Math.round(aiSummary.confidence * 100).toLocaleString(intlLocale(locale))}%</span>
-                        </div>
-                        <p className="text-sm leading-7 text-ink">{aiSummary.summary}</p>
-                      </div>
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                        <div><p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsAiFindings')}</p><ul className="space-y-1 text-sm text-ink-muted">{aiSummary.key_findings.map((item, index) => <li key={`finding-${index}`} className="rounded-lg bg-surface-muted/50 px-2 py-1.5">{item}</li>)}</ul></div>
-                        <div><p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsAiWarnings')}</p><ul className="space-y-1 text-sm text-ink-muted">{aiSummary.warnings.length > 0 ? aiSummary.warnings.map((item, index) => <li key={`warning-${index}`} className="rounded-lg bg-warning/10 px-2 py-1.5">{item}</li>) : <li className="rounded-lg bg-surface-muted/50 px-2 py-1.5">—</li>}</ul></div>
-                        <div><p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsAiEvidence')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.evidence.map((item, index) => <li key={`evidence-${index}`} className="rounded-lg bg-surface-muted/50 px-2 py-1.5 font-mono">{item}</li>)}</ul></div>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiUnavailable')}</p>
+                <p className="mt-1 max-w-3xl text-xs text-ink-muted">{t(selectedResource.descriptionKey)}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {filterChips.slice(0, 3).map((chip) => (
+                    <span key={chip} className="max-w-[18rem] truncate rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-muted" title={chip}>{chip}</span>
+                  ))}
+                  {filterChips.length > 3 && (
+                    <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-muted">+{filterChips.length - 3}</span>
                   )}
-                </CardBody>
-              </Card>
+                  {filterChips.length === 0 && (
+                    <span className="rounded-full border border-dashed border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-faint">{t('module.reportsHeaderAllData')}</span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" onClick={state.reload} loading={state.status === 'loading'} title={t('module.reportsHeaderRefresh')} aria-label={t('module.reportsHeaderRefresh')}>
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="hidden lg:inline-flex"
+                  onClick={() => setRailCollapsed((value) => !value)}
+                  title={railCollapsed ? t('module.reportsHeaderShowRail') : t('module.reportsHeaderHideRail')}
+                  aria-label={railCollapsed ? t('module.reportsHeaderShowRail') : t('module.reportsHeaderHideRail')}
+                >
+                  {railCollapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
+                </Button>
+              </div>
+            </div>
+          </header>
 
-              {showDesigner && designerResource && availableResources.length > 0 && (
-                <Card className="border-brand/15 bg-surface print-hide">
-                  <CardHeader
-                    title={t('module.reportsDesignerTitle')}
-                    subtitle={t('module.reportsDesignerDesc')}
-                    actions={<Columns3 className="h-4 w-4 text-brand" aria-hidden="true" />}
-                  />
-                  <CardBody className="space-y-4">
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                      {designerResource === 'assets' && (
-                        <Field label={t('module.reportsProfile')} hint={selectedProfile ? t(selectedProfile.descriptionKey) : t('module.reportsProfileHint')}>
-                          <Select value={profile} onChange={(event) => applyProfile(event.target.value as ReportProfileId | '')} aria-label={t('module.reportsProfile')}>
-                            <option value="">{t('module.reportsNoProfile')}</option>
-                            {REPORT_PROFILES.map((item) => <option key={item.value} value={item.value}>{t(item.labelKey)}</option>)}
-                          </Select>
-                        </Field>
-                      )}
-                      <div className="rounded-lg border border-line bg-surface-muted/30 px-3 py-2 text-sm text-ink-muted">
-                        <p className="font-medium text-ink">{t('module.reportsSelectedColumns')}: {selectedColumns.length}</p>
-                        <p className="mt-1 text-xs">{t('module.reportsColumnsHint')}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 md:col-span-2">
-                        <Button variant="secondary" size="sm" onClick={saveLayout} title={t('module.reportsSaveLayout')} aria-label={t('module.reportsSaveLayout')}><Save className="h-4 w-4" />{t('module.reportsSaveLayout')}</Button>
-                        <Button variant="ghost" size="sm" onClick={restoreLayout} title={t('module.reportsLoadLayout')} aria-label={t('module.reportsLoadLayout')}><FolderOpen className="h-4 w-4" />{t('module.reportsLoadLayout')}</Button>
-                      </div>
+          <section className="report-print-only rounded-xl border border-brand/30 bg-surface p-5" aria-hidden="true">
+            <div className="border-b-2 border-brand pb-3 text-center">
+              <p className="text-sm font-semibold text-brand">AssetX Enterprise Platform</p>
+              <h1 className="mt-1 text-2xl font-bold text-ink">{t('module.reportsPrintTitle')}</h1>
+              <p className="mt-1 text-sm text-ink-muted">{t('module.reportsPrintSubtitle')}</p>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+              <div><span className="font-semibold text-ink">{t('module.reportsPrintSource')}:</span> {t(selectedResource.labelKey)}</div>
+              <div><span className="font-semibold text-ink">{t('module.reportsPrintFormat')}:</span> {t(`module.reportsFormat.${format}`)}</div>
+              <div><span className="font-semibold text-ink">{t('module.reportsOrientation')}:</span> {t(`module.reportsOrientation.${orientation}`)}</div>
+              <div><span className="font-semibold text-ink">{t('module.reportsPrintLimit')}:</span> {Number(limit || 0).toLocaleString(intlLocale(locale))}</div>
+              <div><span className="font-semibold text-ink">{t('module.reportsPrintGeneratedAt')}:</span> {printGeneratedAt}</div>
+            </div>
+            <div className="mt-3 border-t border-line pt-3 text-sm">
+              <span className="font-semibold text-ink">{t('module.reportsProfile')}:</span> {selectedProfile ? t(selectedProfile.labelKey) : t('module.reportsNoProfile')}
+              <span className="mx-2 text-ink-faint">·</span>
+              <span className="font-semibold text-ink">{t('module.reportsSelectedColumns')}:</span> {selectedColumns.map((column) => column.label).join(' · ')}
+            </div>
+          </section>
+
+          <div className={cn('print-hide mt-4 grid items-start gap-4', railCollapsed ? 'lg:grid-cols-1' : 'lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]')}>
+            {!railCollapsed && <ReportRail items={availableResources} selected={resource} counts={reportCounts} onSelect={selectReport} />}
+
+            <div className="min-w-0">
+              <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+                <div className="px-2 pt-1">
+                  <Tabs items={workspaceTabs} value={activeTab} onChange={setActiveTab} />
+                </div>
+                <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="p-3 md:p-4 xl:p-5">
+                  {activeTab === 'overview' && (
+                    <AsyncBoundary state={state}>
+                      {(data) => {
+                        const activeRate = data.total_assets > 0 ? Math.round((data.active_assets / data.total_assets) * 100) : 0;
+                        const assignedRate = data.total_assets > 0 ? Math.round((data.assigned_assets / data.total_assets) * 100) : 0;
+                        return (
+                          <div className="space-y-4">
+                            <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+                              <KpiCard label={t('module.reportsTotal')} value={data.total_assets.toLocaleString(intlLocale(locale))} icon={Layers3} tone="info" />
+                              <KpiCard label={t('module.reportsActive')} value={data.active_assets.toLocaleString(intlLocale(locale))} icon={CircleCheckBig} tone="success" />
+                              <KpiCard label={t('assetDashboard.assigned')} value={data.assigned_assets.toLocaleString(intlLocale(locale))} icon={Users} tone="brand" />
+                              <KpiCard label={t('assetDashboard.maintenance')} value={data.maintenance_assets.toLocaleString(intlLocale(locale))} icon={Wrench} tone="warning" />
+                              <KpiCard label={t('assetDashboard.disposed')} value={data.disposed_assets.toLocaleString(intlLocale(locale))} icon={PackageCheck} tone="danger" />
+                              <KpiCard label={t('assetDashboard.archived')} value={data.archived_assets.toLocaleString(intlLocale(locale))} icon={Archive} tone="neutral" />
+                            </div>
+
+                            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)]">
+                              <div className="space-y-4">
+                                <Card className="border-info/20 bg-gradient-to-br from-info/5 via-surface to-surface" aria-live="polite">
+                                  <CardBody className="space-y-3">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                      <div className="flex items-start gap-3">
+                                        <span className="rounded-xl bg-info/10 p-2.5 text-info"><BrainCircuit className="h-5 w-5" aria-hidden="true" /></span>
+                                        <div>
+                                          <p className="font-semibold text-ink">{t('module.reportsAiTitle')}</p>
+                                          <p className="mt-1 text-xs text-ink-muted">{t('module.reportsAiDescription')}</p>
+                                        </div>
+                                      </div>
+                                      <Button variant="secondary" size="sm" onClick={() => void generateAiSummary()} loading={aiGenerating} disabled={!canUseAi || !aiResourceSupported} title={!canUseAi ? t('module.reportsAiDisabled') : undefined}>
+                                        <BrainCircuit className="h-4 w-4" aria-hidden="true" />
+                                        {aiGenerating ? t('module.reportsAiGenerating') : t('module.reportsAiGenerate')}
+                                      </Button>
+                                    </div>
+                                    {!canUseAi ? (
+                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiDisabled')}</p>
+                                    ) : !aiResourceSupported ? (
+                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiUnavailable')}</p>
+                                    ) : aiSummary ? (
+                                      <div className="space-y-3">
+                                        <div className="rounded-xl border border-info/20 bg-info/5 p-3">
+                                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-info">{aiSummary.source === 'llm' ? t('module.reportsAiLlm') : t('module.reportsAiDeterministic')}</span>
+                                            <span className="text-xs text-ink-muted">{t('module.reportsAiConfidence')}: {Math.round(aiSummary.confidence * 100).toLocaleString(intlLocale(locale))}%</span>
+                                          </div>
+                                          <p className="text-sm leading-7 text-ink">{aiSummary.summary}</p>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiFindings')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.key_findings.map((item, index) => <li key={`finding-${index}`} className="rounded-lg bg-surface-muted/50 px-2 py-1.5">{item}</li>)}</ul></div>
+                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiWarnings')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.warnings.length > 0 ? aiSummary.warnings.map((item, index) => <li key={`warning-${index}`} className="rounded-lg bg-warning/10 px-2 py-1.5">{item}</li>) : <li className="rounded-lg bg-surface-muted/50 px-2 py-1.5">—</li>}</ul></div>
+                                          <div><p className="mb-1 text-xs font-semibold text-ink">{t('module.reportsAiEvidence')}</p><ul className="space-y-1 text-xs text-ink-muted">{aiSummary.evidence.map((item, index) => <li key={`evidence-${index}`} className="rounded-lg bg-surface-muted/50 px-2 py-1.5 font-mono">{item}</li>)}</ul></div>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <p className="rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-muted">{t('module.reportsAiUnavailable')}</p>
+                                    )}
+                                  </CardBody>
+                                </Card>
+
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                  <DistributionPanel
+                                    title={t('assetDashboard.byCategory')}
+                                    subtitle={t('assetDashboard.currentStateMix')}
+                                    buckets={data.by_category}
+                                    icon={Layers3}
+                                    emptyLabel={t('states.emptyDescription')}
+                                  />
+                                  <DistributionPanel
+                                    title={t('assetDashboard.byLocation')}
+                                    subtitle={t('assetDashboard.currentStateMix')}
+                                    buckets={data.by_location}
+                                    icon={MapPin}
+                                    emptyLabel={t('states.emptyDescription')}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="space-y-4">
+                                <LifecyclePanel
+                                  title={t('assetDashboard.lifecycleDistribution')}
+                                  subtitle={t('assetDashboard.distribution')}
+                                  buckets={data.lifecycle_distribution}
+                                  emptyLabel={t('states.emptyDescription')}
+                                />
+
+                                <Card>
+                                  <CardHeader title={t('module.reportsExportSummary')} />
+                                  <CardBody className="space-y-3">
+                                    <dl className="space-y-2 text-xs">
+                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsResource')}</dt><dd className="truncate font-medium text-ink">{t(selectedResource.labelKey)}</dd></div>
+                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsFormat')}</dt><dd className="font-medium text-ink">{t(`module.reportsFormat.${format}`)}</dd></div>
+                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsOrientation')}</dt><dd className="font-medium text-ink">{t(`module.reportsOrientation.${orientation}`)}</dd></div>
+                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsExportFilters')}</dt><dd className="font-medium text-ink">{activeFilterCount}</dd></div>
+                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsSelectedColumns')}</dt><dd className="font-medium text-ink">{designerResource ? selectedColumns.length : '—'}</dd></div>
+                                      <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsLimit')}</dt><dd className="font-medium text-ink">{Number(limit || 0).toLocaleString(intlLocale(locale))}</dd></div>
+                                    </dl>
+                                    <p className="text-[11px] text-ink-faint">{activeRate}% {t('module.reportsActive').toLowerCase()} · {assignedRate}% {t('assetDashboard.assigned').toLowerCase()}</p>
+                                    <div className="flex flex-wrap gap-2">
+                                      <Button size="sm" variant="secondary" onClick={() => setActiveTab('filters')}><ListFilter className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabFilters')}</Button>
+                                      <Button size="sm" variant="primary" onClick={() => void viewReport()} loading={preview.status === 'loading'} disabled={!canPreview}><FileSearch className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabPreview')}</Button>
+                                    </div>
+                                  </CardBody>
+                                </Card>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    </AsyncBoundary>
+                  )}
+
+                  {activeTab === 'filters' && (
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
+                      <Card>
+                        <CardHeader
+                          title={t('module.reportsFiltersTitle')}
+                          subtitle={t('module.reportsFiltersDesc')}
+                          actions={<span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">{activeFilterCount}</span>}
+                        />
+                        <CardBody className="space-y-4">
+                          {filterKeys.length === 0 ? (
+                            <p className="rounded-xl border border-dashed border-line bg-surface-muted/40 px-4 py-8 text-center text-sm text-ink-muted">{t('module.reportsNoFilters')}</p>
+                          ) : (
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                              {has('location') && (
+                                <Field label={t('rc.f.location')} hint={t('rc.f.locationHint')}>
+                                  <SearchableSelect options={locations} value={filterForm.location_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_id: value ?? '', location_from_id: '', location_to_id: '', group: value && !current.location_id ? true : current.group }))} />
+                                </Field>
+                              )}
+                              {has('range') && (
+                                <>
+                                  <Field label={t('rc.f.locationFrom')} hint={t('rc.f.locationRangeHint')}>
+                                    <SearchableSelect options={locations} value={filterForm.location_from_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_from_id: value ?? '', location_id: '', group: value && !current.location_from_id && !current.location_to_id && !current.location_id ? true : current.group }))} />
+                                  </Field>
+                                  <Field label={t('rc.f.locationTo')}>
+                                    <SearchableSelect options={locations} value={filterForm.location_to_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_to_id: value ?? '', location_id: '', group: value && !current.location_from_id && !current.location_to_id && !current.location_id ? true : current.group }))} />
+                                  </Field>
+                                </>
+                              )}
+                              {has('scope') && (
+                                <Field label={t('rc.f.scope')}>
+                                  <Select value={filterForm.location_scope} onChange={(event) => setFilter('location_scope', event.target.value as FilterForm['location_scope'])}>
+                                    <option value="">{t('rc.scope.all')}</option>
+                                    <option value="main">{t('rc.scope.main')}</option>
+                                    <option value="sub">{t('rc.scope.sub')}</option>
+                                  </Select>
+                                </Field>
+                              )}
+                              {has('category') && (
+                                <Field label={t('rc.f.category')}>
+                                  <SearchableSelect options={categories} value={filterForm.category_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('category_id', value ?? '')} />
+                                </Field>
+                              )}
+                              {has('status') && (
+                                <Field label={t('rc.f.status')}>
+                                  <SearchableSelect options={statuses.map((option) => ({ ...option, label: label(option.label) }))} value={filterForm.status_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('status_id', value ?? '')} />
+                                </Field>
+                              )}
+                              {has('employee') && (
+                                <Field label={t('rc.f.employee')}>
+                                  <SearchableSelect options={[{ value: NO_EMPLOYEE, label: t('rc.employee.none') }, ...employees]} value={filterForm.employee_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('employee_id', value ?? '')} />
+                                </Field>
+                              )}
+                              {has('search') && (
+                                <Field label={t('rc.f.search')}>
+                                  <Input value={filterForm.q} maxLength={100} onChange={(event) => setFilter('q', event.target.value)} aria-label={t('rc.f.search')} />
+                                </Field>
+                              )}
+                              {has('sort') && (
+                                <>
+                                  <Field label={t('rc.f.sortBy')}>
+                                    <Select value={filterForm.sort_by} onChange={(event) => setFilter('sort_by', event.target.value as FilterForm['sort_by'])}>
+                                      <option value="">{t('rc.sort.none')}</option>
+                                      {SORT_KEYS.map((key) => <option key={key} value={key}>{t(`rc.sort.${key}`)}</option>)}
+                                    </Select>
+                                  </Field>
+                                  <Field label={t('rc.f.sortDir')}>
+                                    <Select value={filterForm.sort_dir} disabled={!filterForm.sort_by} onChange={(event) => setFilter('sort_dir', event.target.value as 'asc' | 'desc')}>
+                                      <option value="asc">{t('rc.dir.asc')}</option>
+                                      <option value="desc">{t('rc.dir.desc')}</option>
+                                    </Select>
+                                  </Field>
+                                </>
+                              )}
+                              {has('days') && isDataQualityResource(resource) && (
+                                <Field label={t('rc.f.days')} hint={t(`rc.f.days.${resource}Hint`)}>
+                                  <Input
+                                    inputMode="numeric"
+                                    dir="ltr"
+                                    value={filterForm.days}
+                                    placeholder={String(DEFAULT_DAYS[resource] ?? '')}
+                                    onChange={(event) => setFilter('days', event.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+                                    aria-label={t('rc.f.days')}
+                                  />
+                                </Field>
+                              )}
+                              {has('blank') && (
+                                <Field label={t('rc.f.blankRows')} hint={t('rc.f.blankRowsHint')}>
+                                  <Input inputMode="numeric" value={filterForm.blank_rows} onChange={(event) => setFilter('blank_rows', event.target.value.replace(/[^0-9]/g, '').slice(0, 3))} aria-label={t('rc.f.blankRows')} />
+                                </Field>
+                              )}
+                            </div>
+                          )}
+                          {has('group') && (
+                            <Switch
+                              checked={groupByLocation}
+                              disabled={grouping.length > 0}
+                              onChange={(next) => setFilter('group', next)}
+                              label={t('rc.f.groupByLocation')}
+                              description={grouping.length > 0 ? t('rc.f.groupDisabled') : t('rc.f.groupByLocationHint')}
+                            />
+                          )}
+                          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                            {canPreview && (
+                              <Button variant="primary" loading={preview.status === 'loading'} onClick={() => void viewReport()}>
+                                <FileSearch className="h-4 w-4" aria-hidden="true" /> {t('module.reportsApplyView')}
+                              </Button>
+                            )}
+                            <Button variant="secondary" onClick={resetFilters} disabled={filterKeys.length === 0}>
+                              <RotateCcw className="h-4 w-4" aria-hidden="true" /> {t('rc.reset')}
+                            </Button>
+                            {!canPreview && <p className="text-xs text-ink-faint">{t('module.reportsNoPreview')}</p>}
+                          </div>
+                        </CardBody>
+                      </Card>
+
+                      <Card>
+                        <CardHeader title={t('module.reportsActiveFiltersTitle')} />
+                        <CardBody className="space-y-3">
+                          {filterChips.length === 0 ? (
+                            <p className="rounded-xl border border-dashed border-line bg-surface-muted/40 px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsNoActiveFilters')}</p>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              {filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-1 text-[10px] font-medium text-ink-muted">{chip}</span>)}
+                            </div>
+                          )}
+                          <div className="space-y-1.5 rounded-xl bg-surface-muted/50 p-3 text-xs text-ink-muted">
+                            <p>{t('module.reportsSelectedColumns')}: {designerResource ? selectedColumns.length : '—'}</p>
+                            <p>{t('module.reportsFormat')}: {t(`module.reportsFormat.${format}`)}</p>
+                            <p>{t('module.reportsOrientation')}: {t(`module.reportsOrientation.${orientation}`)}</p>
+                          </div>
+                        </CardBody>
+                      </Card>
                     </div>
+                  )}
 
-                    {canViewDesigner && designer && (
-                      <div className="space-y-3 rounded-xl border border-brand/25 bg-brand-soft/20 p-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-semibold text-ink">{t('module.reportsLiveTitle')}</p>
-                            <p className="mt-1 text-xs text-ink-muted">{t('module.reportsLiveDesc')}</p>
+                  {activeTab === 'preview' && (
+                    !canPreview ? (
+                      <Card>
+                        <CardBody className="py-12 text-center">
+                          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><FileSearch className="h-6 w-6" aria-hidden="true" /></span>
+                          <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsNoPreview')}</p>
+                          <Button className="mt-4" variant="secondary" onClick={() => setActiveTab('export')}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
+                        </CardBody>
+                      </Card>
+                    ) : preview.status === 'idle' ? (
+                      <Card>
+                        <CardBody className="py-12 text-center">
+                          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-soft text-brand"><FileSearch className="h-6 w-6" aria-hidden="true" /></span>
+                          <h2 className="mt-3 text-base font-semibold text-ink">{t('module.reportsPreviewEmptyTitle')}</h2>
+                          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{t('module.reportsPreviewEmptyDesc')}</p>
+                          <div className="mt-4 flex flex-wrap justify-center gap-2">
+                            <Button variant="primary" onClick={() => void viewReport()}><Eye className="h-4 w-4" aria-hidden="true" />{t('rc.view')}</Button>
+                            <Button variant="secondary" onClick={() => setActiveTab('filters')}><ListFilter className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabFilters')}</Button>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            {preview.status !== 'ready' && (
-                              <Button variant="secondary" size="sm" onClick={() => void viewReport()} disabled={!canPreview}>
-                                <Eye className="h-4 w-4" /> {t('module.reportsLivePreview')}
-                              </Button>
-                            )}
-                            {canEditDesigner ? (
-                              <Button variant="primary" size="sm" loading={layoutSaving} onClick={() => void saveServerLayout()}>
-                                <Save className="h-4 w-4" /> {t('module.reportsLiveSave')}
-                              </Button>
-                            ) : (
-                              <span className="text-xs text-ink-muted">{t('module.reportsLiveReadOnly')}</span>
-                            )}
+                          <div className="mx-auto mt-4 flex max-w-2xl flex-wrap justify-center gap-1.5">
+                            {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
                           </div>
+                        </CardBody>
+                      </Card>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
+                          </div>
+                          <Button variant="ghost" size="sm" onClick={() => void viewReport()} loading={preview.status === 'loading'}>
+                            <RefreshCw className="h-4 w-4" aria-hidden="true" /> {t('module.reportsPreviewRefresh')}
+                          </Button>
                         </div>
+                        <ReportPreviewCard state={preview} orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation} onRetry={() => void viewReport()} layout={layout} />
+                      </div>
+                    )
+                  )}
 
-                        {preview.status !== 'ready' && (
-                          <p className="rounded-lg border border-dashed border-line bg-surface px-3 py-2 text-xs text-ink-muted">
-                            {t('module.reportsLiveHint')}
-                          </p>
-                        )}
+                  {activeTab === 'layout' && (
+                    !designerResource ? (
+                      <Card>
+                        <CardBody className="py-12 text-center">
+                          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><Columns3 className="h-6 w-6" aria-hidden="true" /></span>
+                          <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsFixedLayout')}</p>
+                          <Button className="mt-4" variant="secondary" onClick={() => setActiveTab('export')}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
+                        </CardBody>
+                      </Card>
+                    ) : (
+                      <div className="space-y-4">
+                        <Card>
+                          <CardHeader title={t('module.reportsDesignerTitle')} subtitle={t('module.reportsDesignerDesc')} actions={<Columns3 className="h-4 w-4 text-brand" aria-hidden="true" />} />
+                          <CardBody className="space-y-4">
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                              {designerResource === 'assets' && (
+                                <Field label={t('module.reportsProfile')} hint={selectedProfile ? t(selectedProfile.descriptionKey) : t('module.reportsProfileHint')}>
+                                  <Select value={profile} onChange={(event) => applyProfile(event.target.value as ReportProfileId | '')} aria-label={t('module.reportsProfile')}>
+                                    <option value="">{t('module.reportsNoProfile')}</option>
+                                    {REPORT_PROFILES.map((item) => <option key={item.value} value={item.value}>{t(item.labelKey)}</option>)}
+                                  </Select>
+                                </Field>
+                              )}
+                              <div className="rounded-lg border border-line bg-surface-muted/30 px-3 py-2 text-sm text-ink-muted">
+                                <p className="font-medium text-ink">{t('module.reportsSelectedColumns')}: {selectedColumns.length}</p>
+                                <p className="mt-1 text-xs">{t('module.reportsColumnsHint')}</p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+                                <Button variant="secondary" size="sm" onClick={saveLayout} title={t('module.reportsSaveLayout')} aria-label={t('module.reportsSaveLayout')}><Save className="h-4 w-4" aria-hidden="true" />{t('module.reportsSaveLayout')}</Button>
+                                <Button variant="ghost" size="sm" onClick={restoreLayout} title={t('module.reportsLoadLayout')} aria-label={t('module.reportsLoadLayout')}><FolderOpen className="h-4 w-4" aria-hidden="true" />{t('module.reportsLoadLayout')}</Button>
+                              </div>
+                            </div>
 
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <Field
-                            label={t('module.reportsLiveRowHeight')}
-                            hint={t('module.reportsLiveRowHeightHint')
-                              .replace('{min}', String(MIN_ROW_HEIGHT_POINTS))
-                              .replace('{max}', String(MAX_ROW_HEIGHT_POINTS))}
-                          >
-                            <Input
-                              type="number"
-                              min={MIN_ROW_HEIGHT_POINTS}
-                              max={MAX_ROW_HEIGHT_POINTS}
-                              value={layout.rowHeight}
-                              disabled={!canEditDesigner}
-                              onChange={(event) => {
-                                const value = Number(event.target.value);
-                                if (!Number.isFinite(value)) return;
-                                setLayout((current) => ({
-                                  ...current,
-                                  rowHeight: Math.min(MAX_ROW_HEIGHT_POINTS, Math.max(MIN_ROW_HEIGHT_POINTS, Math.round(value))),
-                                }));
-                              }}
-                            />
-                          </Field>
-                          <Field
-                            label={t('module.reportsLiveFontSize')}
-                            hint={t('module.reportsLiveFontSizeHint')
-                              .replace('{min}', String(MIN_FONT_SIZE))
-                              .replace('{max}', String(MAX_FONT_SIZE))}
-                          >
-                            <Input
-                              type="number"
-                              min={MIN_FONT_SIZE}
-                              max={MAX_FONT_SIZE}
-                              value={layout.fontSize}
-                              disabled={!canEditDesigner}
-                              onChange={(event) => {
-                                const value = Number(event.target.value);
-                                if (!Number.isFinite(value)) return;
-                                setLayout((current) => ({
-                                  ...current,
-                                  fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))),
-                                }));
-                              }}
-                            />
-                          </Field>
-                        </div>
+                            {canViewDesigner && designer && (
+                              <div className="space-y-3 rounded-xl border border-brand/25 bg-brand-soft/20 p-3">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div>
+                                    <p className="text-sm font-semibold text-ink">{t('module.reportsLiveTitle')}</p>
+                                    <p className="mt-1 text-xs text-ink-muted">{t('module.reportsLiveDesc')}</p>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {preview.status !== 'ready' && (
+                                      <Button variant="secondary" size="sm" onClick={() => void viewReport()} disabled={!canPreview}>
+                                        <Eye className="h-4 w-4" aria-hidden="true" /> {t('module.reportsLivePreview')}
+                                      </Button>
+                                    )}
+                                    {canEditDesigner ? (
+                                      <Button variant="primary" size="sm" loading={layoutSaving} onClick={() => void saveServerLayout()}>
+                                        <Save className="h-4 w-4" aria-hidden="true" /> {t('module.reportsLiveSave')}
+                                      </Button>
+                                    ) : (
+                                      <span className="text-xs text-ink-muted">{t('module.reportsLiveReadOnly')}</span>
+                                    )}
+                                  </div>
+                                </div>
 
-                        <div>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-semibold text-ink">{t('module.reportsLiveWidths')}</p>
-                            <div className="flex items-center gap-2">
-                              <span className="text-[11px] text-ink-muted">{t('module.reportsLiveWidthsHint')}</span>
-                              {canEditDesigner && (
-                                <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>
-                                  {t('module.reportsLiveWidthReset')}
-                                </Button>
+                                {preview.status !== 'ready' && (
+                                  <p className="rounded-lg border border-dashed border-line bg-surface px-3 py-2 text-xs text-ink-muted">{t('module.reportsLiveHint')}</p>
+                                )}
+
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                  <Field
+                                    label={t('module.reportsLiveRowHeight')}
+                                    hint={t('module.reportsLiveRowHeightHint').replace('{min}', String(MIN_ROW_HEIGHT_POINTS)).replace('{max}', String(MAX_ROW_HEIGHT_POINTS))}
+                                  >
+                                    <Input
+                                      type="number"
+                                      min={MIN_ROW_HEIGHT_POINTS}
+                                      max={MAX_ROW_HEIGHT_POINTS}
+                                      value={layout.rowHeight}
+                                      disabled={!canEditDesigner}
+                                      onChange={(event) => {
+                                        const value = Number(event.target.value);
+                                        if (!Number.isFinite(value)) return;
+                                        setLayout((current) => ({ ...current, rowHeight: Math.min(MAX_ROW_HEIGHT_POINTS, Math.max(MIN_ROW_HEIGHT_POINTS, Math.round(value))) }));
+                                      }}
+                                    />
+                                  </Field>
+                                  <Field
+                                    label={t('module.reportsLiveFontSize')}
+                                    hint={t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}
+                                  >
+                                    <Input
+                                      type="number"
+                                      min={MIN_FONT_SIZE}
+                                      max={MAX_FONT_SIZE}
+                                      value={layout.fontSize}
+                                      disabled={!canEditDesigner}
+                                      onChange={(event) => {
+                                        const value = Number(event.target.value);
+                                        if (!Number.isFinite(value)) return;
+                                        setLayout((current) => ({ ...current, fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) }));
+                                      }}
+                                    />
+                                  </Field>
+                                </div>
+
+                                <div>
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-semibold text-ink">{t('module.reportsLiveWidths')}</p>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-[11px] text-ink-muted">{t('module.reportsLiveWidthsHint')}</span>
+                                      {canEditDesigner && (
+                                        <>
+                                          <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>{t('module.reportsLiveWidthReset')}</Button>
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={layoutColumns.length === 0}
+                                            onClick={() => setLayout((current) => ({
+                                              ...current,
+                                              widths: Object.fromEntries(layoutColumns.map((column) => [column.key, Math.round((100 / layoutColumns.length) * 10) / 10])),
+                                            }))}
+                                          >
+                                            {t('module.reportsLiveWidthEqual')}
+                                          </Button>
+                                          <Button variant="ghost" size="sm" onClick={() => setLayout(DEFAULT_LAYOUT)}>{t('module.reportsLiveResetAll')}</Button>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {layoutColumns.length === 0 ? (
+                                    <p className="mt-2 rounded-lg border border-dashed border-line bg-surface px-3 py-3 text-center text-xs text-ink-muted">{t('module.reportsNoColumns')}</p>
+                                  ) : (
+                                    <>
+                                      <div ref={widthBarRef} className="mt-2 flex h-10 w-full select-none overflow-hidden rounded-lg border border-line bg-surface">
+                                        {layoutColumns.map((column, index) => (
+                                          <div key={column.key} className="relative flex min-w-0 items-center justify-center border-e border-line last:border-e-0" style={{ width: `${layoutPercents[index] ?? 0}%` }}>
+                                            <span className="truncate px-1 text-[10px] font-medium text-ink-muted" title={column.label}>{column.label}</span>
+                                            {index < layoutColumns.length - 1 && canEditDesigner && (
+                                              <button
+                                                type="button"
+                                                role="separator"
+                                                aria-orientation="vertical"
+                                                aria-label={`${column.label} — ${t('module.reportsLiveWidths')}`}
+                                                className={`absolute top-0 z-10 h-full w-3 cursor-col-resize transition-colors hover:bg-brand/30 ${draggingDivider === index ? 'bg-brand/40' : ''}`}
+                                                style={{ insetInlineEnd: -6, touchAction: 'none' }}
+                                                onPointerDown={(event) => startWidthDrag(index, event)}
+                                                onPointerMove={moveWidthDrag}
+                                                onPointerUp={endWidthDrag}
+                                                onPointerCancel={endWidthDrag}
+                                              />
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                        {layoutColumns.map((column) => (
+                                          <label key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-xs">
+                                            <span className="min-w-0 flex-1 truncate text-ink" title={column.label}>{column.label}</span>
+                                            <Input
+                                              inputMode="numeric"
+                                              className="w-16 text-center"
+                                              value={layout.widths[column.key] === undefined ? '' : String(layout.widths[column.key])}
+                                              placeholder={t('module.reportsLiveWidthAuto')}
+                                              disabled={!canEditDesigner}
+                                              onChange={(event) => setColumnWidth(column.key, event.target.value)}
+                                              aria-label={column.label}
+                                            />
+                                            <span className="text-ink-muted">%</span>
+                                          </label>
+                                        ))}
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </CardBody>
+                        </Card>
+
+                        <details open className="rounded-2xl border border-line bg-surface shadow-card">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                            <span className="flex items-center gap-2 text-sm font-semibold text-ink"><Columns3 className="h-4 w-4 text-brand" aria-hidden="true" />{t('module.reportsSectionColumns')}</span>
+                            <span className="text-xs font-medium text-ink-muted">{selectedColumns.length}</span>
+                          </summary>
+                          <div className="grid gap-4 border-t border-line p-4 xl:grid-cols-2">
+                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-ink">{t('module.reportsAvailableColumns')}</p>
+                                <div className="flex items-center gap-1">
+                                  <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns(columnCatalog.map((option, index) => ({ key: option.key, label: t(option.labelKey), order: index + 1 }))); }}>{t('module.reportsSelectAllColumns')}</Button>
+                                  <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns([]); }}>{t('module.reportsClearColumns')}</Button>
+                                  <span className="text-xs text-ink-muted">{columnCatalog.length}</span>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                                {columnCatalog.map((option) => {
+                                  const isSelected = selectedColumns.some((column) => column.key === option.key);
+                                  return (
+                                    <button
+                                      key={option.key}
+                                      type="button"
+                                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm transition-colors ${isSelected ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line bg-surface hover:bg-surface-muted'}`}
+                                      onClick={() => toggleColumn(option)}
+                                      aria-pressed={isSelected}
+                                    >
+                                      {isSelected ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Columns3 className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />}
+                                      <span className="truncate">{t(option.labelKey)}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-ink">{t('module.reportsColumnOrder')}</p>
+                                <span className="text-xs text-ink-muted">{t('module.reportsColumnOrderHint')}</span>
+                              </div>
+                              {selectedColumns.length === 0 ? (
+                                <p className="rounded-lg border border-dashed border-line px-3 py-5 text-center text-sm text-ink-muted">{t('module.reportsNoColumns')}</p>
+                              ) : (
+                                <div className="space-y-1">
+                                  {selectedColumns.map((column, index) => (
+                                    <div key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
+                                      <span className="w-6 text-center text-xs font-semibold text-ink-muted">{index + 1}</span>
+                                      <span className="min-w-0 flex-1 truncate text-sm text-ink">{column.label}</span>
+                                      <Button variant="ghost" size="sm" disabled={index === 0} title={t('module.reportsMoveColumnUp')} aria-label={t('module.reportsMoveColumnUp')} onClick={() => moveColumn(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                                      <Button variant="ghost" size="sm" disabled={index === selectedColumns.length - 1} title={t('module.reportsMoveColumnDown')} aria-label={t('module.reportsMoveColumnDown')} onClick={() => moveColumn(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                                      <Button variant="ghost" size="sm" title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')} onClick={() => toggleColumn({ ...column, labelKey: '' })}><X className="h-3.5 w-3.5 text-danger" /></Button>
+                                    </div>
+                                  ))}
+                                </div>
                               )}
                             </div>
                           </div>
-                          {layoutColumns.length === 0 ? (
-                            <p className="mt-2 rounded-lg border border-dashed border-line bg-surface px-3 py-3 text-center text-xs text-ink-muted">
-                              {t('module.reportsNoColumns')}
-                            </p>
-                          ) : (
-                            <>
-                              <div
-                                ref={widthBarRef}
-                                className="mt-2 flex h-10 w-full select-none overflow-hidden rounded-lg border border-line bg-surface"
-                              >
-                                {layoutColumns.map((column, index) => (
-                                  <div
-                                    key={column.key}
-                                    className="relative flex min-w-0 items-center justify-center border-e border-line last:border-e-0"
-                                    style={{ width: `${layoutPercents[index] ?? 0}%` }}
-                                  >
-                                    <span className="truncate px-1 text-[10px] font-medium text-ink-muted" title={column.label}>{column.label}</span>
-                                    {index < layoutColumns.length - 1 && canEditDesigner && (
-                                      <button
-                                        type="button"
-                                        role="separator"
-                                        aria-orientation="vertical"
-                                        aria-label={`${column.label} — ${t('module.reportsLiveWidths')}`}
-                                        className={`absolute top-0 z-10 h-full w-3 cursor-col-resize transition-colors hover:bg-brand/30 ${draggingDivider === index ? 'bg-brand/40' : ''}`}
-                                        style={{ insetInlineEnd: -6, touchAction: 'none' }}
-                                        onPointerDown={(event) => startWidthDrag(index, event)}
-                                        onPointerMove={moveWidthDrag}
-                                        onPointerUp={endWidthDrag}
-                                        onPointerCancel={endWidthDrag}
-                                      />
-                                    )}
+                        </details>
+
+                        <details className="rounded-2xl border border-line bg-surface shadow-card">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                            <span className="flex items-center gap-2 text-sm font-semibold text-ink"><ListFilter className="h-4 w-4 text-brand" aria-hidden="true" />{t('module.reportsSectionRules')}</span>
+                            <span className="text-xs font-medium text-ink-muted">{sorting.length + grouping.length}</span>
+                          </summary>
+                          <div className="grid gap-4 border-t border-line p-4 xl:grid-cols-2">
+                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-ink">{t('module.reportsSorting')}</p>
+                                <Button variant="ghost" size="sm" onClick={addSorting} title={t('module.reportsAddSorting')} aria-label={t('module.reportsAddSorting')}><Plus className="h-4 w-4" /></Button>
+                              </div>
+                              {sorting.length === 0 ? <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsNoSorting')}</p> : (
+                                <div className="space-y-2">
+                                  {sorting.map((rule, index) => (
+                                    <div key={`${rule.field}-${index}`} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
+                                      <Select value={rule.field} onChange={(event) => updateSorting(index, { field: event.target.value })} aria-label={t('module.reportsSortField')}>
+                                        {columnCatalog.map((option) => <option key={option.key} value={option.key}>{t(option.labelKey)}</option>)}
+                                      </Select>
+                                      <Select value={rule.dir} onChange={(event) => updateSorting(index, { dir: event.target.value as ReportSort['dir'] })} aria-label={t('module.reportsDirection')}>
+                                        <option value="asc">{t('module.reportsAscending')}</option>
+                                        <option value="desc">{t('module.reportsDescending')}</option>
+                                      </Select>
+                                      <Button variant="ghost" size="sm" onClick={() => setSorting((current) => current.filter((_, itemIndex) => itemIndex !== index))} title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')}><Trash2 className="h-3.5 w-3.5 text-danger" /></Button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-ink">{t('module.reportsGrouping')}</p>
+                                <Button variant="ghost" size="sm" onClick={addGrouping} title={t('module.reportsAddGrouping')} aria-label={t('module.reportsAddGrouping')}><Plus className="h-4 w-4" /></Button>
+                              </div>
+                              {grouping.length === 0 ? <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsNoGrouping')}</p> : (
+                                <div className="space-y-2">
+                                  {grouping.map((rule, index) => (
+                                    <div key={`${rule.field}-${index}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                                      <Select value={rule.field} onChange={(event) => updateGrouping(index, { field: event.target.value })} aria-label={t('module.reportsGroupField')}>
+                                        {columnCatalog.map((option) => <option key={option.key} value={option.key}>{t(option.labelKey)}</option>)}
+                                      </Select>
+                                      <Select value={rule.aggregate ?? 'count'} onChange={(event) => { const aggregate = event.target.value as ReportAggregation; updateGrouping(index, { aggregate, valueField: aggregate === 'count' ? undefined : rule.valueField }); }} aria-label={t('module.reportsAggregate')}>
+                                        {REPORT_AGGREGATIONS.map((aggregate) => <option key={aggregate} value={aggregate}>{t(`module.reportsAggregation.${aggregate}`)}</option>)}
+                                      </Select>
+                                      <Select value={rule.valueField ?? ''} disabled={(rule.aggregate ?? 'count') === 'count'} onChange={(event) => updateGrouping(index, { valueField: event.target.value || undefined })} aria-label={t('module.reportsValueField')}>
+                                        <option value="">{t('module.reportsValueField')}</option>
+                                        {columnCatalog.map((option) => <option key={option.key} value={option.key}>{t(option.labelKey)}</option>)}
+                                      </Select>
+                                      <Button variant="ghost" size="sm" onClick={() => setGrouping((current) => current.filter((_, itemIndex) => itemIndex !== index))} title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')}><Trash2 className="h-3.5 w-3.5 text-danger" /></Button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </details>
+
+                        <details className="rounded-2xl border border-line bg-surface shadow-card">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                            <span className="flex items-center gap-2 text-sm font-semibold text-ink"><Save className="h-4 w-4 text-brand" aria-hidden="true" />{t('module.reportsSectionTemplates')}</span>
+                            <span className="text-xs font-medium text-ink-muted">{templates.length}</span>
+                          </summary>
+                          <div className="border-t border-line p-4">
+                            <div className="rounded-xl border border-brand/20 bg-brand-soft/20 p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-sm font-semibold text-ink">{t('module.reportsTemplates')}</p>
+                                  <p className="mt-1 text-xs text-ink-muted">{t('module.reportsTemplateSharedHint')}</p>
+                                </div>
+                                {templates.length > 0 && <span className="text-xs text-ink-muted">{templates.length}</span>}
+                              </div>
+                              {canCreateTemplates && (
+                                <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-4">
+                                  <Field label={t('module.reportsTemplateName')}>
+                                    <Input value={templateName} onChange={(event) => setTemplateName(event.target.value)} aria-label={t('module.reportsTemplateName')} />
+                                  </Field>
+                                  <Field label={t('module.reportsTemplateDescription')}>
+                                    <Input value={templateDescription} onChange={(event) => setTemplateDescription(event.target.value)} aria-label={t('module.reportsTemplateDescription')} />
+                                  </Field>
+                                  <div className="self-end rounded-lg border border-line bg-surface px-3 py-2">
+                                    <Switch checked={templateShared} onChange={setTemplateShared} label={t('module.reportsTemplateShared')} />
+                                  </div>
+                                  <Button variant="primary" size="sm" className="self-end" loading={templateSaving} onClick={() => void saveTemplate()}><Save className="h-4 w-4" aria-hidden="true" />{t('module.reportsSaveTemplate')}</Button>
+                                </div>
+                              )}
+                              <div className="mt-3 space-y-2">
+                                {templatesLoading ? <p className="text-xs text-ink-muted">{t('common.loading')}</p> : templates.length === 0 ? <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsNoTemplates')}</p> : templates.map((template) => (
+                                  <div key={template.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate text-sm font-medium text-ink">{template.name}{template.is_shared ? <span className="ms-2 text-xs font-normal text-brand">· {t('module.reportsTemplateShared')}</span> : null}</p>
+                                      {template.description && <p className="truncate text-xs text-ink-muted">{template.description}</p>}
+                                    </div>
+                                    <Button variant="secondary" size="sm" onClick={() => loadTemplate(template)} title={t('module.reportsLoadTemplate')} aria-label={t('module.reportsLoadTemplate')}><FolderOpen className="h-4 w-4" aria-hidden="true" />{t('module.reportsLoadTemplate')}</Button>
+                                    {canDeleteTemplates && template.created_by === session?.user.id && <Button variant="ghost" size="sm" loading={templateDeleting === template.id} onClick={() => void removeTemplate(template)} title={t('module.reportsDeleteTemplate')} aria-label={t('module.reportsDeleteTemplate')}><Trash2 className="h-4 w-4 text-danger" /></Button>}
                                   </div>
                                 ))}
                               </div>
-                              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                                {layoutColumns.map((column) => (
-                                  <label key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-xs">
-                                    <span className="min-w-0 flex-1 truncate text-ink" title={column.label}>{column.label}</span>
-                                    <Input
-                                      inputMode="numeric"
-                                      className="w-16 text-center"
-                                      value={layout.widths[column.key] === undefined ? '' : String(layout.widths[column.key])}
-                                      placeholder={t('module.reportsLiveWidthAuto')}
-                                      disabled={!canEditDesigner}
-                                      onChange={(event) => setColumnWidth(column.key, event.target.value)}
-                                      aria-label={column.label}
-                                    />
-                                    <span className="text-ink-muted">%</span>
-                                  </label>
-                                ))}
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                      <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-ink">{t('module.reportsAvailableColumns')}</p>
-                          <span className="text-xs text-ink-muted">{columnCatalog.length}</span>
-                        </div>
-                        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-                          {columnCatalog.map((option) => {
-                            const isSelected = selectedColumns.some((column) => column.key === option.key);
-                            return (
-                              <button
-                                key={option.key}
-                                type="button"
-                                className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm transition-colors ${isSelected ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line bg-surface hover:bg-surface-muted'}`}
-                                onClick={() => toggleColumn(option)}
-                                aria-pressed={isSelected}
-                              >
-                                {isSelected ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Columns3 className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />}
-                                <span className="truncate">{t(option.labelKey)}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-ink">{t('module.reportsColumnOrder')}</p>
-                          <span className="text-xs text-ink-muted">{t('module.reportsColumnOrderHint')}</span>
-                        </div>
-                        {selectedColumns.length === 0 ? (
-                          <p className="rounded-lg border border-dashed border-line px-3 py-5 text-center text-sm text-ink-muted">{t('module.reportsNoColumns')}</p>
-                        ) : (
-                          <div className="space-y-1">
-                            {selectedColumns.map((column, index) => (
-                              <div key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
-                                <span className="w-6 text-center text-xs font-semibold text-ink-muted">{index + 1}</span>
-                                <span className="min-w-0 flex-1 truncate text-sm text-ink">{column.label}</span>
-                                <Button variant="ghost" size="sm" disabled={index === 0} title={t('module.reportsMoveColumnUp')} aria-label={t('module.reportsMoveColumnUp')} onClick={() => moveColumn(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                                <Button variant="ghost" size="sm" disabled={index === selectedColumns.length - 1} title={t('module.reportsMoveColumnDown')} aria-label={t('module.reportsMoveColumnDown')} onClick={() => moveColumn(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                                <Button variant="ghost" size="sm" title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')} onClick={() => toggleColumn({ ...column, labelKey: '' })}><X className="h-3.5 w-3.5 text-danger" /></Button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                      <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-ink">{t('module.reportsSorting')}</p>
-                          <Button variant="ghost" size="sm" onClick={addSorting} title={t('module.reportsAddSorting')} aria-label={t('module.reportsAddSorting')}><Plus className="h-4 w-4" /></Button>
-                        </div>
-                        {sorting.length === 0 ? <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsNoSorting')}</p> : (
-                          <div className="space-y-2">
-                            {sorting.map((rule, index) => (
-                              <div key={`${rule.field}-${index}`} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
-                                <Select value={rule.field} onChange={(event) => updateSorting(index, { field: event.target.value })} aria-label={t('module.reportsSortField')}>
-                                  {columnCatalog.map((option) => <option key={option.key} value={option.key}>{t(option.labelKey)}</option>)}
-                                </Select>
-                                <Select value={rule.dir} onChange={(event) => updateSorting(index, { dir: event.target.value as ReportSort['dir'] })} aria-label={t('module.reportsDirection')}>
-                                  <option value="asc">{t('module.reportsAscending')}</option>
-                                  <option value="desc">{t('module.reportsDescending')}</option>
-                                </Select>
-                                <Button variant="ghost" size="sm" onClick={() => setSorting((current) => current.filter((_, itemIndex) => itemIndex !== index))} title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')}><Trash2 className="h-3.5 w-3.5 text-danger" /></Button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-ink">{t('module.reportsGrouping')}</p>
-                          <Button variant="ghost" size="sm" onClick={addGrouping} title={t('module.reportsAddGrouping')} aria-label={t('module.reportsAddGrouping')}><Plus className="h-4 w-4" /></Button>
-                        </div>
-                        {grouping.length === 0 ? <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsNoGrouping')}</p> : (
-                          <div className="space-y-2">
-                            {grouping.map((rule, index) => (
-                              <div key={`${rule.field}-${index}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-                                <Select value={rule.field} onChange={(event) => updateGrouping(index, { field: event.target.value })} aria-label={t('module.reportsGroupField')}>
-                                  {columnCatalog.map((option) => <option key={option.key} value={option.key}>{t(option.labelKey)}</option>)}
-                                </Select>
-                                <Select value={rule.aggregate ?? 'count'} onChange={(event) => { const aggregate = event.target.value as ReportAggregation; updateGrouping(index, { aggregate, valueField: aggregate === 'count' ? undefined : rule.valueField }); }} aria-label={t('module.reportsAggregate')}>
-                                  {REPORT_AGGREGATIONS.map((aggregate) => <option key={aggregate} value={aggregate}>{t(`module.reportsAggregation.${aggregate}`)}</option>)}
-                                </Select>
-                                <Select value={rule.valueField ?? ''} disabled={(rule.aggregate ?? 'count') === 'count'} onChange={(event) => updateGrouping(index, { valueField: event.target.value || undefined })} aria-label={t('module.reportsValueField')}>
-                                  <option value="">{t('module.reportsValueField')}</option>
-                                  {columnCatalog.map((option) => <option key={option.key} value={option.key}>{t(option.labelKey)}</option>)}
-                                </Select>
-                                <Button variant="ghost" size="sm" onClick={() => setGrouping((current) => current.filter((_, itemIndex) => itemIndex !== index))} title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')}><Trash2 className="h-3.5 w-3.5 text-danger" /></Button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl border border-brand/20 bg-brand-soft/20 p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-ink">{t('module.reportsTemplates')}</p>
-                          <p className="mt-1 text-xs text-ink-muted">{t('module.reportsTemplateSharedHint')}</p>
-                        </div>
-                        {templates.length > 0 && <span className="text-xs text-ink-muted">{templates.length}</span>}
-                      </div>
-                      {canCreateTemplates && (
-                        <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-4">
-                          <Field label={t('module.reportsTemplateName')}>
-                            <Input value={templateName} onChange={(event) => setTemplateName(event.target.value)} aria-label={t('module.reportsTemplateName')} />
-                          </Field>
-                          <Field label={t('module.reportsTemplateDescription')}>
-                            <Input value={templateDescription} onChange={(event) => setTemplateDescription(event.target.value)} aria-label={t('module.reportsTemplateDescription')} />
-                          </Field>
-                          <div className="self-end rounded-lg border border-line bg-surface px-3 py-2">
-                            <Switch checked={templateShared} onChange={setTemplateShared} label={t('module.reportsTemplateShared')} />
-                          </div>
-                          <Button variant="primary" size="sm" className="self-end" loading={templateSaving} onClick={() => void saveTemplate()}><Save className="h-4 w-4" />{t('module.reportsSaveTemplate')}</Button>
-                        </div>
-                      )}
-                      <div className="mt-3 space-y-2">
-                        {templatesLoading ? <p className="text-xs text-ink-muted">{t('common.loading')}</p> : templates.length === 0 ? <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsNoTemplates')}</p> : templates.map((template) => (
-                          <div key={template.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-ink">{template.name}{template.is_shared ? <span className="ms-2 text-xs font-normal text-brand">· {t('module.reportsTemplateShared')}</span> : null}</p>
-                              {template.description && <p className="truncate text-xs text-ink-muted">{template.description}</p>}
                             </div>
-                            <Button variant="secondary" size="sm" onClick={() => loadTemplate(template)} title={t('module.reportsLoadTemplate')} aria-label={t('module.reportsLoadTemplate')}><FolderOpen className="h-4 w-4" />{t('module.reportsLoadTemplate')}</Button>
-                            {canDeleteTemplates && template.created_by === session?.user.id && <Button variant="ghost" size="sm" loading={templateDeleting === template.id} onClick={() => void removeTemplate(template)} title={t('module.reportsDeleteTemplate')} aria-label={t('module.reportsDeleteTemplate')}><Trash2 className="h-4 w-4 text-danger" /></Button>}
                           </div>
-                        ))}
+                        </details>
                       </div>
+                    )
+                  )}
+
+                  {activeTab === 'export' && (
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+                      <Card>
+                        <CardHeader title={t('module.reportsExportSettings')} subtitle={t('module.reportsExportDesc')} actions={<Download className="h-4 w-4 text-brand" aria-hidden="true" />} />
+                        <CardBody className="space-y-4">
+                          <div className="grid gap-4 md:grid-cols-2">
+                            <div>
+                              <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsFormat')}</p>
+                              <SegmentedControl
+                                ariaLabel={t('module.reportsFormat')}
+                                value={format}
+                                onChange={setFormat}
+                                options={REPORT_FORMATS.map((item) => ({ value: item, label: t(`module.reportsFormat.${item}`) }))}
+                              />
+                            </div>
+                            <div>
+                              <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsOrientation')}</p>
+                              <SegmentedControl
+                                ariaLabel={t('module.reportsOrientation')}
+                                value={orientation}
+                                onChange={setOrientation}
+                                options={REPORT_ORIENTATIONS.map((item) => ({ value: item, label: t(`module.reportsOrientation.${item}`) }))}
+                              />
+                            </div>
+                          </div>
+                          <Field label={t('module.reportsLimit')} hint={t('module.reportsLimitHint')}>
+                            <Input type="number" min={1} max={100000} step={1} value={limit} onChange={(event) => setLimit(event.target.value)} aria-label={t('module.reportsLimit')} />
+                          </Field>
+
+                          <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                            <p className="text-xs font-semibold text-ink">{t('module.reportsExportFilters')}</p>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                            <p className="text-xs font-semibold text-ink">{t('module.reportsExportLayout')}</p>
+                            <p className="mt-1 text-xs text-ink-muted">
+                              {designerResource
+                                ? `${selectedColumns.length} ${t('module.reportsSelectedColumns')} · ${selectedProfile ? t(selectedProfile.labelKey) : t('module.reportsNoProfile')} · ${layout.fontSize} pt · ${layout.rowHeight} pt`
+                                : t('module.reportsFixedLayout')}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                            <Button variant="primary" loading={exporting} onClick={() => void download()} disabled={!selectedResource}>
+                              <Download className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportRun')}
+                            </Button>
+                            <Button variant="secondary" onClick={() => void printServerPdf()} disabled={!selectedResource}>
+                              <Printer className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportPrint')}
+                            </Button>
+                            {canPreview && (
+                              <Button variant="ghost" onClick={() => setActiveTab('preview')}>
+                                <Eye className="h-4 w-4" aria-hidden="true" /> {t('module.reportsTabPreview')}
+                              </Button>
+                            )}
+                          </div>
+                        </CardBody>
+                      </Card>
+
+                      <Card>
+                        <CardHeader title={t('module.reportsExportSummary')} />
+                        <CardBody className="space-y-3">
+                          <dl className="space-y-2 text-xs">
+                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsResource')}</dt><dd className="truncate font-medium text-ink">{t(selectedResource.labelKey)}</dd></div>
+                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsExportRows')}</dt><dd className="font-medium text-ink">{Number(limit || 0).toLocaleString(intlLocale(locale))}</dd></div>
+                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsFormat')}</dt><dd className="font-medium text-ink">{t(`module.reportsFormat.${format}`)}</dd></div>
+                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsOrientation')}</dt><dd className="font-medium text-ink">{t(`module.reportsOrientation.${orientation}`)}</dd></div>
+                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsExportFilters')}</dt><dd className="font-medium text-ink">{activeFilterCount}</dd></div>
+                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsSelectedColumns')}</dt><dd className="font-medium text-ink">{designerResource ? selectedColumns.length : '—'}</dd></div>
+                          </dl>
+                          <div className="rounded-lg bg-surface-muted/60 px-3 py-2 text-[10px] text-ink-muted">
+                            <p className="font-semibold text-ink">{t('module.reportsExportFileName')}</p>
+                            <p className="mt-1 break-all font-mono" dir="ltr">{exportFileName}</p>
+                          </div>
+                          {format === 'pdf' && aiSummary && <p className="rounded-lg bg-info/10 px-3 py-2 text-[10px] text-info">{t('module.reportsExportAiIncluded')}</p>}
+                          <p className="text-[10px] leading-5 text-ink-faint">{t('module.reportsLimitHint')}</p>
+                        </CardBody>
+                      </Card>
                     </div>
-                  </CardBody>
-                </Card>
-              )}
-
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                <DistributionPanel
-                  title={t('assetDashboard.byCategory')}
-                  subtitle={t('assetDashboard.currentStateMix')}
-                  buckets={data.by_category}
-                  icon={Layers3}
-                  emptyLabel={t('states.emptyDescription')}
-                />
-                <DistributionPanel
-                  title={t('assetDashboard.byLocation')}
-                  subtitle={t('assetDashboard.currentStateMix')}
-                  buckets={data.by_location}
-                  icon={MapPin}
-                  emptyLabel={t('states.emptyDescription')}
-                />
+                  )}
+                </div>
               </div>
-
-              <LifecyclePanel
-                title={t('assetDashboard.lifecycleDistribution')}
-                subtitle={t('assetDashboard.distribution')}
-                buckets={data.lifecycle_distribution}
-                emptyLabel={t('states.emptyDescription')}
-              />
             </div>
-          );
-        }}
-      </AsyncBoundary>
+          </div>
 
-      <footer className="report-print-footer text-xs text-ink-muted" aria-hidden="true">
-        {t('module.reportsPrintFooter')} · {printGeneratedAt}
-      </footer>
+          <footer className="report-print-footer mt-6 text-xs text-ink-muted" aria-hidden="true">
+            {t('module.reportsPrintFooter')} · {printGeneratedAt}
+          </footer>
+        </>
+      )}
     </div>
   );
 }
