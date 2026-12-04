@@ -86,11 +86,13 @@ export async function seedDemoData(db: PGliteDatabase, tenantId: string): Promis
   );
   const adminId = admin.rows[0]?.id ?? null;
 
-  // Categories (UNIQUE tenant_id+name) / statuses / models
+  // Categories: migration 011 replaced the (tenant_id, name) constraint with a
+  // partial unique index on the active sibling path, so no column target can be
+  // named here — catch any conflict instead.
   for (const name of CATEGORIES) {
     await db.query(
       `INSERT INTO asset_categories (tenant_id, name) VALUES ($1, $2)
-       ON CONFLICT (tenant_id, name) DO NOTHING`,
+       ON CONFLICT DO NOTHING`,
       [tenantId, name],
     );
   }

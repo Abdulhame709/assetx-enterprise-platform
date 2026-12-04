@@ -66,6 +66,21 @@ locations, employees, inventory cycle, movements, notifications, audit events):
 ASSETX_SEED_DEMO=1 npm start   # backend → seeds the demo tenant on boot
 ```
 
+### Fully offline backend (no remote database)
+
+When `DATABASE_URL` points at a hosted PostgreSQL (Neon), local work stops if the
+connection is slow or the internet drops. To work entirely offline, run the
+backend on its embedded PGlite database with the demo dataset:
+
+```bash
+cd backend
+npm run dev:offline    # DATABASE_URL= + ASSETX_SEED_DEMO=1 → PGlite on :3001
+```
+
+Then point the web proxy at it: `API_PROXY_TARGET=http://127.0.0.1:3001 npm run dev`.
+Sign in with `admin` / `AdminPass123`. The embedded database is in memory, so it
+is rebuilt (with the demo dataset) on every restart and never touches production.
+
 ## 4. Authentication flow
 
 1. `POST /auth/login` → `{ accessToken, refreshToken, user }`.
