@@ -5,7 +5,7 @@ import { intlLocale } from '@/lib/format';
 import { Archive, ArrowDown, ArrowLeftRight, ArrowUp, BrainCircuit, Check, ChevronLeft, CircleCheckBig, ClipboardCheck, ClipboardList, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FileSpreadsheet, FileText, FileType2, FolderOpen, Gauge, Hourglass, LayoutDashboard, Layers3, Link2, ListFilter, MapPin, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, Star, Table2, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, Ref } from 'react';
 import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
 import { ActionMenu, type ActionItem } from '@/components/ui/ActionMenu';
 import { Button } from '@/components/ui/Button';
@@ -705,10 +705,12 @@ interface ReportRailProps {
   favorites: AnyReportResource[];
   onSelect: (resource: AnyReportResource) => void;
   stickyTop?: number;
+  maxHeight?: number;
+  railRef?: Ref<HTMLElement>;
 }
 
 /** The report list sits immediately beside the app sidebar, before the five workspace tabs. */
-function ReportRail({ items, selected, counts, favorites, onSelect, stickyTop }: ReportRailProps) {
+function ReportRail({ items, selected, counts, favorites, onSelect, stickyTop, maxHeight, railRef }: ReportRailProps) {
   const { t, locale } = useI18n();
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -791,8 +793,8 @@ function ReportRail({ items, selected, counts, favorites, onSelect, stickyTop }:
   };
 
   return (
-    <aside className="print-hide min-w-0 lg:sticky" style={stickyTop ? { top: stickyTop } : undefined} aria-label={t('module.reportsRailTitle')}>
-      <div className="rounded-2xl border border-line bg-surface shadow-card">
+    <aside ref={railRef} className="print-hide sticky z-20 min-w-0" style={stickyTop ? { top: stickyTop } : undefined} aria-label={t('module.reportsRailTitle')}>
+      <div className="rounded-2xl border border-line bg-surface shadow-card lg:max-h-full lg:overflow-y-auto" style={maxHeight ? { maxHeight } : undefined}>
         <div className="flex items-center justify-between gap-2 px-3 pt-3">
           <h2 className="text-sm font-semibold text-ink">{t('module.reportsRailTitle')}</h2>
           <span className="text-[10px] font-medium text-ink-faint">{t('module.reportsCount').replace('{count}', String(items.length))}</span>
@@ -878,7 +880,11 @@ export default function ReportsPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [mountedAt, setMountedAt] = useState('');
   const headerRef = useRef<HTMLElement>(null);
-  const [railStickyTop, setRailStickyTop] = useState<number>();
+  const railRef = useRef<HTMLElement>(null);
+  const [railHeight, setRailHeight] = useState(0);
+  const [railMaxHeight, setRailMaxHeight] = useState<number>();
+  const [headerBottom, setHeaderBottom] = useState(0);
+  const [wideLayout, setWideLayout] = useState(false);
   // Capture the incoming deep link before any effect can rewrite the hash.
   const [initialDeepLink] = useState<{ report: string | null; tab: WorkspaceTab | null }>(() => {
     if (typeof window === 'undefined') return { report: null, tab: null };
@@ -951,25 +957,41 @@ export default function ReportsPage() {
   }, [locale, preview, state.data, state.status]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const query = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setWideLayout(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
     const element = headerRef.current;
     if (!element) return undefined;
     const measure = () => {
       const main = element.closest('main');
+      const mainRect = main ? main.getBoundingClientRect() : null;
       const paddingTop = main ? Number.parseFloat(getComputedStyle(main).paddingTop) || 0 : 0;
-      const paddingEdge = main ? main.getBoundingClientRect().top + paddingTop : 0;
-      const stickyOffset = main ? element.getBoundingClientRect().top - paddingEdge : 0;
-      setRailStickyTop(Math.round(element.offsetHeight + stickyOffset + 12));
+      const cssTop = Number.parseFloat(getComputedStyle(element).top) || 0;
+      const bottom = Math.round(cssTop + element.offsetHeight);
+      setHeaderBottom(bottom);
+      setRailHeight(railRef.current?.offsetHeight ?? 0);
+      if (mainRect && typeof window !== 'undefined') {
+        const pinnedTop = mainRect.top + paddingTop + bottom + 8;
+        setRailMaxHeight(Math.max(240, Math.round(window.innerHeight - pinnedTop - 8)));
+      }
     };
     measure();
     window.addEventListener('resize', measure);
     if (typeof ResizeObserver === 'undefined') return () => window.removeEventListener('resize', measure);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    if (railRef.current) observer.observe(railRef.current);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [selectedResource]);
+  }, [selectedResource, railCollapsed]);
 
   const toggleFavorite = (value: AnyReportResource) => {
     setFavorites((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
@@ -1562,6 +1584,10 @@ export default function ReportsPage() {
 
   const exportFileName = `${resource}-report-${new Date().toISOString().slice(0, 10)}.${format}`;
   const recordCount = reportCounts[resource];
+  /** The rail pins under the header; it sits flush on narrow screens and leaves a gap on wide ones. */
+  const railStickyTop = headerBottom > 0 ? headerBottom + (wideLayout ? 8 : 0) : undefined;
+  /** The five tabs pin below the header, and below the sticky report rail on narrow screens. */
+  const tabsStickyTop = headerBottom + (!wideLayout && !railCollapsed ? railHeight : 0);
 
   const openPreview = () => {
     setActiveTab('preview');
@@ -1699,11 +1725,11 @@ export default function ReportsPage() {
           </section>
 
           <div className={cn('print-hide grid items-start gap-3', railCollapsed ? 'lg:grid-cols-1' : 'lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]')}>
-            {!railCollapsed && <ReportRail items={availableResources} selected={resource} counts={reportCounts} favorites={favorites} onSelect={selectReport} stickyTop={railStickyTop} />}
+            {!railCollapsed && <ReportRail items={availableResources} selected={resource} counts={reportCounts} favorites={favorites} onSelect={selectReport} stickyTop={railStickyTop} maxHeight={railMaxHeight} railRef={railRef} />}
 
             <div className="min-w-0">
-              <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-                <div className="px-2 pt-1">
+              <div className="overflow-clip rounded-2xl border border-line bg-surface shadow-card">
+                <div className="sticky z-20 rounded-t-2xl bg-surface/95 px-2 pt-1 backdrop-blur-sm" style={tabsStickyTop > 0 ? { top: tabsStickyTop } : undefined}>
                   <Tabs items={workspaceTabs} value={activeTab} onChange={changeTab} scrollable compact className="border-b-0" />
                 </div>
                 <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="border-t border-line p-3 md:p-4">
