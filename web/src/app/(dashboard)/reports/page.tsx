@@ -1459,13 +1459,21 @@ export default function ReportsPage() {
     }
   };
 
+  /**
+   * The live layout is sent only when this user can read the designer; other
+   * users keep the tenant's saved layout instead of overriding it with defaults.
+   */
+  const liveLayout = designer
+    ? { fontSize: layout.fontSize, rowHeight: layout.rowHeight, columnWidths: layout.widths }
+    : {};
+
   const printServerPdf = async () => {
     if (!selectedResource) return;
     const parsedLimit = Number(limit);
     const safeLimit = Number.isInteger(parsedLimit) && parsedLimit >= 1 && parsedLimit <= 100000 ? parsedLimit : 10000;
     try {
       toast.info(t('rc.printing'));
-      await printReportExport(selectedResource.resource, safeLimit, { filters: buildFilters(), ...buildDefinition(), orientation, fontSize: layout.fontSize, rowHeight: layout.rowHeight, columnWidths: layout.widths, summary: aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
+      await printReportExport(selectedResource.resource, safeLimit, { filters: buildFilters(), ...buildDefinition(), orientation, ...liveLayout, summary: aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
     } catch (error) {
       toast.error(t('module.reportsExportFailed'), humanError(error));
     }
@@ -1480,7 +1488,7 @@ export default function ReportsPage() {
     }
     setExporting(true);
     try {
-      await downloadReportExport({ resource: selectedResource.resource, format, limit: parsedLimit, filters: buildFilters(), ...buildDefinition(), orientation, fontSize: layout.fontSize, rowHeight: layout.rowHeight, columnWidths: layout.widths, summary: format === 'pdf' && aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
+      await downloadReportExport({ resource: selectedResource.resource, format, limit: parsedLimit, filters: buildFilters(), ...buildDefinition(), orientation, ...liveLayout, summary: format === 'pdf' && aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
       toast.success(t('module.reportsExportReady'), t('module.reportsExportMessage'));
     } catch (error) {
       toast.error(t('module.reportsExportFailed'), humanError(error));
