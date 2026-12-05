@@ -147,6 +147,21 @@ psql "$DATABASE_URL" -Atc "SELECT count(*) FROM schema_migrations;"
 psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public';"
 ```
 
+### على Windows (قاعدة `assetx` المحلية)
+
+على أجهزة Windows تُدار قاعدة التطوير المحلية بدور `assetx_migrator`. إذا كان دخوله محفوظاً في `%APPDATA%\postgresql\pgpass.conf` (انظر `scripts/db-backup-setup.ps1`)، استخدم سكربت الترحيل الموحّد بدل تشغيل ملفات SQL يدوياً:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\db-migrate-local.ps1 -ListOnly -UseConfiguredLogin
+powershell -ExecutionPolicy Bypass -File scripts\db-migrate-local.ps1 -UseConfiguredLogin
+```
+
+- `-ListOnly` يعرض الترحيلات المعلقة فقط دون تعديل.
+- السكربت يقرأ `db/migrations/*.sql`، ويقارنها بسجل `schema_migrations`، ويأخذ نسخة احتياطية متحققاً من قراءتها، ثم يطبّق كل ترحيل معلّق في معاملة مستقلة ويسجّله.
+- يمكن تشغيله أكثر من مرة بأمان لأنه يتخطى النسخ المسجّلة مسبقاً.
+
+مهم: إذا تأخر مخطط القاعدة عن الشيفرة تظهر أخطاء `500`، ومنها تعذّر تحميل قائمة خطط الجرد الميداني (`GET /api/field-inventory-plans`) لأن الاستعلام يقرأ `sort_order` و`cycle_id` اللذين يضيفهما الترحيل `026`. بعد تطبيق الترحيلات أعد تشغيل Backend. للتشغيل السريع دون قاعدة PostgreSQL محلية استخدم `npm run dev:offline` في مجلد `backend`.
+
 ## تاسعاً: إنشاء tenant وبيانات البداية
 
 بعد نجاح الترحيلات، شغّل أداة seed الموجودة في المشروع:
