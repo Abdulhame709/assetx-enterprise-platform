@@ -32,9 +32,13 @@ export interface OrganizationSettings {
 }
 
 export type ReportRowHeight = 'compact' | 'normal' | 'tall';
+/** A row height is either a named preset or an explicit height in points (16–64). */
+export type ReportRowHeightValue = ReportRowHeight | number;
 
 /** Row height options, in points, shared by the PDF and Excel generators. */
 export const REPORT_ROW_HEIGHT_POINTS: Record<ReportRowHeight, number> = { compact: 22, normal: 26, tall: 34 };
+export const MIN_ROW_HEIGHT_POINTS = 16;
+export const MAX_ROW_HEIGHT_POINTS = 64;
 export const MIN_FONT_SIZE = 7;
 export const MAX_FONT_SIZE = 16;
 /** The generators' own default when a report has no saved font size. */
@@ -50,8 +54,8 @@ export interface ReportDesignerSettings {
   columns: Partial<Record<ExportResource, string[]>>;
   /** per report: column key → share of the table width in percent; a column not listed is sized automatically */
   widths: Partial<Record<ExportResource, Record<string, number>>>;
-  /** per report: printed row height; a missing report keeps the generator default */
-  row_heights: Partial<Record<ExportResource, ReportRowHeight>>;
+  /** per report: printed row height (preset or points); a missing report keeps the generator default */
+  row_heights: Partial<Record<ExportResource, ReportRowHeightValue>>;
   /** per report: table font size in points (7–16); a missing report keeps the generator default */
   font_sizes: Partial<Record<ExportResource, number>>;
 }
@@ -64,7 +68,7 @@ export interface ReportDesignerPatch {
   columns?: unknown;
   /** report → { column: percent }; the map replaces that report's widths, an empty map resets it to automatic */
   widths?: unknown;
-  /** report → compact|normal|tall; a null value clears that report's row height */
+  /** report → compact|normal|tall or points (16–64); a null value clears that report's row height */
   row_heights?: unknown;
   /** report → 7–16; a null value clears that report's font size */
   font_sizes?: unknown;
@@ -87,8 +91,16 @@ function isColumnWidth(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= MIN_COLUMN_WIDTH && value <= MAX_COLUMN_WIDTH;
 }
 
-export function isReportRowHeight(value: unknown): value is ReportRowHeight {
+export function isReportRowHeight(value: unknown): value is ReportRowHeightValue {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= MIN_ROW_HEIGHT_POINTS && value <= MAX_ROW_HEIGHT_POINTS;
+  }
   return value === 'compact' || value === 'normal' || value === 'tall';
+}
+
+/** The row height in points behind a saved preset or an explicit number. */
+export function rowHeightPoints(value: ReportRowHeightValue): number {
+  return typeof value === 'number' ? value : REPORT_ROW_HEIGHT_POINTS[value];
 }
 
 export function isFontSize(value: unknown): value is number {
@@ -298,7 +310,9 @@ export class SettingsService {
         // null / "" = back to the generator's automatic row height
         if (value === null || value === '') { delete next.row_heights[resource]; continue; }
         if (!isReportRowHeight(value)) {
-          throw new DomainError('SETTING_VALUE_INVALID', { field: 'row_heights', resource, values: 'compact|normal|tall' });
+          throw new DomainError('SETTING_VALUE_INVALID', {
+            field: 'row_heights', resource, values: 'compact|normal|tall', min: MIN_ROW_HEIGHT_POINTS, max: MAX_ROW_HEIGHT_POINTS,
+          });
         }
         next.row_heights[resource] = value;
       }

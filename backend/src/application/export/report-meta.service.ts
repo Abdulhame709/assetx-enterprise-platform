@@ -7,7 +7,7 @@
  */
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFAULT_DESIGNER, REPORT_ROW_HEIGHT_POINTS, ReportDesignerSettings, ReportOrientation, SettingsService, decodeLogo,
+  DEFAULT_DESIGNER, ReportDesignerSettings, ReportOrientation, SettingsService, decodeLogo, rowHeightPoints,
 } from '../settings.service';
 import { ExportColumn, ExportMeta, ExportResource } from '../../core/entities/export.entity';
 import { ReportGroup, ReportSort } from '../../core/entities/report.entity';
@@ -127,7 +127,7 @@ export class ReportMetaService {
       ...(isForm ? { formMode: true } : {}),
       ...(designer.widths[input.resource] ? { columnWidths: designer.widths[input.resource] } : {}),
       ...(designer.row_heights[input.resource]
-        ? { rowHeight: REPORT_ROW_HEIGHT_POINTS[designer.row_heights[input.resource]!] }
+        ? { rowHeight: rowHeightPoints(designer.row_heights[input.resource]!) }
         : {}),
       ...(designer.font_sizes[input.resource] ? { fontSize: designer.font_sizes[input.resource] } : {}),
     };

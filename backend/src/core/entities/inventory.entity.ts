@@ -52,6 +52,8 @@ export interface InventoryRecord {
   verified_by: string | null;
   verified_date: Date | null;
   notes: string | null;
+  /** Linked after the snapshot (new asset found on site / asset outside scope). */
+  added_during_cycle: boolean;
   updated_at: Date;
 }
 

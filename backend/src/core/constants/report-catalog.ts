@@ -17,7 +17,7 @@ export const REPORT_CATALOG: Partial<Record<ExportResource, ReportCatalogEntry>>
     columns: [
       'base_asset_code', 'name', 'category_name', 'status_name', 'location_name', 'employee_name', 'quantity',
       'purchase_price', 'purchase_date', 'serial_number', 'barcode', 'reference_number', 'depreciation_rate',
-      'useful_life', 'notes', 'legacy_code',
+      'useful_life', 'is_active', 'notes', 'legacy_code',
     ],
     defaults: ['base_asset_code', 'name', 'category_name', 'status_name', 'location_name', 'employee_name', 'quantity', 'purchase_price'],
   },
@@ -102,8 +102,8 @@ export const REPORT_CATALOG: Partial<Record<ExportResource, ReportCatalogEntry>>
   },
   inventory: {
     columns: [
-      'asset_code', 'asset_name', 'expected_quantity', 'actual_quantity', 'expected_location_path', 'actual_location_path',
-      'expected_employee_name', 'actual_employee_name', 'expected_status_name', 'actual_status_name', 'result', 'notes',
+      'record_id', 'cycle_id', 'asset_code', 'asset_name', 'expected_quantity', 'actual_quantity', 'expected_location_path', 'actual_location_path',
+      'expected_employee_name', 'actual_employee_name', 'expected_status_name', 'actual_status_name', 'result', 'inventory_date', 'notes',
     ],
     defaults: [
       'asset_code', 'asset_name', 'expected_quantity', 'actual_quantity', 'expected_location_path',
@@ -111,7 +111,7 @@ export const REPORT_CATALOG: Partial<Record<ExportResource, ReportCatalogEntry>>
     ],
   },
   audit: {
-    columns: ['created_at', 'action_type', 'entity', 'entity_id', 'user_name', 'ip_address', 'metadata'],
+    columns: ['id', 'created_at', 'action_type', 'entity', 'entity_id', 'user_name', 'ip_address', 'metadata'],
     defaults: ['created_at', 'action_type', 'entity', 'user_name', 'metadata'],
   },
   // The dashboard export flattens analytics into these three columns, so it can

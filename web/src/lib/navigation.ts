@@ -57,7 +57,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'nav.fieldInventory', href: '/field-inventory', icon: ClipboardList, permission: PERMISSIONS.INVENTORY_VIEW },
       { label: 'nav.maintenance', href: '/maintenance', icon: Wrench, permission: PERMISSIONS.MAINTENANCE_VIEW },
       { label: 'nav.movements', href: '/movements', icon: ArrowLeftRight, permission: PERMISSIONS.MOVEMENT_VIEW },
-      { label: 'nav.importData', href: '/import-data', icon: Upload, permission: PERMISSIONS.ADMIN_ROLE },
+      { label: 'nav.importData', href: '/import-data', icon: Upload, permission: PERMISSIONS.IMPORT_VIEW },
     ],
   },
   {

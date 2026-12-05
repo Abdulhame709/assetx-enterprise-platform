@@ -49,7 +49,7 @@ export class ResultRepository implements ResultPort {
          ir.expected_employee_id, ir.actual_location_id, ir.actual_quantity,
          ir.actual_status_id, ir.actual_employee_id,
          ir.inventory_date, ir.inventory_by, ir.is_verified, ir.verified_by,
-         ir.verified_date, ir.notes, ir.created_at, ir.updated_at,
+         ir.verified_date, ir.notes, ir.added_during_cycle, ir.created_at, ir.updated_at,
          vw.result,
          es.name AS expected_status_name,
          ast.name AS actual_status_name,

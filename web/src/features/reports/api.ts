@@ -155,6 +155,12 @@ export interface ReportExportInput {
   grouping?: ReportGroup[];
   /** printed page orientation; omit to use the tenant setting */
   orientation?: ReportOrientation;
+  /** live layout of the Reports workspace: printed table font size in points */
+  fontSize?: number;
+  /** live layout: printed row height in points */
+  rowHeight?: number;
+  /** live layout: column key → share of the table width in percent */
+  columnWidths?: Record<string, number>;
 }
 
 export type AiReportResource = 'assets' | 'dashboard';
@@ -179,12 +185,16 @@ export async function generateReportAiSummary(resource: AiReportResource): Promi
 /** The report definition (profile, columns, sorting, grouping) as query-string pairs. */
 function appendDefinition(
   params: URLSearchParams,
-  { profile, columns, sorting, grouping }: Pick<ReportExportInput, 'profile' | 'columns' | 'sorting' | 'grouping'>,
+  { profile, columns, sorting, grouping, fontSize, rowHeight, columnWidths }: Pick<ReportExportInput, 'profile' | 'columns' | 'sorting' | 'grouping' | 'fontSize' | 'rowHeight' | 'columnWidths'>,
 ): void {
   if (profile) params.set('profile', profile);
   if (columns && columns.length > 0) params.set('columns', JSON.stringify(columns));
   if (sorting && sorting.length > 0) params.set('sorting', JSON.stringify(sorting));
   if (grouping && grouping.length > 0) params.set('grouping', JSON.stringify(grouping));
+  // The printed file uses the layout currently shown on screen, not only the saved one.
+  if (fontSize !== undefined) params.set('font_size', String(fontSize));
+  if (rowHeight !== undefined) params.set('row_height', String(rowHeight));
+  if (columnWidths && Object.keys(columnWidths).length > 0) params.set('widths', JSON.stringify(columnWidths));
 }
 
 /**
@@ -197,7 +207,7 @@ function appendDefinition(
 export async function printReportExport(
   resource: AnyReportResource,
   limit = 10000,
-  extra: Pick<ReportExportInput, 'filters' | 'summary' | 'profile' | 'columns' | 'sorting' | 'grouping' | 'orientation'> = {},
+  extra: Pick<ReportExportInput, 'filters' | 'summary' | 'profile' | 'columns' | 'sorting' | 'grouping' | 'orientation' | 'fontSize' | 'rowHeight' | 'columnWidths'> = {},
 ): Promise<void> {
   const { tokenStore } = await import('@/lib/auth/token-store');
   const token = tokenStore.getAccess();
@@ -263,11 +273,11 @@ export async function getReportPreview(
 }
 
 /** Download a tenant-scoped report from the backend export stream. */
-export async function downloadReportExport({ resource, format, limit = 10000, profile, columns, sorting, grouping, filters, summary, orientation }: ReportExportInput): Promise<void> {
+export async function downloadReportExport({ resource, format, limit = 10000, profile, columns, sorting, grouping, filters, summary, orientation, fontSize, rowHeight, columnWidths }: ReportExportInput): Promise<void> {
   const { tokenStore } = await import('@/lib/auth/token-store');
   const token = tokenStore.getAccess();
   const params = new URLSearchParams({ format, limit: String(limit) });
-  appendDefinition(params, { profile, columns, sorting, grouping });
+  appendDefinition(params, { profile, columns, sorting, grouping, fontSize, rowHeight, columnWidths });
   params.set('lang', currentReportLang());
   if (orientation) params.set('orientation', orientation);
   for (const [key, value] of filterParams(filters)) params.set(key, value);

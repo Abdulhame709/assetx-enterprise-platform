@@ -89,6 +89,7 @@ export class UserRepository {
     last_login: Date | null;
     created_at: Date;
     roles: Array<{ id: string; name: string }>;
+    extra_permissions: string[];
   }>> {
     const { rows } = await this.db.queryAsTenant(tenantId,
       `SELECT u.id, u.username, u.email, u.full_name, u.department, u.phone,
@@ -96,7 +97,14 @@ export class UserRepository {
               COALESCE(
                 jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name) ORDER BY r.name)
                 FILTER (WHERE r.id IS NOT NULL), '[]'::jsonb
-              ) AS roles
+              ) AS roles,
+              COALESCE(
+                (
+                  SELECT jsonb_agg(up.module_name ORDER BY up.module_name)
+                  FROM user_permissions up
+                  WHERE up.user_id = u.id AND up.tenant_id = u.tenant_id AND up.can_view = true
+                ), '[]'::jsonb
+              ) AS extra_permissions
        FROM users u
        LEFT JOIN user_roles ur ON ur.user_id = u.id AND ur.tenant_id = u.tenant_id
        LEFT JOIN roles r ON r.id = ur.role_id AND r.tenant_id = u.tenant_id AND r.is_active = true
@@ -117,6 +125,7 @@ export class UserRepository {
       last_login: Date | null;
       created_at: Date;
       roles: Array<{ id: string; name: string }>;
+      extra_permissions: string[];
     }>;
   }
 
@@ -157,6 +166,57 @@ export class UserRepository {
          SELECT $1, $2, id FROM roles WHERE id = $3 AND tenant_id = $1 AND is_active = true
          ON CONFLICT (user_id, role_id) DO NOTHING`,
         [tenantId, userId, roleId],
+      );
+    }
+  }
+
+  /** Every permission key defined for this tenant (the grantable catalog). */
+  async listTenantPermissionKeys(tenantId: string): Promise<string[]> {
+    const { rows } = await this.db.queryAsTenant<{ module_name: string }>(tenantId,
+      `SELECT DISTINCT module_name
+       FROM permissions
+       WHERE tenant_id = $1 AND is_active = true
+       ORDER BY module_name ASC`,
+      [tenantId],
+    );
+    return rows.map((row) => row.module_name);
+  }
+
+  /** Role → permission key pairs for the tenant permission matrix. */
+  async listTenantRolePermissionKeys(tenantId: string): Promise<Array<{ role_id: string; permission: string }>> {
+    const { rows } = await this.db.queryAsTenant<{ role_id: string; permission: string }>(tenantId,
+      `SELECT rp.role_id, p.module_name AS permission
+       FROM role_permissions rp
+       JOIN roles r ON r.id = rp.role_id AND r.tenant_id = rp.tenant_id AND r.is_active = true
+       JOIN permissions p ON p.id = rp.permission_id AND p.tenant_id = rp.tenant_id AND p.is_active = true
+       WHERE rp.tenant_id = $1
+       ORDER BY p.module_name ASC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  /** Replace a user's direct grants. Role permissions are untouched. */
+  async replaceTenantUserExtraPermissions(userId: string, tenantId: string, permissionKeys: string[]): Promise<void> {
+    const keys = [...new Set(permissionKeys)];
+    if (keys.length > 0) {
+      const { rows } = await this.db.queryAsTenant<{ module_name: string }>(tenantId,
+        `SELECT DISTINCT module_name FROM permissions
+         WHERE tenant_id = $1 AND is_active = true AND module_name = ANY($2::text[])`,
+        [tenantId, keys],
+      );
+      if (rows.length !== keys.length) throw new Error('PERMISSION_NOT_FOUND');
+    }
+
+    await this.db.queryAsTenant(tenantId,
+      `DELETE FROM user_permissions WHERE tenant_id = $1 AND user_id = $2`,
+      [tenantId, userId],
+    );
+    for (const key of keys) {
+      await this.db.queryAsTenant(tenantId,
+        `INSERT INTO user_permissions (tenant_id, user_id, module_name, can_view)
+         VALUES ($1, $2, $3, true)`,
+        [tenantId, userId, key],
       );
     }
   }

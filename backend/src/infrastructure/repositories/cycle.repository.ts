@@ -15,7 +15,11 @@ export class CycleRepository implements CyclePort {
   async create(tenantId: string, year: number, scope?: CycleScope): Promise<InventoryCycle> {
     // Persist the snapshot scope so the field client can recover the work
     // location later (the records themselves remain the immutable snapshot).
-    const scopeAll = scope?.all === true || (!scope?.location_id && !scope?.category_id);
+    // `all: false` is explicit for plan-merged cycles (many locations, no single
+    // scope); otherwise the historical rule applies.
+    const scopeAll = scope?.all !== undefined
+      ? scope.all === true
+      : (!scope?.location_id && !scope?.category_id);
     const { rows } = await this.db.query<InventoryCycle>(
       `INSERT INTO inventory_cycles
          (tenant_id, year, status, scope_all, scope_location_id, scope_category_id, include_descendants)
@@ -29,6 +33,14 @@ export class CycleRepository implements CyclePort {
     const { rows } = await this.db.query<InventoryCycle>(
       `SELECT * FROM inventory_cycles WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
       [id, tenantId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async findByYear(tenantId: string, year: number): Promise<InventoryCycle | null> {
+    const { rows } = await this.db.query<InventoryCycle>(
+      `SELECT * FROM inventory_cycles WHERE tenant_id = $1 AND year = $2 LIMIT 1`,
+      [tenantId, year],
     );
     return rows[0] ?? null;
   }

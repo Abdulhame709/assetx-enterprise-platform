@@ -37,6 +37,12 @@ export class UsersController {
     return this.users.listTenantRoles(user.tenant_id);
   }
 
+  @Get('admin/permissions')
+  @RequirePermission('admin.role')
+  listTenantPermissions(@CurrentUser() user: RequestUser) {
+    return this.users.listTenantPermissionMatrix(user.tenant_id);
+  }
+
   @Post('admin/users')
   @RequirePermission('admin.user')
   createTenantUser(@CurrentUser() user: RequestUser, @Body() dto: CreateUserRequestDto) {
@@ -84,6 +90,25 @@ export class UsersController {
     }
     dto.role_ids.forEach(assertUuid);
     const users = await this.users.replaceTenantUserRoles(id, user.tenant_id, [...new Set(dto.role_ids)]);
+    if (!users) throw new Error('USER_NOT_FOUND');
+    return users;
+  }
+
+  @Patch('admin/users/:id/permissions')
+  @RequirePermission('admin.role')
+  async replaceTenantUserPermissions(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: { permissions?: string[] },
+  ) {
+    assertUuid(id);
+    if (id === user.sub) throw new Error('SELF_PERMISSION_CHANGE_NOT_ALLOWED');
+    if (!Array.isArray(dto.permissions) || dto.permissions.some((key) => typeof key !== 'string' || !key.trim())) {
+      throw new Error('INVALID_PERMISSION_KEYS');
+    }
+    const keys = [...new Set(dto.permissions.map((key) => key.trim()))];
+    if (keys.length > 200) throw new Error('INVALID_PERMISSION_KEYS');
+    const users = await this.users.replaceTenantUserExtraPermissions(id, user.tenant_id, keys);
     if (!users) throw new Error('USER_NOT_FOUND');
     return users;
   }

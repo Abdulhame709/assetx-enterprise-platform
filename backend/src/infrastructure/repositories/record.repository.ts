@@ -10,7 +10,7 @@ import {
   InventoryRecordResult,
   CycleScope,
 } from '../../core/entities/inventory.entity';
-import { RecordPort, RecordInput } from '../../core/ports/inventory.port';
+import { RecordPort, RecordInput, AttachRecordInput } from '../../core/ports/inventory.port';
 import { DATABASE_PORT } from '../../core/ports/tokens';
 
 const RESULT_SELECT = `
@@ -121,6 +121,57 @@ export class RecordRepository implements RecordPort {
     const { rows } = await this.db.query<InventoryRecord>(
       `SELECT * FROM inventory_records WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
       [id, tenantId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async findByAsset(cycleId: string, assetId: string, tenantId: string): Promise<InventoryRecord | null> {
+    const { rows } = await this.db.query<InventoryRecord>(
+      `SELECT * FROM inventory_records
+       WHERE cycle_id = $1 AND asset_id = $2 AND tenant_id = $3
+       LIMIT 1`,
+      [cycleId, assetId, tenantId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /**
+   * Attach an asset that is not in the snapshot. It becomes an expected-0
+   * record (a surplus when counted) and is flagged as added during the cycle.
+   * The actual fields default to the asset's current values so "add and count"
+   * works in one request; explicit values from the caller win.
+   */
+  async attachRecord(cycleId: string, tenantId: string, input: AttachRecordInput, userId: string): Promise<InventoryRecord | null> {
+    const { rows } = await this.db.query<InventoryRecord>(
+      `INSERT INTO inventory_records (
+         tenant_id, cycle_id, asset_id,
+         expected_location_id, expected_quantity, expected_status_id, expected_employee_id,
+         actual_location_id, actual_quantity, actual_status_id, actual_employee_id,
+         inventory_date, inventory_by, notes, added_during_cycle
+       )
+       SELECT
+         $1, $2, a.id,
+         a.location_id, 0, a.status_id, a.employee_id,
+         COALESCE($4::uuid, a.location_id),
+         COALESCE($5::int, a.quantity),
+         COALESCE($6::uuid, a.status_id),
+         COALESCE($7::uuid, a.employee_id),
+         now()::date, $8::uuid, $9, true
+       FROM assets a
+       WHERE a.id = $3 AND a.tenant_id = $1 AND a.is_active = true
+       ON CONFLICT (cycle_id, asset_id) DO NOTHING
+       RETURNING *`,
+      [
+        tenantId,
+        cycleId,
+        input.asset_id,
+        input.actual_location_id ?? null,
+        input.actual_quantity ?? null,
+        input.actual_status_id ?? null,
+        input.actual_employee_id ?? null,
+        userId,
+        input.notes ?? null,
+      ],
     );
     return rows[0] ?? null;
   }

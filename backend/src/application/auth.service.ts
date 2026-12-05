@@ -225,7 +225,14 @@ export class AuthService {
    * and linked to the replacement, so replaying it fails across all instances.
    */
   async refresh(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {
-    const payload = this.tokens.verifyRefreshToken(refreshToken);
+    // An expired or invalid token is a normal end-of-session, not a server
+    // fault: the client must receive 401 so it can clear the stale session.
+    let payload: TokenPayload;
+    try {
+      payload = this.tokens.verifyRefreshToken(refreshToken);
+    } catch {
+      throw new Error('UNAUTHORIZED');
+    }
     await this.db.setTenant(payload.tenant_id);
     const user = await this.users.findById(payload.sub);
     if (!user || !user.is_active) throw new Error('SESSION_REVOKED');

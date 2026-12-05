@@ -4,6 +4,7 @@
  */
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  ApproveFieldInventoryPlanInput,
   CreateFieldInventoryPlanInput,
   EMPTY_FIELD_INVENTORY_PRESENTATION,
   FieldInventoryLocationCount,
@@ -26,6 +27,10 @@ interface PlanRow {
   presentation: FieldInventoryPlanPresentation | null;
   status: FieldInventoryPlan['status'];
   notes: string | null;
+  cycle_id: string | null;
+  approved_at: Date | null;
+  approved_by: string | null;
+  approved_assets: number | null;
   created_by: string | null;
   created_at: Date;
   updated_at: Date;
@@ -35,6 +40,7 @@ interface LocationRow {
   plan_id: string;
   location_id: string;
   path_snapshot: string | null;
+  sort_order: number | null;
   name: string;
   full_path: string;
   current_path: string;
@@ -65,6 +71,18 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
     if (!rows[0]) return null;
     const locations = await this.locationsFor(tenantId, [id]);
     return this.normalize(rows[0], locations.get(id) ?? []);
+  }
+
+  async listByCycle(tenantId: string, cycleId: string): Promise<FieldInventoryPlan[]> {
+    const { rows } = await this.db.query<PlanRow>(
+      `SELECT * FROM field_inventory_plans
+        WHERE tenant_id = $1 AND cycle_id = $2
+        ORDER BY approved_at ASC NULLS LAST, planned_date ASC, created_at ASC`,
+      [tenantId, cycleId],
+    );
+    if (rows.length === 0) return [];
+    const locations = await this.locationsFor(tenantId, rows.map((row) => row.id));
+    return rows.map((row) => this.normalize(row, locations.get(row.id) ?? []));
   }
 
   async create(input: CreateFieldInventoryPlanInput): Promise<FieldInventoryPlan> {
@@ -131,6 +149,28 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
     return rows.length > 0;
   }
 
+  /**
+   * Approve in one statement. Only a non-approved plan is updated, so a retried
+   * or concurrent request cannot add the same plan twice.
+   */
+  async approve(id: string, tenantId: string, input: ApproveFieldInventoryPlanInput): Promise<FieldInventoryPlan | null> {
+    const { rows } = await this.db.query<PlanRow>(
+      `UPDATE field_inventory_plans SET
+         cycle_id = $3,
+         status = 'approved',
+         approved_at = now(),
+         approved_by = $4,
+         approved_assets = $5,
+         updated_at = now()
+       WHERE id = $1 AND tenant_id = $2 AND status <> 'approved'
+       RETURNING *`,
+      [id, tenantId, input.cycle_id, input.approved_by, input.approved_assets],
+    );
+    if (!rows[0]) return null;
+    const locations = await this.locationsFor(tenantId, [id]);
+    return this.normalize(rows[0], locations.get(id) ?? []);
+  }
+
   async countAssets(tenantId: string, locationIds: string[], includeSubLocations: boolean): Promise<FieldInventoryLocationCount[]> {
     if (locationIds.length === 0) return [];
     const { rows: directRows } = await this.db.query<{ location_id: string; c: string }>(
@@ -184,24 +224,25 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
     );
     const ids = locations.map((location) => location.location_id);
     const snapshots = locations.map((location) => location.path_snapshot ?? null);
+    const orders = locations.map((location, index) => location.sort_order ?? index);
     await this.db.query(
-      `INSERT INTO field_inventory_plan_locations (tenant_id, plan_id, location_id, path_snapshot)
-       SELECT $1, $2, selected.location_id, selected.path_snapshot
-         FROM unnest($3::uuid[], $4::text[]) AS selected(location_id, path_snapshot)`,
-      [tenantId, planId, ids, snapshots],
+      `INSERT INTO field_inventory_plan_locations (tenant_id, plan_id, location_id, path_snapshot, sort_order)
+       SELECT $1, $2, selected.location_id, selected.path_snapshot, selected.sort_order
+         FROM unnest($3::uuid[], $4::text[], $5::int[]) AS selected(location_id, path_snapshot, sort_order)`,
+      [tenantId, planId, ids, snapshots, orders],
     );
   }
 
   /** Locations of several plans in one query, keyed by plan id. */
   private async locationsFor(tenantId: string, planIds: string[]): Promise<Map<string, FieldInventoryPlanLocation[]>> {
     const { rows } = await this.db.query<LocationRow>(
-      `SELECT pl.plan_id, pl.location_id, pl.path_snapshot,
+      `SELECT pl.plan_id, pl.location_id, pl.path_snapshot, pl.sort_order,
               l.name, l.full_path, l.path AS current_path, l.is_active
          FROM field_inventory_plan_locations pl
          JOIN locations l
            ON l.id = pl.location_id AND l.tenant_id = pl.tenant_id
         WHERE pl.tenant_id = $1 AND pl.plan_id = ANY($2::uuid[])
-        ORDER BY l.full_path`,
+        ORDER BY pl.plan_id, pl.sort_order ASC, l.full_path`,
       [tenantId, planIds],
     );
     const out = new Map<string, FieldInventoryPlanLocation[]>();
@@ -210,6 +251,7 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
       list.push({
         location_id: row.location_id,
         path_snapshot: row.path_snapshot,
+        sort_order: row.sort_order ?? list.length,
         name: row.name,
         full_path: row.full_path,
         current_path: row.current_path,
@@ -232,6 +274,10 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
       presentation: this.presentation(row.presentation),
       status: row.status,
       notes: row.notes,
+      cycle_id: row.cycle_id ?? null,
+      approved_at: row.approved_at ?? null,
+      approved_by: row.approved_by ?? null,
+      approved_assets: Number(row.approved_assets ?? 0),
       created_by: row.created_by,
       created_at: row.created_at,
       updated_at: row.updated_at,

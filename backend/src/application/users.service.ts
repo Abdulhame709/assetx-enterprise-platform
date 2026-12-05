@@ -55,6 +55,22 @@ export class UsersService {
     return this.users.listTenantRoles(tenantId);
   }
 
+  /** GET /users/admin/permissions — grantable permission keys and role grants. */
+  async listTenantPermissionMatrix(tenantId: string) {
+    const [permissions, links, roles] = await Promise.all([
+      this.users.listTenantPermissionKeys(tenantId),
+      this.users.listTenantRolePermissionKeys(tenantId),
+      this.users.listTenantRoles(tenantId),
+    ]);
+    return {
+      permissions,
+      roles: roles.map((role) => ({
+        ...role,
+        permissions: links.filter((link) => link.role_id === role.id).map((link) => link.permission),
+      })),
+    };
+  }
+
   /**
    * POST /users/admin/users — an administrator creates a user inside their own
    * tenant. The tenant is never taken from the request body.
@@ -104,6 +120,15 @@ export class UsersService {
     const target = await this.users.findByIdInTenant(userId, tenantId);
     if (!target) return null;
     await this.users.replaceTenantUserRoles(userId, tenantId, roleIds);
+    if (this.db) await bumpPermissionVersion(this.db, tenantId);
+    return this.users.listTenantUsers(tenantId);
+  }
+
+  /** PATCH /users/admin/users/:id/permissions — replace a user's extra (direct) grants. */
+  async replaceTenantUserExtraPermissions(userId: string, tenantId: string, permissionKeys: string[]) {
+    const target = await this.users.findByIdInTenant(userId, tenantId);
+    if (!target) return null;
+    await this.users.replaceTenantUserExtraPermissions(userId, tenantId, permissionKeys);
     if (this.db) await bumpPermissionVersion(this.db, tenantId);
     return this.users.listTenantUsers(tenantId);
   }

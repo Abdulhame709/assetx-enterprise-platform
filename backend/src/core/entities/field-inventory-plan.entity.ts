@@ -5,7 +5,7 @@
  * See docs/Field-Inventory-Plan-Decisions-and-Corrections.md (D1–D14).
  */
 
-export type FieldInventoryPlanStatus = 'draft' | 'ready' | 'printed';
+export type FieldInventoryPlanStatus = 'draft' | 'ready' | 'printed' | 'approved';
 
 export type FieldInventoryRowHeight = 'compact' | 'normal' | 'tall';
 export type FieldInventoryOrientation = 'auto' | 'portrait' | 'landscape';
@@ -43,6 +43,8 @@ export interface FieldInventoryPlanLocation {
   location_id: string;
   /** location path when the plan was saved (null for rows saved before this rule) */
   path_snapshot: string | null;
+  /** 0-based order in which the locations were picked (the walking route) */
+  sort_order: number;
   /** current path, name and active flag (joined at read time) */
   name: string;
   full_path: string;
@@ -63,6 +65,12 @@ export interface FieldInventoryPlan {
   presentation: FieldInventoryPlanPresentation;
   status: FieldInventoryPlanStatus;
   notes: string | null;
+  /** annual inventory cycle the plan was approved into (one per tenant/year). */
+  cycle_id: string | null;
+  approved_at: Date | null;
+  approved_by: string | null;
+  /** snapshot rows actually added on approval (0 for assets already in the cycle). */
+  approved_assets: number;
   created_by: string | null;
   created_at: Date;
   updated_at: Date;
@@ -73,6 +81,15 @@ export interface FieldInventoryPlan {
 export interface FieldInventoryLocationRef {
   location_id: string;
   path_snapshot?: string | null;
+  /** 0-based pick order; the repository assigns it from the array position. */
+  sort_order?: number;
+}
+
+/** Approval payload — written in one statement so a plan cannot be half-approved. */
+export interface ApproveFieldInventoryPlanInput {
+  cycle_id: string;
+  approved_by: string | null;
+  approved_assets: number;
 }
 
 export interface CreateFieldInventoryPlanInput {

@@ -22,7 +22,7 @@ describe('mapReportDesigner', () => {
       rows_per_page: 25, show_totals: false, row_numbers: true,
       columns: { assets: ['name', 'status_name'], audit: [] },
       widths: { assets: { name: 30, status_name: 'x' }, audit: {} },
-      row_heights: { assets: 'tall', audit: 'huge' },
+      row_heights: { assets: 'tall', audit: 'huge', dashboard: 40 },
       font_sizes: { assets: 12, audit: 30 },
       catalog: { assets: { columns: ['name', 'status_name', 'notes'], defaults: ['name'] } },
       labels: { name: { ar: 'اسم الأصل', en: 'Asset' } },
@@ -33,7 +33,7 @@ describe('mapReportDesigner', () => {
     expect(designer.row_numbers).toBe(true);
     expect(designer.columns).toEqual({ assets: ['name', 'status_name'] });
     expect(designer.widths).toEqual({ assets: { name: 30 } });
-    expect(designer.row_heights).toEqual({ assets: 'tall' });
+    expect(designer.row_heights).toEqual({ assets: 'tall', dashboard: 40 });
     expect(designer.font_sizes).toEqual({ assets: 12 });
     expect(designer.catalog.assets.columns).toHaveLength(3);
     expect(designer.labels.name.ar).toBe('اسم الأصل');

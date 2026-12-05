@@ -66,6 +66,21 @@ locations, employees, inventory cycle, movements, notifications, audit events):
 ASSETX_SEED_DEMO=1 npm start   # backend → seeds the demo tenant on boot
 ```
 
+### Fully offline backend (no remote database)
+
+When `DATABASE_URL` points at a hosted PostgreSQL (Neon), local work stops if the
+connection is slow or the internet drops. To work entirely offline, run the
+backend on its embedded PGlite database with the demo dataset:
+
+```bash
+cd backend
+npm run dev:offline    # DATABASE_URL= + ASSETX_SEED_DEMO=1 → PGlite on :3001
+```
+
+Then point the web proxy at it: `API_PROXY_TARGET=http://127.0.0.1:3001 npm run dev`.
+Sign in with `admin` / `AdminPass123`. The embedded database is in memory, so it
+is rebuilt (with the demo dataset) on every restart and never touches production.
+
 ## 4. Authentication flow
 
 1. `POST /auth/login` → `{ accessToken, refreshToken, user }`.
@@ -110,3 +125,19 @@ cd backend && npm run build
   `PermissionGate`.
 - Error responses are sanitized (no stack leakage) via `HttpExceptionFilter`.
 - No sensitive data (password) is persisted client-side.
+
+## 9. Netlify deploy previews (`assets-dlp`)
+
+- Production site: `https://assets-dlp.netlify.app` (project id
+  `1308cb7d-38cb-4139-a9fa-f26ccf578039`), Git-linked to `main` with `base = web`.
+- Preview builds run on Netlify's Linux image from a Pull Request; the URL is
+  `https://deploy-preview-<n>--assets-dlp.netlify.app`.
+- Netlify skips a build when the PR changes nothing under `web/`
+  (`Canceled build due to no content change`), so a preview-only PR must touch at
+  least one file inside `web/`.
+- `netlify deploy --build` from Windows fails because `package.json` uses a POSIX
+  env assignment (`NODE_ENV=production ...`) and `./scripts/prepare-standalone.sh`.
+  Use a PR preview, or run the command from Linux/macOS.
+- Variables required in both `production` and `deploy-preview` contexts:
+  `NEXT_PUBLIC_API_URL=/api`, `API_PROXY_TARGET=https://assetx-api-five.vercel.app`,
+  `NEXT_PUBLIC_AUTH_MODE=real`, `NEXT_PUBLIC_DEFAULT_CURRENCY=YER`.

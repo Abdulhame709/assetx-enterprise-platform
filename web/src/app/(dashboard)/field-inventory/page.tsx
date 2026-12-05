@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, CalendarDays, Check, Download, Eye, FileText, GripVertical, MapPin, Pencil,
+  ArrowDown, ArrowUp, CalendarDays, Check, ClipboardCheck, Download, Eye, FileText, GripVertical, MapPin, Pencil,
   Plus, Printer, RefreshCw, Trash2, TriangleAlert, X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -25,10 +25,10 @@ import { humanError } from '@/lib/api/errors';
 import { intlLocale } from '@/lib/format';
 import { isBandRow, ReportOrientation, ReportPreview } from '@/features/reports/api';
 import {
-  createFieldInventoryPlan, deleteFieldInventoryPlan, downloadFieldInventoryPlan,
+  approveFieldInventoryPlan, createFieldInventoryPlan, deleteFieldInventoryPlan, downloadFieldInventoryPlan,
   fetchFieldInventoryPlanPdf, FieldInventoryPlan, getFieldInventoryCounts, getFieldInventoryPlanPreview,
   getFieldInventoryPlanSummary, listFieldInventoryLocations, listFieldInventoryPlans,
-  PlanCounts, PlanLocationOption, PlanPresentation, PlanRowHeight, PlanSummary, PlanWarningCode,
+  PlanApproval, PlanCounts, PlanLocationOption, PlanPresentation, PlanRowHeight, PlanSummary, PlanWarningCode,
   printFieldInventoryPlan, updateFieldInventoryPlan,
 } from '@/features/field-inventory/api';
 import {
@@ -116,16 +116,20 @@ export default function FieldInventoryPlanPage() {
   /** Page orientation for preview/print; the tenant setting applies when "auto". */
   const [orientation, setOrientation] = useState<ReportOrientation>('auto');
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<'save' | 'delete' | 'print' | 'preview' | 'download' | 'pdf' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'delete' | 'print' | 'preview' | 'download' | 'pdf' | 'approve' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [locationSearch, setLocationSearch] = useState('');
   /** Column key being dragged in the print-layout editor. */
   const [draggedKey, setDraggedKey] = useState<string | null>(null);
+  /** Location id being dragged in the walking-route order editor. */
+  const [draggedLocation, setDraggedLocation] = useState<string | null>(null);
   /** Blob URL of the real, generated PDF shown in the full-page preview. */
   const [pdfPreview, setPdfPreview] = useState<{ url: string; title: string } | null>(null);
   const pdfFrameRef = useRef<HTMLIFrameElement>(null);
 
   const savedPlan = plans.find((plan) => plan.id === selectedId) ?? null;
+  /** An approved plan is the evidence of a cycle snapshot; its scope is frozen. */
+  const approved = savedPlan?.status === 'approved';
   const tree = useMemo(() => orderedLocations(locations), [locations]);
   const filteredTree = useMemo(() => {
     const term = locationSearch.trim().toLowerCase();
@@ -133,6 +137,7 @@ export default function FieldInventoryPlanPage() {
     return tree.filter((location) => location.full_path.toLowerCase().includes(term));
   }, [tree, locationSearch]);
   const selected = useMemo(() => new Set(form.locationIds), [form.locationIds]);
+  const locationById = useMemo(() => new Map(locations.map((location) => [location.id, location])), [locations]);
   const locationKey = useMemo(() => [...form.locationIds].sort().join(','), [form.locationIds]);
   const countFor = (id: string) => counts?.locations.find((row) => row.location_id === id);
 
@@ -238,12 +243,42 @@ export default function FieldInventoryPlanPage() {
   };
 
   const toggleLocation = (id: string) => {
+    if (approved) return;
     setForm((current) => ({
       ...current,
       locationIds: current.locationIds.includes(id)
         ? current.locationIds.filter((locationId) => locationId !== id)
         : [...current.locationIds, id],
     }));
+  };
+
+  /** Move a selected location in the walking route (the saved pick order). */
+  const moveLocation = (id: string, direction: -1 | 1) => {
+    if (approved) return;
+    setForm((current) => {
+      const next = [...current.locationIds];
+      const index = next.indexOf(id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= next.length) return current;
+      [next[index], next[target]] = [next[target], next[index]];
+      return { ...current, locationIds: next };
+    });
+  };
+
+  /** Drag-and-drop: drop the dragged location at the target's position. */
+  const dropLocation = (targetId: string) => {
+    const sourceId = draggedLocation;
+    setDraggedLocation(null);
+    if (approved || !sourceId || sourceId === targetId) return;
+    setForm((current) => {
+      const next = [...current.locationIds];
+      const from = next.indexOf(sourceId);
+      const to = next.indexOf(targetId);
+      if (from < 0 || to < 0) return current;
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return { ...current, locationIds: next };
+    });
   };
 
   /** Never hide every column: an empty form would print a blank page. */
@@ -304,18 +339,25 @@ export default function FieldInventoryPlanPage() {
     setBusy('save');
     setError(null);
     try {
-      const payload = {
+      const base = {
         title: form.title.trim(),
-        planned_date: form.plannedDate,
-        include_sub_locations: form.includeSub,
         notes: form.notes.trim() || null,
         hidden_columns: form.hiddenColumns,
         presentation: { ...form.presentation, orientation },
-        location_ids: form.locationIds,
       };
       const saved = selectedId
-        ? await updateFieldInventoryPlan(selectedId, payload)
-        : await createFieldInventoryPlan(payload);
+        ? await updateFieldInventoryPlan(selectedId, approved ? base : {
+          ...base,
+          planned_date: form.plannedDate,
+          include_sub_locations: form.includeSub,
+          location_ids: form.locationIds,
+        })
+        : await createFieldInventoryPlan({
+          ...base,
+          planned_date: form.plannedDate,
+          include_sub_locations: form.includeSub,
+          location_ids: form.locationIds,
+        });
       await loadPlans();
       setSelectedId(saved.id);
       toast.success(t('fieldInventory.saved'), t('fieldInventory.savedMessage'));
@@ -323,6 +365,35 @@ export default function FieldInventoryPlanPage() {
       const message = humanError(err);
       setError(message);
       toast.error(t('fieldInventory.saveFailed'), message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Approve the saved plan into the annual cycle and snapshot its assets. */
+  const approvePlan = async () => {
+    if (!savedPlan || !canCreate || approved) return;
+    const ok = await confirm({
+      title: t('fieldInventory.approveTitle'),
+      message: t('fieldInventory.approveMessage')
+        .replace('{date}', savedPlan.planned_date)
+        .replace('{count}', String(savedPlan.locations?.length ?? 0)),
+      confirmLabel: t('fieldInventory.approveAction'),
+    });
+    if (!ok) return;
+    setBusy('approve');
+    try {
+      const result: PlanApproval = await approveFieldInventoryPlan(savedPlan.id);
+      await loadPlans();
+      setSelectedId(result.plan.id);
+      toast.success(
+        t('fieldInventory.approved'),
+        t('fieldInventory.approvedMessage')
+          .replace('{cycle}', String(result.cycle.year))
+          .replace('{count}', String(result.added_assets)),
+      );
+    } catch (err) {
+      toast.error(t('fieldInventory.approveFailed'), humanError(err));
     } finally {
       setBusy(null);
     }
@@ -452,7 +523,13 @@ export default function FieldInventoryPlanPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold text-ink">{plan.title}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${plan.status === 'ready' ? 'bg-brand/15 text-brand' : 'bg-surface-muted text-ink-muted'}`}>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    plan.status === 'approved'
+                      ? 'bg-success-soft text-success'
+                      : plan.status === 'ready'
+                        ? 'bg-brand/15 text-brand'
+                        : 'bg-surface-muted text-ink-muted'
+                  }`}>
                     {t(`fieldInventory.status.${plan.status}`)}
                   </span>
                 </div>
@@ -483,6 +560,14 @@ export default function FieldInventoryPlanPage() {
               {error && (
                 <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>
               )}
+              {approved && (
+                <p className="flex flex-wrap items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-sm text-success">
+                  <ClipboardCheck className="h-4 w-4" />
+                  {t('fieldInventory.approvedInto')
+                    .replace('{year}', savedPlan?.planned_date.slice(0, 4) ?? '')
+                    .replace('{count}', String(savedPlan?.approved_assets ?? 0))}
+                </p>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={t('fieldInventory.planTitle')} hint={t('fieldInventory.planTitleHint')}>
                   <Input
@@ -497,6 +582,7 @@ export default function FieldInventoryPlanPage() {
                     type="date"
                     value={form.plannedDate}
                     onChange={(event) => setForm({ ...form, plannedDate: event.target.value })}
+                    disabled={approved}
                   />
                 </Field>
               </div>
@@ -513,6 +599,7 @@ export default function FieldInventoryPlanPage() {
                 onChange={(next) => setForm({ ...form, includeSub: next })}
                 label={t('fieldInventory.includeSub')}
                 description={t('fieldInventory.includeSubHint')}
+                disabled={approved}
               />
               <details className="rounded-lg border border-line" open>
                 <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-ink">
@@ -624,7 +711,65 @@ export default function FieldInventoryPlanPage() {
               title={t('fieldInventory.selectLocations')}
               subtitle={t('fieldInventory.selectedCount').replace('{count}', String(form.locationIds.length))}
             />
-            <CardBody>
+            <CardBody className="space-y-3">
+              {form.locationIds.length > 0 && (
+                <div className="overflow-hidden rounded-lg border border-line">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-muted/60 px-3 py-2">
+                    <p className="text-xs font-semibold text-ink">{t('fieldInventory.pickOrder')}</p>
+                    <p className="text-[11px] text-ink-muted">{t('fieldInventory.pickOrderHint')}</p>
+                  </div>
+                  <ol className="divide-y divide-line">
+                    {form.locationIds.map((id, index) => {
+                      const location = locationById.get(id);
+                      const count = countFor(id);
+                      return (
+                        <li
+                          key={id}
+                          draggable={canCreate && !approved}
+                          onDragStart={() => setDraggedLocation(id)}
+                          onDragOver={(event) => { event.preventDefault(); }}
+                          onDrop={() => dropLocation(id)}
+                          onDragEnd={() => setDraggedLocation(null)}
+                          className={`flex items-center gap-2 px-3 py-1.5 text-sm transition-colors ${
+                            draggedLocation === id ? 'bg-brand/10' : 'bg-surface'
+                          }`}
+                        >
+                          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[11px] font-semibold text-brand">
+                            {index + 1}
+                          </span>
+                          <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-ink-faint" aria-hidden="true" />
+                          <span className="min-w-0 flex-1 truncate" title={location?.full_path}>
+                            {location?.full_path ?? id}
+                          </span>
+                          {count && (
+                            <span className="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[11px] text-ink-muted">
+                              {count.total_count}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => moveLocation(id, -1)}
+                            disabled={!canCreate || approved || index === 0}
+                            className="rounded p-1 text-ink-muted hover:bg-surface-muted disabled:opacity-30"
+                            aria-label={t('fieldInventory.moveUp')}
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveLocation(id, 1)}
+                            disabled={!canCreate || approved || index === form.locationIds.length - 1}
+                            className="rounded p-1 text-ink-muted hover:bg-surface-muted disabled:opacity-30"
+                            aria-label={t('fieldInventory.moveDown')}
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              )}
               <div className="relative">
                 <MapPin className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
                 <input
@@ -651,7 +796,7 @@ export default function FieldInventoryPlanPage() {
                         type="checkbox"
                         className="ax-checkbox"
                         checked={checked}
-                        disabled={!canCreate || !location.is_active}
+                        disabled={!canCreate || approved || !location.is_active}
                         onChange={() => toggleLocation(location.id)}
                       />
                       <span className="min-w-0 flex-1 truncate">{location.full_path}</span>
@@ -714,6 +859,15 @@ export default function FieldInventoryPlanPage() {
                 <Button onClick={save} loading={busy === 'save'} disabled={!canCreate}>
                   <Check className="h-4 w-4" /> {t('fieldInventory.savePlan')}
                 </Button>
+                {selectedId && !approved && (
+                  <Button
+                    onClick={() => void approvePlan()}
+                    loading={busy === 'approve'}
+                    disabled={!canCreate || form.locationIds.length === 0}
+                  >
+                    <ClipboardCheck className="h-4 w-4" /> {t('fieldInventory.approve')}
+                  </Button>
+                )}
                 <Button variant="secondary" onClick={showPreview} loading={busy === 'preview'} disabled={!savedPlan}>
                   <FileText className="h-4 w-4" /> {t('fieldInventory.preview')}
                 </Button>
