@@ -7,8 +7,8 @@ rem   1) backend: npm run build + node dist/main.js
 rem   2) web:     next build (if needed) + standalone server
 rem   3) mobile:  Expo/Metro for Expo Go on the phone
 rem
-rem Double-click uses the existing web build when present.
-rem Force a fresh web build after code changes:
+rem Double-click rebuilds the web bundle when source files changed since the
+rem last production build. Force a rebuild at any time:
 rem   start-assetx-production.bat rebuild
 rem ============================================================================
 

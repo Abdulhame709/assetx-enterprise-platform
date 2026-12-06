@@ -1,6 +1,7 @@
 @echo off
 rem AssetX - run the Next.js production build locally.
 rem Uses the standalone server because web/next.config.mjs sets output: 'standalone'.
+rem Rebuilds automatically when source files are newer than the last build.
 rem Pass "rebuild" to force a fresh next build.
 setlocal
 cd /d "%~dp0..\web"
@@ -15,6 +16,13 @@ set "API_PROXY_TARGET=http://127.0.0.1:3001"
 
 if /i "%~1"=="rebuild" goto build
 if not exist ".next\standalone\server.js" goto build
+rem Stale-build guard: BUILD_ID is written at the end of "next build". If any source
+rem file is newer, the browser would get the previous bundle, so rebuild instead.
+powershell -NoProfile -Command "$m = Get-Item '.next\BUILD_ID' -ErrorAction SilentlyContinue; if (-not $m) { exit 1 }; $files = @(Get-ChildItem 'src','public' -Recurse -File -ErrorAction SilentlyContinue); $files += @(Get-Item 'next.config.mjs','package.json','tsconfig.json','tailwind.config.ts','postcss.config.mjs' -ErrorAction SilentlyContinue); if (($files | Where-Object { $_.LastWriteTimeUtc -gt $m.LastWriteTimeUtc } | Select-Object -First 1)) { exit 1 }; exit 0"
+if errorlevel 1 (
+  echo [web] source files are newer than the last build; rebuilding ...
+  goto build
+)
 echo [web] using the existing production build.
 goto prepare
 
