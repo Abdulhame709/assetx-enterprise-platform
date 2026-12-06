@@ -7,6 +7,7 @@
  * is deliberately separate from inventory cycles (no snapshot, no counts).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowDown, ArrowUp, CalendarDays, Check, ClipboardCheck, Download, Eye, FileText, GripVertical, MapPin, Pencil,
   Plus, Printer, RefreshCw, Trash2, TriangleAlert, X,
@@ -23,13 +24,16 @@ import { PERMISSIONS } from '@/lib/auth/permissions';
 import { useI18n } from '@/lib/i18n';
 import { humanError } from '@/lib/api/errors';
 import { intlLocale } from '@/lib/format';
-import { isBandRow, ReportOrientation, ReportPreview } from '@/features/reports/api';
+import { cn } from '@/lib/cn';
+import { isBandRow, ReportOrientation } from '@/features/reports/api';
 import {
   approveFieldInventoryPlan, createFieldInventoryPlan, deleteFieldInventoryPlan, downloadFieldInventoryPlan,
-  fetchFieldInventoryPlanPdf, FieldInventoryPlan, getFieldInventoryCounts, getFieldInventoryPlanPreview,
-  getFieldInventoryPlanSummary, listFieldInventoryLocations, listFieldInventoryPlans,
-  PlanApproval, PlanCounts, PlanLocationOption, PlanPresentation, PlanRowHeight, PlanSummary, PlanWarningCode,
-  printFieldInventoryPlan, updateFieldInventoryPlan,
+  fetchFieldInventoryPlanPdf, findFieldInventoryLocationConflicts, FieldInventoryPlan, getFieldInventoryCounts,
+  getFieldInventoryPlanPreview, getFieldInventoryPlanSummary, listFieldInventoryLocations, listFieldInventoryPlans,
+  PLAN_MAX_BLANK_ROWS, PLAN_MAX_COLUMN_WIDTH, PLAN_MAX_FONT_SIZE, PLAN_MAX_ROW_HEIGHT, PLAN_MIN_COLUMN_WIDTH,
+  PLAN_MIN_FONT_SIZE, PLAN_MIN_ROW_HEIGHT, PlanApproval, PlanCounts, PlanLocationConflict, PlanLocationOption,
+  PlanPresentation, PlanPreview, PlanRowHeight, PlanSummary, PlanWarningCode, printFieldInventoryPlan,
+  updateFieldInventoryPlan,
 } from '@/features/field-inventory/api';
 import {
   INVENTORY_FORM_COLUMNS, INVENTORY_FORM_DEFAULT_HIDDEN,
@@ -45,7 +49,10 @@ interface FormState {
   presentation: PlanPresentation;
 }
 
-const ROW_HEIGHTS: PlanRowHeight[] = ['compact', 'normal', 'tall'];
+/** Printed points for a legacy row-height preset (saved before the numeric field existed). */
+function planRowHeightPoints(value: PlanRowHeight | undefined): number {
+  return value === 'compact' ? 22 : value === 'tall' ? 34 : 26;
+}
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -61,22 +68,31 @@ function defaultPresentation(): PlanPresentation {
     orientation: 'auto',
     rows_per_page: 0,
     show_totals: false,
+    font_size: 9,
+    row_height_points: 26,
+    column_widths: {},
+    blank_rows: {},
   };
 }
 
 /** Legacy plans have no saved columns; derive them from hidden_columns. */
 function planPresentation(plan: FieldInventoryPlan): PlanPresentation {
-  if (plan.presentation?.columns?.length) {
-    return {
-      ...plan.presentation,
-      columns: plan.presentation.columns.map((column) => ({ ...column })),
-    };
-  }
+  const saved = plan.presentation;
+  const base = defaultPresentation();
   const hidden = new Set(plan.hidden_columns.length > 0 ? plan.hidden_columns : INVENTORY_FORM_DEFAULT_HIDDEN);
   return {
-    ...defaultPresentation(),
-    ...(plan.presentation ?? {}),
-    columns: INVENTORY_FORM_COLUMNS.map((column) => ({ key: column.key, visible: !hidden.has(column.key) })),
+    ...base,
+    ...(saved ?? {}),
+    columns: saved?.columns?.length
+      ? saved.columns.map((column) => ({ ...column }))
+      : INVENTORY_FORM_COLUMNS.map((column) => ({ key: column.key, visible: !hidden.has(column.key) })),
+    // Older plans stored only the preset; keep its height until the user saves a numeric one.
+    font_size: saved?.font_size && saved.font_size > 0 ? saved.font_size : base.font_size,
+    row_height_points: saved?.row_height_points && saved.row_height_points > 0
+      ? saved.row_height_points
+      : planRowHeightPoints(saved?.row_height),
+    column_widths: { ...(saved?.column_widths ?? {}) },
+    blank_rows: { ...(saved?.blank_rows ?? {}) },
   };
 }
 
@@ -112,7 +128,10 @@ export default function FieldInventoryPlanPage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [summary, setSummary] = useState<PlanSummary | null>(null);
   const [counts, setCounts] = useState<PlanCounts | null>(null);
-  const [preview, setPreview] = useState<ReportPreview | null>(null);
+  const [preview, setPreview] = useState<PlanPreview | null>(null);
+  /** Other saved plans that already use one of the selected locations. */
+  const [conflicts, setConflicts] = useState<PlanLocationConflict[]>([]);
+  const [blankAllCount, setBlankAllCount] = useState('2');
   /** Page orientation for preview/print; the tenant setting applies when "auto". */
   const [orientation, setOrientation] = useState<ReportOrientation>('auto');
   const [loading, setLoading] = useState(true);
@@ -140,6 +159,16 @@ export default function FieldInventoryPlanPage() {
   const locationById = useMemo(() => new Map(locations.map((location) => [location.id, location])), [locations]);
   const locationKey = useMemo(() => [...form.locationIds].sort().join(','), [form.locationIds]);
   const countFor = (id: string) => counts?.locations.find((row) => row.location_id === id);
+  /** One line per (plan, location); the API can return the same pair more than once. */
+  const uniqueConflicts = useMemo(() => {
+    const seen = new Set<string>();
+    return conflicts.filter((row) => {
+      const key = `${row.plan_id}:${row.location_id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [conflicts]);
 
   const loadPlans = useCallback(async () => {
     const list = await listFieldInventoryPlans();
@@ -216,6 +245,22 @@ export default function FieldInventoryPlanPage() {
     return () => { alive = false; window.clearTimeout(timer); };
   }, [locationKey, form.includeSub, form.locationIds]);
 
+  // Warn as soon as a location is already part of another saved plan. The
+  // comparison is by the exact location id; the plan being edited is excluded.
+  useEffect(() => {
+    if (form.locationIds.length === 0) {
+      setConflicts([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      findFieldInventoryLocationConflicts(form.locationIds, selectedId)
+        .then((data) => { if (alive) setConflicts(data); })
+        .catch(() => { if (alive) setConflicts([]); });
+    }, 350);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [locationKey, form.locationIds, selectedId]);
+
   const closePdfPreview = useCallback(() => {
     setPdfPreview((current) => {
       if (current) URL.revokeObjectURL(current.url);
@@ -249,6 +294,44 @@ export default function FieldInventoryPlanPage() {
       locationIds: current.locationIds.includes(id)
         ? current.locationIds.filter((locationId) => locationId !== id)
         : [...current.locationIds, id],
+    }));
+  };
+
+  /** Remove one location from the selection without touching the tree checkbox. */
+  const removeLocation = (id: string) => {
+    if (approved) return;
+    setForm((current) => ({
+      ...current,
+      locationIds: current.locationIds.filter((locationId) => locationId !== id),
+    }));
+  };
+
+  const clearLocations = () => {
+    if (approved) return;
+    setForm((current) => ({ ...current, locationIds: [] }));
+  };
+
+  const setLocationBlankRows = (id: string, value: number) => {
+    const count = Math.max(0, Math.min(PLAN_MAX_BLANK_ROWS, Number.isFinite(value) ? Math.round(value) : 0));
+    setForm((current) => ({
+      ...current,
+      presentation: {
+        ...current.presentation,
+        blank_rows: { ...current.presentation.blank_rows, [id]: count },
+      },
+    }));
+  };
+
+  /** One value for every selected location (the per-row input still wins afterwards). */
+  const applyBlankRowsToAll = () => {
+    const parsed = Number.parseInt(blankAllCount, 10);
+    const count = Number.isFinite(parsed) ? Math.max(0, Math.min(PLAN_MAX_BLANK_ROWS, parsed)) : 0;
+    setForm((current) => ({
+      ...current,
+      presentation: {
+        ...current.presentation,
+        blank_rows: Object.fromEntries(current.locationIds.map((id) => [id, count])),
+      },
     }));
   };
 
@@ -336,6 +419,21 @@ export default function FieldInventoryPlanPage() {
     if (!canCreate) return;
     if (form.title.trim().length < 2) { toast.error(t('fieldInventory.saveFailed'), t('fieldInventory.titleRequired')); return; }
     if (form.locationIds.length === 0) { toast.error(t('fieldInventory.saveFailed'), t('fieldInventory.locationsRequired')); return; }
+    const overlaps = await findFieldInventoryLocationConflicts(form.locationIds, selectedId).catch(() => []);
+    if (overlaps.length > 0) {
+      const lines = [...new Map(overlaps.map((row) => [`${row.plan_id}:${row.location_id}`, row])).values()]
+        .map((row) => t('fieldInventory.duplicateLine')
+          .replace('{location}', row.full_path)
+          .replace('{title}', row.plan_title)
+          .replace('{date}', row.planned_date)
+          .replace('{status}', t(`fieldInventory.status.${row.status}`)));
+      const ok = await confirm({
+        title: t('fieldInventory.duplicateTitle'),
+        message: t('fieldInventory.duplicateMessage').replace('{plans}', lines.join(' · ')),
+        confirmLabel: t('fieldInventory.duplicateContinue'),
+      });
+      if (!ok) return;
+    }
     setBusy('save');
     setError(null);
     try {
@@ -661,17 +759,40 @@ export default function FieldInventoryPlanPage() {
                       );
                     })}
                   </ul>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <Field label={t('fieldInventory.rowHeight')}>
-                      <Select
-                        value={form.presentation.row_height}
-                        onChange={(event) => updatePresentation({ row_height: event.target.value as PlanRowHeight })}
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <Field label={t('fieldInventory.fontSize')} hint={t('fieldInventory.fontSizeHint')}>
+                      <Input
+                        type="number"
+                        min={PLAN_MIN_FONT_SIZE}
+                        max={PLAN_MAX_FONT_SIZE}
+                        value={form.presentation.font_size}
+                        onChange={(event) => {
+                          const parsed = Number.parseInt(event.target.value, 10);
+                          updatePresentation({
+                            font_size: Number.isFinite(parsed)
+                              ? Math.max(PLAN_MIN_FONT_SIZE, Math.min(PLAN_MAX_FONT_SIZE, parsed))
+                              : PLAN_MIN_FONT_SIZE,
+                          });
+                        }}
                         disabled={!canCreate}
-                      >
-                        {ROW_HEIGHTS.map((item) => (
-                          <option key={item} value={item}>{t(`fieldInventory.rowHeight.${item}`)}</option>
-                        ))}
-                      </Select>
+                      />
+                    </Field>
+                    <Field label={t('fieldInventory.rowHeightPoints')} hint={t('fieldInventory.rowHeightPointsHint')}>
+                      <Input
+                        type="number"
+                        min={PLAN_MIN_ROW_HEIGHT}
+                        max={PLAN_MAX_ROW_HEIGHT}
+                        value={form.presentation.row_height_points}
+                        onChange={(event) => {
+                          const parsed = Number.parseInt(event.target.value, 10);
+                          updatePresentation({
+                            row_height_points: Number.isFinite(parsed)
+                              ? Math.max(PLAN_MIN_ROW_HEIGHT, Math.min(PLAN_MAX_ROW_HEIGHT, parsed))
+                              : PLAN_MIN_ROW_HEIGHT,
+                          });
+                        }}
+                        disabled={!canCreate}
+                      />
                     </Field>
                     <Field label={t('fieldInventory.rowsPerPage')} hint={t('fieldInventory.rowsPerPageHint')}>
                       <Input
@@ -700,6 +821,7 @@ export default function FieldInventoryPlanPage() {
                       </span>
                     </label>
                   </div>
+                  <p className="rounded-lg border border-dashed border-line bg-surface-muted/30 px-3 py-2 text-xs text-ink-muted">{t('fieldInventory.formatHint')}</p>
                 </div>
               </details>
             </CardBody>
@@ -710,6 +832,11 @@ export default function FieldInventoryPlanPage() {
             <CardHeader
               title={t('fieldInventory.selectLocations')}
               subtitle={t('fieldInventory.selectedCount').replace('{count}', String(form.locationIds.length))}
+              actions={form.locationIds.length > 0 ? (
+                <Button variant="ghost" size="sm" onClick={clearLocations} disabled={!canCreate || approved}>
+                  <X className="h-4 w-4" /> {t('fieldInventory.clearLocations')}
+                </Button>
+              ) : undefined}
             />
             <CardBody className="space-y-3">
               {form.locationIds.length > 0 && (
@@ -717,6 +844,22 @@ export default function FieldInventoryPlanPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-muted/60 px-3 py-2">
                     <p className="text-xs font-semibold text-ink">{t('fieldInventory.pickOrder')}</p>
                     <p className="text-[11px] text-ink-muted">{t('fieldInventory.pickOrderHint')}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2">
+                    <span className="text-[11px] font-medium text-ink-muted">{t('fieldInventory.blankRowsApplyAll')}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={PLAN_MAX_BLANK_ROWS}
+                      value={blankAllCount}
+                      onChange={(event) => setBlankAllCount(event.target.value)}
+                      disabled={!canCreate || approved}
+                      aria-label={t('fieldInventory.blankRowsApplyAll')}
+                      className="h-7 w-16 rounded border border-line bg-surface px-1.5 text-center text-xs tabular-nums text-ink focus:border-brand focus:outline-none disabled:opacity-60"
+                    />
+                    <Button variant="ghost" size="sm" onClick={applyBlankRowsToAll} disabled={!canCreate || approved}>
+                      {t('fieldInventory.blankRowsApply')}
+                    </Button>
                   </div>
                   <ol className="divide-y divide-line">
                     {form.locationIds.map((id, index) => {
@@ -746,6 +889,19 @@ export default function FieldInventoryPlanPage() {
                               {count.total_count}
                             </span>
                           )}
+                          <label className="flex shrink-0 items-center gap-1" title={t('fieldInventory.blankRowsPerLocation')}>
+                            <span className="text-[11px] text-ink-muted">+</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={PLAN_MAX_BLANK_ROWS}
+                              value={form.presentation.blank_rows[id] ?? 0}
+                              onChange={(event) => setLocationBlankRows(id, Number.parseInt(event.target.value, 10))}
+                              disabled={!canCreate || approved}
+                              aria-label={`${t('fieldInventory.blankRowsPerLocation')} — ${location?.full_path ?? id}`}
+                              className="h-7 w-14 rounded border border-line bg-surface px-1 text-center text-xs tabular-nums text-ink focus:border-brand focus:outline-none disabled:opacity-60"
+                            />
+                          </label>
                           <button
                             type="button"
                             onClick={() => moveLocation(id, -1)}
@@ -764,10 +920,39 @@ export default function FieldInventoryPlanPage() {
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => removeLocation(id)}
+                            disabled={!canCreate || approved}
+                            className="rounded p-1 text-danger hover:bg-danger/10 disabled:opacity-30"
+                            aria-label={t('fieldInventory.removeLocation')}
+                            title={t('fieldInventory.removeLocation')}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
                         </li>
                       );
                     })}
                   </ol>
+                </div>
+              )}
+              {uniqueConflicts.length > 0 && (
+                <div role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                  <p className="flex items-center gap-2 font-medium text-ink">
+                    <TriangleAlert className="h-4 w-4 shrink-0 text-warning" />
+                    {t('fieldInventory.duplicateWarning').replace('{count}', String(uniqueConflicts.length))}
+                  </p>
+                  <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
+                    {uniqueConflicts.map((row) => (
+                      <li key={`${row.plan_id}:${row.location_id}`}>
+                        {t('fieldInventory.duplicateLine')
+                          .replace('{location}', row.full_path)
+                          .replace('{title}', row.plan_title)
+                          .replace('{date}', row.planned_date)
+                          .replace('{status}', t(`fieldInventory.status.${row.status}`))}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
               <div className="relative">
@@ -887,58 +1072,15 @@ export default function FieldInventoryPlanPage() {
             </CardBody>
           </Card>
 
-          {/* Preview */}
+          {/* Preview — the same table the PDF/Excel file prints, with live layout handles. */}
           {preview && (
-            <Card className="p-0">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-ink">{preview.title}</h2>
-                  <p className="text-xs text-ink-muted">{preview.filtersText}</p>
-                </div>
-                <Button variant="ghost" size="sm" onClick={() => setPreview(null)} aria-label={t('common.close')}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              <div className="overflow-auto p-3">
-                {preview.rows.length === 0 ? (
-                  <p className="py-4 text-sm text-ink-muted">{t('common.noData')}</p>
-                ) : (
-                  <table className="w-full border-collapse text-xs [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line">
-                    <caption className="sr-only">{preview.title}</caption>
-                    <thead className="bg-surface-muted text-ink-muted">
-                      <tr>
-                        {preview.columns.map((column) => (
-                          <th key={column.key} scope="col" className="whitespace-nowrap px-2 py-1.5 font-semibold">{column.label}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.rows.map((row, index) => isBandRow(row) ? (
-                        <tr key={`band-${index}`} className={row.__level === 0 ? 'bg-brand/10' : 'bg-surface-muted/60'}>
-                          <td colSpan={Math.max(preview.columns.length, 1)} className="py-1 pe-2 font-semibold" style={{ paddingInlineStart: `${0.5 + row.__level * 1.25}rem` }}>
-                            {row.__group === '' ? '-' : row.__group} <span className="font-normal text-ink-muted">({row.__count})</span>
-                          </td>
-                        </tr>
-                      ) : (
-                        <tr key={`row-${index}`}>
-                          {preview.columns.map((column) => (
-                            <td key={column.key} className="px-2 py-1 align-top">{String(row[column.key] ?? '')}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-ink-muted">
-                <span>
-                  {t('fieldInventory.previewNote')
-                    .replace('{shown}', String(preview.rows.filter((row) => !isBandRow(row)).length))
-                    .replace('{total}', String(preview.total))}
-                </span>
-                {preview.truncated && <span className="text-warning">{t('fieldInventory.previewTruncated')}</span>}
-              </div>
-            </Card>
+            <PlanPreviewTable
+              preview={preview}
+              layout={form.presentation}
+              editable={canCreate && !approved}
+              onChange={updatePresentation}
+              onClose={() => setPreview(null)}
+            />
           )}
 
           {!selectedId && (
@@ -986,5 +1128,242 @@ export default function FieldInventoryPlanPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Each column's share of the table as a percentage, filling automatic columns with the remainder. */
+function planColumnPercents(keys: string[], widths: Record<string, number>): number[] {
+  if (keys.length === 0) return [];
+  const explicitSum = keys.reduce((sum, key) => sum + (widths[key] ?? 0), 0);
+  const autoCount = keys.filter((key) => widths[key] === undefined).length;
+  const auto = autoCount > 0 ? Math.max((100 - explicitSum) / autoCount, PLAN_MIN_COLUMN_WIDTH) : 0;
+  const weights = keys.map((key) => widths[key] ?? auto);
+  const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+  return weights.map((weight) => (weight / total) * 100);
+}
+
+/**
+ * Field-inventory plan preview. It mirrors the printed inventory form and lets the
+ * user drag column borders and row edges. Those edits write straight into the
+ * plan's presentation, so the next "Save plan" persists them for print/PDF/Excel.
+ */
+function PlanPreviewTable({
+  preview,
+  layout,
+  editable,
+  onChange,
+  onClose,
+}: {
+  preview: PlanPreview;
+  layout: PlanPresentation;
+  editable: boolean;
+  onChange: (patch: Partial<PlanPresentation>) => void;
+  onClose: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const tableRef = useRef<HTMLTableElement>(null);
+  const colDragRef = useRef<{ index: number; startX: number; left: number; right: number; width: number } | null>(null);
+  const rowDragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const [draggingColumn, setDraggingColumn] = useState<number | null>(null);
+  const [draggingRow, setDraggingRow] = useState(false);
+
+  /** Keep the saved print order; a column the plan just hid disappears from the preview too. */
+  const columns = useMemo(() => {
+    const byKey = new Map(preview.columns.map((column) => [column.key, column]));
+    const planned = layout.columns
+      .filter((column) => column.visible && byKey.has(column.key))
+      .map((column) => byKey.get(column.key)!);
+    return planned.length > 0 ? planned : preview.columns;
+  }, [layout.columns, preview.columns]);
+  const percents = useMemo(
+    () => planColumnPercents(columns.map((column) => column.key), layout.column_widths),
+    [columns, layout.column_widths],
+  );
+  const rowHeightPx = Math.max(16, Math.round(layout.row_height_points * 4 / 3));
+  const fontSize = Math.min(PLAN_MAX_FONT_SIZE, Math.max(PLAN_MIN_FONT_SIZE, layout.font_size));
+  const shownRows = preview.rows.filter((row) => !isBandRow(row) && row.__blank !== true).length;
+  const canResize = editable && columns.length > 0;
+
+  const startColumnDrag = (index: number, event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!canResize || index < 0 || index >= columns.length - 1) return;
+    const width = tableRef.current?.getBoundingClientRect().width ?? 0;
+    if (width <= 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    colDragRef.current = {
+      index,
+      startX: event.clientX,
+      left: percents[index] ?? 0,
+      right: percents[index + 1] ?? 0,
+      width,
+    };
+    setDraggingColumn(index);
+  };
+
+  const moveColumnDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = colDragRef.current;
+    if (!drag) return;
+    const direction = locale === 'ar' ? -1 : 1;
+    const delta = ((event.clientX - drag.startX) / drag.width) * 100 * direction;
+    const total = drag.left + drag.right;
+    const leftKey = columns[drag.index]?.key;
+    const rightKey = columns[drag.index + 1]?.key;
+    if (!leftKey || !rightKey) return;
+    let left = Math.min(Math.max(drag.left + delta, PLAN_MIN_COLUMN_WIDTH), total - PLAN_MIN_COLUMN_WIDTH);
+    if (left > PLAN_MAX_COLUMN_WIDTH) left = PLAN_MAX_COLUMN_WIDTH;
+    if (total - left > PLAN_MAX_COLUMN_WIDTH) left = total - PLAN_MAX_COLUMN_WIDTH;
+    const widthLeft = Math.round(left * 10) / 10;
+    const widthRight = Math.round((total - widthLeft) * 10) / 10;
+    onChange({ column_widths: { ...layout.column_widths, [leftKey]: widthLeft, [rightKey]: widthRight } });
+  };
+
+  const endColumnDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    colDragRef.current = null;
+    setDraggingColumn(null);
+  };
+
+  const startRowDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!canResize) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    rowDragRef.current = { startY: event.clientY, startHeight: layout.row_height_points };
+    setDraggingRow(true);
+  };
+
+  const moveRowDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = rowDragRef.current;
+    if (!drag) return;
+    const deltaPoints = (event.clientY - drag.startY) * 3 / 4;
+    const next = Math.min(PLAN_MAX_ROW_HEIGHT, Math.max(PLAN_MIN_ROW_HEIGHT, Math.round(drag.startHeight + deltaPoints)));
+    onChange({ row_height_points: next });
+  };
+
+  const endRowDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    rowDragRef.current = null;
+    setDraggingRow(false);
+  };
+
+  const rowHandle = canResize ? (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={t('module.reportsLiveRowDrag')}
+      title={t('module.reportsLiveRowDrag')}
+      className={cn(
+        'absolute inset-x-0 -bottom-1 z-10 h-2 cursor-row-resize touch-none transition-colors',
+        draggingRow ? 'bg-brand/35' : 'hover:bg-brand/25',
+      )}
+      onPointerDown={startRowDrag}
+      onPointerMove={moveRowDrag}
+      onPointerUp={endRowDrag}
+      onPointerCancel={endRowDrag}
+    />
+  ) : null;
+
+  return (
+    <Card className="p-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-ink">{preview.title}</h2>
+          <p className="text-xs text-ink-muted">{preview.filtersText}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1 text-xs text-ink-muted">
+            <span>{t('fieldInventory.fontSize')}</span>
+            <input
+              type="number"
+              min={PLAN_MIN_FONT_SIZE}
+              max={PLAN_MAX_FONT_SIZE}
+              value={layout.font_size}
+              disabled={!editable}
+              onChange={(event) => {
+                const parsed = Number.parseInt(event.target.value, 10);
+                onChange({
+                  font_size: Number.isFinite(parsed)
+                    ? Math.max(PLAN_MIN_FONT_SIZE, Math.min(PLAN_MAX_FONT_SIZE, parsed))
+                    : PLAN_MIN_FONT_SIZE,
+                });
+              }}
+              className="h-8 w-14 rounded border border-line bg-surface px-1.5 text-center text-xs tabular-nums text-ink focus:border-brand focus:outline-none disabled:opacity-60"
+            />
+          </label>
+          <Button variant="ghost" size="sm" onClick={onClose} aria-label={t('common.close')}>
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+      <div className="overflow-auto p-3">
+        {preview.rows.length === 0 ? (
+          <p className="py-4 text-sm text-ink-muted">{t('common.noData')}</p>
+        ) : (
+          <table
+            ref={tableRef}
+            className="w-full table-fixed border-collapse [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line"
+            style={{ fontSize: `${fontSize}pt`, minWidth: 720 }}
+          >
+            <caption className="sr-only">{preview.title}</caption>
+            <colgroup>
+              {columns.map((column, index) => (
+                <col key={column.key} style={{ width: `${percents[index] ?? 0}%` }} />
+              ))}
+            </colgroup>
+            <thead className="bg-surface-muted text-ink-muted">
+              <tr style={{ height: rowHeightPx }}>
+                {columns.map((column, index) => (
+                  <th key={column.key} scope="col" className="relative whitespace-nowrap px-2 py-1.5 font-semibold" title={column.label}>
+                    {column.label}
+                    {index === 0 && rowHandle}
+                    {canResize && index < columns.length - 1 && (
+                      <button
+                        type="button"
+                        role="separator"
+                        aria-orientation="vertical"
+                        tabIndex={-1}
+                        aria-label={`${column.label} — ${t('module.reportsLiveColumnDrag')}`}
+                        className={cn(
+                          'absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none transition-colors',
+                          draggingColumn === index ? 'bg-brand/45' : 'hover:bg-brand/25',
+                        )}
+                        style={{ insetInlineEnd: -5 }}
+                        onPointerDown={(event) => startColumnDrag(index, event)}
+                        onPointerMove={moveColumnDrag}
+                        onPointerUp={endColumnDrag}
+                        onPointerCancel={endColumnDrag}
+                      />
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {preview.rows.map((row, index) => isBandRow(row) ? (
+                <tr key={`band-${index}`} className={row.__level === 0 ? 'bg-brand/10' : 'bg-surface-muted/60'}>
+                  <td colSpan={Math.max(columns.length, 1)} className="py-1 pe-2 font-semibold" style={{ paddingInlineStart: `${0.5 + row.__level * 1.25}rem` }}>
+                    {row.__group === '' ? '-' : row.__group} <span className="font-normal text-ink-muted">({row.__count})</span>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={`row-${index}`} className={row.__blank === true ? 'text-ink-faint' : ''}>
+                  {columns.map((column) => (
+                    <td key={column.key} className="px-2 py-1 align-top" style={{ height: rowHeightPx }}>
+                      {row.__blank === true ? '' : String(row[column.key] ?? '')}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-ink-muted">
+        <span>{t('fieldInventory.previewNote').replace('{shown}', String(shownRows)).replace('{total}', String(preview.total))}</span>
+        <span className="text-ink-faint">{t('fieldInventory.previewResizeHint')}</span>
+        {preview.truncated && <span className="text-warning">{t('fieldInventory.previewTruncated')}</span>}
+      </div>
+    </Card>
   );
 }

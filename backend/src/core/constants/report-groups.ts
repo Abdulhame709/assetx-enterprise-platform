@@ -25,6 +25,11 @@ export function isGroupRow(row: unknown): row is GroupRow {
   return !!row && typeof row === 'object' && GROUP_KEY in (row as Record<string, unknown>);
 }
 
+/** A blank writing line added after a location's assets (field inventory plans). */
+export function isBlankRow(row: unknown): boolean {
+  return !!row && typeof row === 'object' && (row as Record<string, unknown>).__blank === true;
+}
+
 /** The text a band prints: indented name and the number of assets under it ("-" when it has no location). */
 export function bandText(band: GroupRow): string {
   const name = band.__group === '' ? '-' : band.__group;
@@ -72,7 +77,9 @@ export function insertLocationBands(rows: Array<Record<string, unknown>>, key = 
   const paths = rows.map((row) => pathOf(row, key));
   const counts = new Map<string, number>();
   const id = (path: string[], depth: number) => path.slice(0, depth).join(LOCATION_SEPARATOR);
-  for (const path of paths) {
+  for (const [index, path] of paths.entries()) {
+    // Blank writing lines belong to the location but are not assets: never count them in the band.
+    if (isBlankRow(rows[index])) continue;
     if (path.length === 0) counts.set('', (counts.get('') ?? 0) + 1);
     for (let depth = 1; depth <= path.length; depth += 1) counts.set(id(path, depth), (counts.get(id(path, depth)) ?? 0) + 1);
   }

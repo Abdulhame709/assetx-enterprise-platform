@@ -10,6 +10,7 @@ import {
   FieldInventoryLocationCount,
   FieldInventoryPlan,
   FieldInventoryPlanLocation,
+  FieldInventoryPlanLocationConflict,
   FieldInventoryPlanPresentation,
   UpdateFieldInventoryPlanInput,
 } from '../../core/entities/field-inventory-plan.entity';
@@ -169,6 +170,47 @@ export class FieldInventoryPlanRepository implements FieldInventoryPlanPort {
     if (!rows[0]) return null;
     const locations = await this.locationsFor(tenantId, [id]);
     return this.normalize(rows[0], locations.get(id) ?? []);
+  }
+
+  /**
+   * Exact-location overlap with every other saved plan. Duplicate checking is
+   * advisory only: saving is never blocked by an overlap.
+   */
+  async findLocationConflicts(
+    tenantId: string,
+    locationIds: string[],
+    excludePlanId?: string | null,
+  ): Promise<FieldInventoryPlanLocationConflict[]> {
+    if (locationIds.length === 0) return [];
+    const { rows } = await this.db.query<{
+      location_id: string;
+      full_path: string;
+      plan_id: string;
+      plan_title: string;
+      planned_date: string | Date;
+      status: FieldInventoryPlan['status'];
+    }>(
+      `SELECT pl.location_id, l.full_path, p.id AS plan_id, p.title AS plan_title,
+              p.planned_date, p.status
+         FROM field_inventory_plan_locations pl
+         JOIN field_inventory_plans p
+           ON p.id = pl.plan_id AND p.tenant_id = pl.tenant_id
+         JOIN locations l
+           ON l.id = pl.location_id AND l.tenant_id = pl.tenant_id
+        WHERE pl.tenant_id = $1
+          AND pl.location_id = ANY($2::uuid[])
+          AND ($3::uuid IS NULL OR p.id <> $3::uuid)
+        ORDER BY p.planned_date DESC, p.created_at DESC, l.full_path`,
+      [tenantId, locationIds, excludePlanId ?? null],
+    );
+    return rows.map((row) => ({
+      location_id: row.location_id,
+      full_path: row.full_path,
+      plan_id: row.plan_id,
+      plan_title: row.plan_title,
+      planned_date: this.dateOnly(row.planned_date),
+      status: row.status,
+    }));
   }
 
   async countAssets(tenantId: string, locationIds: string[], includeSubLocations: boolean): Promise<FieldInventoryLocationCount[]> {

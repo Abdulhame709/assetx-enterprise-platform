@@ -6,6 +6,7 @@ import {
   CreateFieldInventoryPlanInput,
   FieldInventoryLocationCount,
   FieldInventoryPlan,
+  FieldInventoryPlanLocationConflict,
   UpdateFieldInventoryPlanInput,
 } from '../entities/field-inventory-plan.entity';
 
@@ -21,4 +22,10 @@ export interface FieldInventoryPlanPort {
   remove(id: string, tenantId: string): Promise<boolean>;
   /** Per-location direct/total asset counts for the selected locations. */
   countAssets(tenantId: string, locationIds: string[], includeSubLocations: boolean): Promise<FieldInventoryLocationCount[]>;
+  /** Other saved plans that already use any of these exact locations. */
+  findLocationConflicts(
+    tenantId: string,
+    locationIds: string[],
+    excludePlanId?: string | null,
+  ): Promise<FieldInventoryPlanLocationConflict[]>;
 }

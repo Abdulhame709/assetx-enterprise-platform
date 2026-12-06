@@ -27,6 +27,14 @@ export interface FieldInventoryPlanPresentation {
   /** 0 = let the PDF engine fit as many rows as the page allows */
   rows_per_page: number;
   show_totals: boolean;
+  /** table font size in points (7–16); 0 keeps the report designer default */
+  font_size: number;
+  /** exact printed row height in points (16–64); 0 derives it from `row_height` */
+  row_height_points: number;
+  /** per-column share of the table width (percent), keyed by catalog column */
+  column_widths: Record<string, number>;
+  /** extra blank numbered lines after a selected location, keyed by location id */
+  blank_rows: Record<string, number>;
 }
 
 export const EMPTY_FIELD_INVENTORY_PRESENTATION: FieldInventoryPlanPresentation = {
@@ -37,6 +45,11 @@ export const EMPTY_FIELD_INVENTORY_PRESENTATION: FieldInventoryPlanPresentation 
   rows_per_page: 0,
   // The printed inventory form never showed a totals row before Phase 3.
   show_totals: false,
+  // 0 = no plan override; the tenant/report-designer default applies.
+  font_size: 0,
+  row_height_points: 0,
+  column_widths: {},
+  blank_rows: {},
 };
 
 export interface FieldInventoryPlanLocation {
@@ -113,6 +126,19 @@ export interface UpdateFieldInventoryPlanInput {
   notes?: string | null;
   status?: FieldInventoryPlanStatus;
   locations?: FieldInventoryLocationRef[];
+}
+
+/**
+ * A location that is already used by another saved plan. Plans are allowed to
+ * overlap; the screen only warns so the field team can confirm.
+ */
+export interface FieldInventoryPlanLocationConflict {
+  location_id: string;
+  full_path: string;
+  plan_id: string;
+  plan_title: string;
+  planned_date: string;
+  status: FieldInventoryPlanStatus;
 }
 
 /** Per-location counter used by the plan screen before and after saving. */

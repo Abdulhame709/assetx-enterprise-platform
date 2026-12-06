@@ -1,7 +1,7 @@
 /**
  * Unit tests — location grouping for printed reports (main → sub → assets).
  */
-import { bandText, detailRows, insertLocationBands, isGroupRow, sortByLocation } from '../src/core/constants/report-groups';
+import { bandText, detailRows, insertLocationBands, isBlankRow, isGroupRow, sortByLocation } from '../src/core/constants/report-groups';
 
 type Row = Record<string, unknown>;
 const asset = (name: string, location_name: string): Row => ({ name, location_name });
@@ -43,6 +43,16 @@ describe('report location groups', () => {
     expect(bandText({ __group: 'Main', __level: 0, __count: 3 })).toBe('Main (3)');
     expect(bandText({ __group: 'Sub', __level: 1, __count: 2 })).toBe('  Sub (2)');
     expect(bandText({ __group: '', __level: 0, __count: 1 })).toBe('- (1)');
+  });
+
+  it('does not count blank writing lines as assets in a band', () => {
+    const withBlank: Row[] = [
+      { name: 'a', location_name: 'A Main' },
+      { name: '', location_name: 'A Main', __blank: true },
+    ];
+    expect(isBlankRow(withBlank[1])).toBe(true);
+    const out = insertLocationBands(sortByLocation(withBlank));
+    expect(out.find(isGroupRow)).toMatchObject({ __group: 'A Main', __count: 1 });
   });
 
   it('handles an empty list', () => {

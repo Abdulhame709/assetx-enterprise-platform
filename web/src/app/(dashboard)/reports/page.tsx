@@ -10,6 +10,7 @@ import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
 import { ActionMenu, type ActionItem } from '@/components/ui/ActionMenu';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
+import { Modal } from '@/components/ui/Modal';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { TabItem, Tabs } from '@/components/ui/Tabs';
 import { useToast } from '@/components/ui/Toast';
@@ -57,8 +58,8 @@ const DESIGNER_RESOURCES: AnyReportResource[] = ['assets', 'movements', 'invento
 /** Reports that can be viewed on screen before printing (the server previews these). */
 const PREVIEW_RESOURCES: ReportCenterResource[] = ['assets', 'asset-locations', 'asset-types', 'duplicates', 'inventory-form', ...DATA_QUALITY_RESOURCES];
 
-/** The four working modes of the report workspace (export is a header dropdown). */
-type WorkspaceTab = 'overview' | 'filters' | 'preview' | 'layout' | 'columns';
+/** The three working modes of the report workspace (export is a header dropdown). */
+type WorkspaceTab = 'overview' | 'filters' | 'layout';
 
 /** Icon shown next to each report in the workspace list. */
 const REPORT_ICONS: Record<AnyReportResource, LucideIcon> = {
@@ -486,88 +487,8 @@ function InlineNumberField({ label, value, min, max, unit, disabled, title, onCh
   );
 }
 
-/** Small A4-style paper that reflects font size, row height and column widths live. */
-function LayoutPaperPreview({ state, layout, orientation, title, loading, onLoad }: {
-  state: PreviewState;
-  layout: ReportLayout;
-  orientation: ReportOrientation;
-  title: string;
-  loading: boolean;
-  onLoad: () => void;
-}) {
-  const { t, locale } = useI18n();
-  const data = state.status === 'ready' ? state.data : null;
-  const effective = (orientation === 'auto' ? data?.orientation ?? 'portrait' : orientation) as 'portrait' | 'landscape';
-  const columns = data ? data.columns.slice(0, 6) : [];
-  const columnPercents = computeLayoutPercents(columns.map((column) => column.key), layout.widths);
-  const rows = data ? data.rows.filter((row) => !isBandRow(row)).slice(0, 6) : [];
-  const rowHeightPx = Math.max(14, Math.round(layout.rowHeight * 4 / 3));
-  return (
-    <Card className="min-w-0">
-      <CardHeader
-        title={t('module.reportsLivePaperTitle')}
-        subtitle={t('module.reportsLivePaperHint')}
-        actions={<Printer className="h-4 w-4 text-brand" aria-hidden="true" />}
-      />
-      <CardBody>
-        {!data ? (
-          <div className="rounded-xl border border-dashed border-line bg-surface-muted/30 px-4 py-8 text-center">
-            <span className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-surface text-ink-muted shadow-sm"><FileSearch className="h-5 w-5" aria-hidden="true" /></span>
-            <p className="mx-auto mt-3 max-w-xs text-sm text-ink-muted">{t('module.reportsLivePaperEmpty')}</p>
-            <Button className="mt-3" variant="secondary" size="sm" onClick={onLoad} loading={loading}><Eye className="h-4 w-4" aria-hidden="true" />{t('module.reportsLivePreview')}</Button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <div
-              className={cn('mx-auto w-full rounded-md border border-line bg-white p-3 text-ink shadow-sm', effective === 'portrait' ? 'max-w-[22rem]' : 'max-w-full')}
-              style={{ fontSize: `${layout.fontSize}pt` }}
-            >
-              <div className="mb-2 flex items-start justify-between gap-2 border-b border-line pb-2">
-                <div>
-                  <p className="text-[9px] font-bold uppercase tracking-wide text-brand">AssetX</p>
-                  <p className="mt-0.5 text-[8px] text-ink-muted">A4 · {t(`module.reportsOrientation.${effective}`)} · {layout.fontSize} pt</p>
-                </div>
-                <span className="rounded border border-line px-1 py-0.5 text-[7px] text-ink-faint">PDF / Excel</span>
-              </div>
-              <p className="truncate text-[11px] font-semibold text-ink">{title}</p>
-              <p className="mt-0.5 truncate text-[8px] text-ink-muted">
-                {data.total.toLocaleString(intlLocale(locale))} {t('rc.rows')} · {data.filtersText || t('module.reportsHeaderAllData')}
-              </p>
-              <table className="mt-2 w-full table-fixed border-collapse [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line">
-                <colgroup>
-                  {columns.map((column, index) => (
-                    <col key={column.key} style={{ width: `${columnPercents[index] ?? 0}%` }} />
-                  ))}
-                </colgroup>
-                <thead className="bg-surface-muted">
-                  <tr>{columns.map((column) => <th key={column.key} scope="col" className="truncate px-1 py-0.5 text-start text-[0.85em] font-semibold text-ink-muted">{column.label}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, index) => (
-                    <tr key={index} style={{ height: rowHeightPx }}>
-                      {columns.map((column) => (
-                        <td key={column.key} className="truncate px-1 py-0.5 text-[0.9em] text-ink" style={{ height: rowHeightPx }}>{String(row[column.key] ?? '-')}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {data.columns.length > columns.length && <p className="mt-1 text-[7px] text-ink-faint">+{data.columns.length - columns.length} {t('module.reportsSelectedColumns').toLowerCase()}</p>}
-              <div className="mt-2 flex items-center justify-between border-t border-line pt-1 text-[7px] text-ink-faint">
-                <span>{t('module.reportsSignature')}</span>
-                <span>1 / 1</span>
-              </div>
-            </div>
-            <p className="text-center text-[10px] text-ink-faint">{t('module.reportsLivePaperFootnote')}</p>
-          </div>
-        )}
-      </CardBody>
-    </Card>
-  );
-}
-
 /** On-screen view of a report: the same columns, filters and location bands as the printed file. */
-function ReportPreviewCard({ state, orientation, onRetry, layout, density, rowQuery, onLayoutChange, resizable }: {
+function ReportPreviewCard({ state, orientation, onRetry, layout, density, rowQuery, onLayoutChange, resizable, maxRows }: {
   state: PreviewState;
   orientation: ReportOrientation;
   onRetry: () => void;
@@ -576,6 +497,7 @@ function ReportPreviewCard({ state, orientation, onRetry, layout, density, rowQu
   rowQuery: string;
   onLayoutChange?: (patch: Partial<ReportLayout>) => void;
   resizable?: boolean;
+  maxRows?: number;
 }) {
   const { t } = useI18n();
   return (
@@ -592,14 +514,14 @@ function ReportPreviewCard({ state, orientation, onRetry, layout, density, rowQu
             <Button variant="secondary" size="sm" onClick={onRetry}><RefreshCw className="h-4 w-4" /> {t('common.refresh')}</Button>
           </div>
         )}
-        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} layout={layout} density={density} rowQuery={rowQuery} onLayoutChange={onLayoutChange} resizable={resizable} />}
+        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} layout={layout} density={density} rowQuery={rowQuery} onLayoutChange={onLayoutChange} resizable={resizable} maxRows={maxRows} />}
       </CardBody>
     </Card>
   );
 }
 
 /** Preview table: all columns on one scrollable line; column and row borders resize the saved layout. */
-function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutChange, resizable = false }: {
+function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutChange, resizable = false, maxRows }: {
   data: ReportPreview;
   orientation: ReportOrientation;
   layout: ReportLayout;
@@ -607,6 +529,7 @@ function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutCh
   rowQuery: string;
   onLayoutChange?: (patch: Partial<ReportLayout>) => void;
   resizable?: boolean;
+  maxRows?: number;
 }) {
   const { t, locale } = useI18n();
   const tableRef = useRef<HTMLTableElement>(null);
@@ -616,12 +539,23 @@ function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutCh
   const [draggingRow, setDraggingRow] = useState(false);
   const needle = rowQuery.trim().toLowerCase();
   const rows = useMemo(() => {
-    if (!needle) return data.rows;
-    return data.rows.filter((row) => isBandRow(row)
+    const filtered = !needle ? data.rows : data.rows.filter((row) => isBandRow(row)
       ? (row.__group || '').toLowerCase().includes(needle)
       : data.columns.some((column) => String(row[column.key] ?? '').toLowerCase().includes(needle)));
-  }, [data.columns, data.rows, needle]);
+    if (!maxRows || maxRows <= 0) return filtered;
+    // Formatting needs only a sample; location bands are kept so the preview still shows how groups print.
+    const sampled: typeof filtered = [];
+    let detailCount = 0;
+    for (const row of filtered) {
+      if (isBandRow(row)) { sampled.push(row); continue; }
+      if (detailCount >= maxRows) break;
+      sampled.push(row);
+      detailCount += 1;
+    }
+    return sampled;
+  }, [data.columns, data.rows, needle, maxRows]);
   const detail = rows.filter((row) => !isBandRow(row)).length;
+  const totalDetailRows = useMemo(() => data.rows.filter((row) => !isBandRow(row)).length, [data.rows]);
   const numericColumns = useMemo(() => numericColumnKeys(data), [data]);
   const columnPercents = useMemo(
     () => computeLayoutPercents(data.columns.map((column) => column.key), layout.widths),
@@ -783,6 +717,9 @@ function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutCh
         </table>
       </div>
       <p className="rounded-lg border border-dashed border-brand/25 bg-brand-soft/20 px-2.5 py-1.5 text-[11px] leading-5 text-ink-muted">{t('module.reportsPreviewScrollTip')}</p>
+      {maxRows && totalDetailRows > detail && (
+        <p className="text-[11px] text-ink-faint">{t('module.reportsPreviewSample').replace('{count}', String(detail))}</p>
+      )}
       {data.signatures && <PreviewSignatures data={data} />}
       {data.truncated && <p className="text-xs text-warning">{t('rc.truncated')}</p>}
     </>
@@ -1212,6 +1149,7 @@ export default function ReportsPage() {
   const [previewDensity, setPreviewDensity] = useState<'comfortable' | 'compact'>('comfortable');
   const [previewQuery, setPreviewQuery] = useState('');
   const [columnQuery, setColumnQuery] = useState('');
+  const [columnsOpen, setColumnsOpen] = useState(false);
   const [favorites, setFavorites] = useState<AnyReportResource[]>([]);
   const [favoritesReady, setFavoritesReady] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
@@ -1223,10 +1161,10 @@ export default function ReportsPage() {
     if (typeof window === 'undefined') return { report: null, tab: null, exportMenu: false };
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const rawTab = params.get('tab');
-    // Old links used tab=export; the Export page is now a download dropdown.
-    const tab: WorkspaceTab | null = rawTab === 'export'
-      ? 'preview'
-      : rawTab === 'overview' || rawTab === 'filters' || rawTab === 'preview' || rawTab === 'layout' || rawTab === 'columns' ? rawTab : null;
+    // Old links used tab=export, tab=preview or tab=columns; all of them now live on Layout & Preview.
+    const tab: WorkspaceTab | null = rawTab === 'export' || rawTab === 'preview' || rawTab === 'columns'
+      ? 'layout'
+      : rawTab === 'overview' || rawTab === 'filters' || rawTab === 'layout' ? rawTab : null;
     return { report: params.get('report'), tab, exportMenu: rawTab === 'export' };
   });
   const [deepLinkReady, setDeepLinkReady] = useState(false);
@@ -1667,9 +1605,9 @@ export default function ReportsPage() {
     setPreview({ status: 'idle' });
   };
 
-  const viewReport = async (goToPreview = true) => {
+  const viewReport = async (goToLayout = true) => {
     if (!canPreview) return;
-    if (goToPreview) setActiveTab('preview');
+    if (goToLayout) setActiveTab('layout');
     setPreview({ status: 'loading' });
     try {
       const data = await getReportPreview(resource as ReportCenterResource, { filters: buildFilters(), ...buildDefinition(), orientation });
@@ -1686,9 +1624,9 @@ export default function ReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dqOpenCount]);
 
-  // Deep links and report switches that land on the preview tab should show data without an extra click.
+  // Deep links and report switches that land on Layout & Preview should show data without an extra click.
   useEffect(() => {
-    if (activeTab !== 'preview' || !canPreview || preview.status !== 'idle') return;
+    if (activeTab !== 'layout' || !canPreview || preview.status !== 'idle') return;
     void viewReport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, resource, preview.status]);
@@ -1706,7 +1644,7 @@ export default function ReportsPage() {
   /** Selecting another report keeps the current tab when it still makes sense. */
   const changeTab = (next: WorkspaceTab) => {
     setActiveTab(next);
-    if (next === 'preview' && canPreview && preview.status === 'idle') void viewReport();
+    setColumnsOpen(false);
   };
 
   const selectReport = (next: AnyReportResource) => {
@@ -1717,9 +1655,9 @@ export default function ReportsPage() {
     if (isDataQualityResource(next)) {
       // Data-quality reports are meant to be read immediately: open them on screen.
       setFilterForm(EMPTY_FILTERS);
-      setActiveTab('preview');
+      setActiveTab('layout');
       setDqOpenCount((n) => n + 1);
-    } else if (activeTab === 'preview' && !(PREVIEW_RESOURCES as string[]).includes(next)) {
+    } else if (activeTab === 'layout' && !DESIGNER_RESOURCES.includes(next) && !(PREVIEW_RESOURCES as string[]).includes(next)) {
       setActiveTab('overview');
     }
   };
@@ -1820,34 +1758,10 @@ export default function ReportsPage() {
       label: (
         <span className="inline-flex items-center gap-2">
           <Columns3 className="h-4 w-4" aria-hidden="true" />
-          {t('module.reportsTabLayout')}
-          {designerResource && selectedColumns.length > 0 && (
-            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{selectedColumns.length}</span>
-          )}
-        </span>
-      ),
-    },
-    {
-      id: 'columns',
-      label: (
-        <span className="inline-flex items-center gap-2">
-          <Columns3 className="h-4 w-4" aria-hidden="true" />
-          {t('module.reportsTabColumns')}
-          {designerResource && selectedColumns.length > 0 && (
-            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{selectedColumns.length}</span>
-          )}
-        </span>
-      ),
-    },
-    {
-      id: 'preview',
-      label: (
-        <span className="inline-flex items-center gap-2">
-          <FileSearch className="h-4 w-4" aria-hidden="true" />
-          {t('module.reportsTabPreview')}
+          {t('module.reportsTabLayoutPreview')}
           {preview.status === 'loading' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" aria-hidden="true" />}
-          {preview.status === 'ready' && preview.data.total > 0 && (
-            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{preview.data.total.toLocaleString(intlLocale(locale))}</span>
+          {designerResource && selectedColumns.length > 0 && (
+            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{selectedColumns.length}</span>
           )}
         </span>
       ),
@@ -1863,7 +1777,7 @@ export default function ReportsPage() {
   const recordCount = reportCounts[resource];
 
   const openPreview = () => {
-    setActiveTab('preview');
+    setActiveTab('layout');
     if (canPreview && preview.status === 'idle') void viewReport();
   };
 
@@ -2041,7 +1955,6 @@ export default function ReportsPage() {
                         const ofTotal = (percent: number) => t('module.reportsKpiOfTotal').replace('{percent}', String(percent));
                         const quickActions = [
                           { key: 'preview', label: t('module.reportsQuickPreview'), description: t('module.reportsQuickPreviewDesc'), icon: Eye, onClick: openPreview },
-                          { key: 'layout', label: t('module.reportsQuickLayout'), description: t('module.reportsQuickLayoutDesc'), icon: Columns3, onClick: () => setActiveTab('layout') },
                           { key: 'export', label: t('module.reportsQuickExport'), description: t('module.reportsQuickExportDesc'), icon: Download, onClick: () => setExportMenuOpen(true) },
                         ];
                         return (
@@ -2340,241 +2253,168 @@ export default function ReportsPage() {
                     </div>
                   )}
 
-                  {activeTab === 'preview' && (
-                    !canPreview ? (
-                      <Card>
-                        <CardBody className="py-12 text-center">
-                          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><FileSearch className="h-6 w-6" aria-hidden="true" /></span>
-                          <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsNoPreview')}</p>
-                          <Button className="mt-4" variant="secondary" onClick={() => setExportMenuOpen(true)}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
-                        </CardBody>
-                      </Card>
-                    ) : preview.status === 'idle' ? (
-                      <Card>
-                        <CardBody className="py-12 text-center">
-                          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-soft text-brand"><FileSearch className="h-6 w-6" aria-hidden="true" /></span>
-                          <h2 className="mt-3 text-base font-semibold text-ink">{t('module.reportsPreviewEmptyTitle')}</h2>
-                          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{t('module.reportsPreviewEmptyDesc')}</p>
-                          <div className="mt-4 flex flex-wrap justify-center gap-2">
-                            <Button variant="primary" onClick={() => void viewReport()}><Eye className="h-4 w-4" aria-hidden="true" />{t('rc.view')}</Button>
-                            <Button variant="secondary" onClick={() => setActiveTab('filters')}><ListFilter className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabFilters')}</Button>
-                          </div>
-                          <div className="mx-auto mt-4 flex max-w-2xl flex-wrap justify-center gap-1.5">
-                            {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
-                          </div>
-                        </CardBody>
-                      </Card>
-                    ) : (
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap gap-1.5">
-                            {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button variant="secondary" size="sm" onClick={() => void viewReport(false)} loading={preview.status === 'loading'}>
-                              <Eye className="h-4 w-4" aria-hidden="true" /> {t('module.reportsApplyPreview')}
-                            </Button>
-                            <Button variant="secondary" size="sm" onClick={() => void printServerPdf()} disabled={!selectedResource}>
-                              <Printer className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportPrint')}
-                            </Button>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-muted/30 p-2">
-                          <div className="relative min-w-[12rem] flex-1">
-                            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
-                            <input
-                              value={previewQuery}
-                              onChange={(event) => setPreviewQuery(event.target.value)}
-                              placeholder={t('module.reportsPreviewSearch')}
-                              aria-label={t('module.reportsPreviewSearch')}
-                              className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-3 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-                            />
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] font-semibold text-ink-faint">{t('module.reportsPreviewDensity')}</span>
-                            <SegmentedControl
-                              ariaLabel={t('module.reportsPreviewDensity')}
-                              value={previewDensity}
-                              onChange={setPreviewDensity}
-                              options={[
-                                { value: 'comfortable', label: t('module.reportsPreviewComfortable') },
-                                { value: 'compact', label: t('module.reportsPreviewCompact') },
-                              ]}
-                            />
-                          </div>
-                        </div>
-                        <ReportPreviewCard
-                          state={preview}
-                          orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation}
-                          onRetry={() => void viewReport()}
-                          layout={layout}
-                          density={previewDensity}
-                          rowQuery={previewQuery}
-                          resizable={canEditDesigner}
-                          onLayoutChange={(patch) => setLayout((current) => ({
-                            ...current,
-                            ...patch,
-                            widths: patch.widths ? { ...current.widths, ...patch.widths } : current.widths,
-                          }))}
-                        />
-                      </div>
-                    )
-                  )}
-
                   {activeTab === 'layout' && (
-                    !designerResource ? (
+                    <div className="space-y-4">
                       <Card>
-                        <CardBody className="py-12 text-center">
-                          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><Columns3 className="h-6 w-6" aria-hidden="true" /></span>
-                          <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsFixedLayout')}</p>
-                          <Button className="mt-4" variant="secondary" onClick={() => setExportMenuOpen(true)}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
-                        </CardBody>
-                      </Card>
-                    ) : (
-                      <div className="space-y-4">
-                        <Card>
-                          <CardHeader title={t('module.reportsDesignerTitle')} subtitle={t('module.reportsDesignerDesc')} actions={<Columns3 className="h-4 w-4 text-brand" aria-hidden="true" />} />
-                          <CardBody className="space-y-4">
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                              {designerResource === 'assets' && (
-                                <Field label={t('module.reportsProfile')} hint={selectedProfile ? t(selectedProfile.descriptionKey) : t('module.reportsProfileHint')}>
-                                  <Select value={profile} onChange={(event) => applyProfile(event.target.value as ReportProfileId | '')} aria-label={t('module.reportsProfile')}>
-                                    <option value="">{t('module.reportsNoProfile')}</option>
-                                    {REPORT_PROFILES.map((item) => <option key={item.value} value={item.value}>{t(item.labelKey)}</option>)}
-                                  </Select>
-                                </Field>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setActiveTab('columns')}
-                                className="flex items-center gap-2 rounded-lg border border-line bg-surface-muted/30 px-3 py-2 text-start text-sm text-ink-muted transition-colors hover:border-brand/30 hover:bg-brand-soft/30"
-                              >
-                                <Columns3 className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                                <span className="min-w-0">
-                                  <span className="block font-medium text-ink">{t('module.reportsSelectedColumns')}: {selectedColumns.length}</span>
-                                  <span className="mt-0.5 block text-xs">{t('module.reportsColumnsHint')}</span>
-                                </span>
-                              </button>
-                              <div className="flex flex-wrap items-center gap-2 md:col-span-2">
-                                <Button variant="secondary" size="sm" onClick={saveLayout} title={t('module.reportsSaveLayout')} aria-label={t('module.reportsSaveLayout')}><Save className="h-4 w-4" aria-hidden="true" />{t('module.reportsSaveLayout')}</Button>
-                                <Button variant="ghost" size="sm" onClick={restoreLayout} title={t('module.reportsLoadLayout')} aria-label={t('module.reportsLoadLayout')}><FolderOpen className="h-4 w-4" aria-hidden="true" />{t('module.reportsLoadLayout')}</Button>
-                              </div>
-                            </div>
-
-                            {canViewDesigner && designer && (
-                              <div className="space-y-3 rounded-xl border border-brand/25 bg-brand-soft/20 p-3">
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                  <div>
-                                    <p className="text-sm font-semibold text-ink">{t('module.reportsLiveTitle')}</p>
-                                    <p className="mt-1 text-xs text-ink-muted">{t('module.reportsLiveDesc')}</p>
+                        <CardHeader
+                          title={designerResource ? t('module.reportsDesignerTitle') : t('module.reportsTabLayoutPreview')}
+                          subtitle={designerResource ? t('module.reportsDesignerDesc') : undefined}
+                          actions={<Columns3 className="h-4 w-4 text-brand" aria-hidden="true" />}
+                        />
+                        <CardBody className="space-y-3">
+                          {designerResource && (
+                            <>
+                              <div className="flex flex-wrap items-end justify-between gap-2">
+                                {designerResource === 'assets' ? (
+                                  <div className="w-full max-w-xs">
+                                    <Field label={t('module.reportsProfile')} hint={selectedProfile ? t(selectedProfile.descriptionKey) : t('module.reportsProfileHint')}>
+                                      <Select value={profile} onChange={(event) => applyProfile(event.target.value as ReportProfileId | '')} aria-label={t('module.reportsProfile')}>
+                                        <option value="">{t('module.reportsNoProfile')}</option>
+                                        {REPORT_PROFILES.map((item) => <option key={item.value} value={item.value}>{t(item.labelKey)}</option>)}
+                                      </Select>
+                                    </Field>
                                   </div>
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    {preview.status !== 'ready' && (
-                                      <Button variant="secondary" size="sm" onClick={() => void viewReport(false)} disabled={!canPreview}>
-                                        <Eye className="h-4 w-4" aria-hidden="true" /> {t('module.reportsLivePreview')}
-                                      </Button>
-                                    )}
-                                    {canEditDesigner ? (
+                                ) : <span />}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Button variant="secondary" size="sm" onClick={saveLayout} title={t('module.reportsSaveLayout')} aria-label={t('module.reportsSaveLayout')}><Save className="h-4 w-4" aria-hidden="true" />{t('module.reportsSaveLayout')}</Button>
+                                  <Button variant="ghost" size="sm" onClick={restoreLayout} title={t('module.reportsLoadLayout')} aria-label={t('module.reportsLoadLayout')}><FolderOpen className="h-4 w-4" aria-hidden="true" />{t('module.reportsLoadLayout')}</Button>
+                                  {canViewDesigner && designer && (
+                                    canEditDesigner ? (
                                       <Button variant="primary" size="sm" loading={layoutSaving} onClick={() => void saveServerLayout()}>
                                         <Save className="h-4 w-4" aria-hidden="true" /> {t('module.reportsLiveSave')}
                                       </Button>
                                     ) : (
                                       <span className="text-xs text-ink-muted">{t('module.reportsLiveReadOnly')}</span>
-                                    )}
-                                  </div>
+                                    )
+                                  )}
                                 </div>
+                              </div>
 
-                                {preview.status !== 'ready' && (
-                                  <p className="rounded-lg border border-dashed border-line bg-surface px-3 py-2 text-xs text-ink-muted">{t('module.reportsLiveHint')}</p>
+                              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/20 bg-brand-soft/15 p-2">
+                                <SegmentedControl
+                                  ariaLabel={t('module.reportsOrientation')}
+                                  value={orientation}
+                                  onChange={setOrientation}
+                                  options={REPORT_ORIENTATIONS.map((item) => ({ value: item, label: t(`module.reportsOrientation.${item}`) }))}
+                                />
+                                <InlineNumberField
+                                  label={t('module.reportsLiveFontSizeShort')}
+                                  value={layout.fontSize}
+                                  min={MIN_FONT_SIZE}
+                                  max={MAX_FONT_SIZE}
+                                  unit="pt"
+                                  disabled={!canEditDesigner}
+                                  title={`${t('module.reportsLiveFontSize')} — ${t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}`}
+                                  onChange={(value) => setLayout((current) => ({ ...current, fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) }))}
+                                />
+                                <Button variant="secondary" size="sm" onClick={() => { setColumnQuery(''); setColumnsOpen(true); }} title={t('module.reportsManageColumns')} aria-label={t('module.reportsManageColumns')}>
+                                  <Columns3 className="h-4 w-4" aria-hidden="true" />
+                                  {t('module.reportsTabColumns')}
+                                  <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{selectedColumns.length}</span>
+                                </Button>
+                                {canEditDesigner && (
+                                  <div className="ms-auto flex flex-wrap items-center gap-1">
+                                    <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>{t('module.reportsLiveWidthReset')}</Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      disabled={layoutColumns.length === 0}
+                                      onClick={() => setLayout((current) => ({
+                                        ...current,
+                                        widths: Object.fromEntries(layoutColumns.map((column) => [column.key, Math.round((100 / layoutColumns.length) * 10) / 10])),
+                                      }))}
+                                    >
+                                      {t('module.reportsLiveWidthEqual')}
+                                    </Button>
+                                    <Button variant="ghost" size="sm" onClick={() => setLayout(DEFAULT_LAYOUT)}>{t('module.reportsLiveResetAll')}</Button>
+                                  </div>
                                 )}
+                              </div>
+                              <p className="text-[11px] leading-5 text-ink-muted">{t('module.reportsLiveWidthsHint')}</p>
+                            </>
+                          )}
 
-                                <div className="grid gap-3 xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] xl:items-start">
-                                  <div className="space-y-3">
-                                    <div>
-                                      <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsOrientation')}</p>
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <SegmentedControl
-                                          ariaLabel={t('module.reportsOrientation')}
-                                          value={orientation}
-                                          onChange={setOrientation}
-                                          options={REPORT_ORIENTATIONS.map((item) => ({ value: item, label: t(`module.reportsOrientation.${item}`) }))}
-                                        />
-                                        <InlineNumberField
-                                          label={t('module.reportsLiveFontSizeShort')}
-                                          value={layout.fontSize}
-                                          min={MIN_FONT_SIZE}
-                                          max={MAX_FONT_SIZE}
-                                          unit="pt"
-                                          disabled={!canEditDesigner}
-                                          title={`${t('module.reportsLiveFontSize')} — ${t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}`}
-                                          onChange={(value) => setLayout((current) => ({ ...current, fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) }))}
-                                        />
-                                        <Button variant="secondary" size="sm" onClick={() => setActiveTab('columns')} title={t('module.reportsManageColumns')} aria-label={t('module.reportsManageColumns')}>
-                                          <Columns3 className="h-4 w-4" aria-hidden="true" />
-                                          {t('module.reportsTabColumns')}
-                                          <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{selectedColumns.length}</span>
-                                        </Button>
-                                      </div>
+                          {!canPreview ? (
+                            <div className="rounded-xl border border-dashed border-line bg-surface-muted/20 px-4 py-10 text-center">
+                              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><FileSearch className="h-6 w-6" aria-hidden="true" /></span>
+                              <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsNoPreview')}</p>
+                              <Button className="mt-4" variant="secondary" onClick={() => setExportMenuOpen(true)}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              {preview.status === 'idle' ? (
+                                <div className="rounded-xl border border-dashed border-brand/30 bg-brand-soft/10 px-4 py-10 text-center">
+                                  <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-soft text-brand"><FileSearch className="h-6 w-6" aria-hidden="true" /></span>
+                                  <h2 className="mt-3 text-base font-semibold text-ink">{t('module.reportsPreviewEmptyTitle')}</h2>
+                                  <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{t('module.reportsPreviewEmptyDesc')}</p>
+                                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                                    <Button variant="primary" onClick={() => void viewReport(false)}><Eye className="h-4 w-4" aria-hidden="true" />{t('rc.view')}</Button>
+                                    <Button variant="secondary" onClick={() => setActiveTab('filters')}><ListFilter className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabFilters')}</Button>
+                                  </div>
+                                  <div className="mx-auto mt-4 flex max-w-2xl flex-wrap justify-center gap-1.5">
+                                    {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
                                     </div>
-
-                                    <div className="rounded-xl border border-line bg-surface-muted/25 p-3">
-                                      <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <p className="text-xs font-semibold text-ink">{t('module.reportsLiveWidths')}</p>
-                                        {canEditDesigner && (
-                                          <div className="flex flex-wrap items-center gap-2">
-                                            <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>{t('module.reportsLiveWidthReset')}</Button>
-                                            <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              disabled={layoutColumns.length === 0}
-                                              onClick={() => setLayout((current) => ({
-                                                ...current,
-                                                widths: Object.fromEntries(layoutColumns.map((column) => [column.key, Math.round((100 / layoutColumns.length) * 10) / 10])),
-                                              }))}
-                                            >
-                                              {t('module.reportsLiveWidthEqual')}
-                                            </Button>
-                                            <Button variant="ghost" size="sm" onClick={() => setLayout(DEFAULT_LAYOUT)}>{t('module.reportsLiveResetAll')}</Button>
-                                          </div>
-                                        )}
-                                      </div>
-                                      <p className="mt-1 text-[11px] leading-5 text-ink-muted">{t('module.reportsLiveWidthsHint')}</p>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <Button variant="secondary" size="sm" onClick={() => void viewReport(false)} loading={preview.status === 'loading'}>
+                                        <Eye className="h-4 w-4" aria-hidden="true" /> {t('module.reportsApplyPreview')}
+                                      </Button>
+                                      <Button variant="secondary" size="sm" onClick={() => void printServerPdf()} disabled={!selectedResource}>
+                                        <Printer className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportPrint')}
+                                      </Button>
                                     </div>
                                   </div>
-
-                                  <LayoutPaperPreview
+                                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-muted/30 p-2">
+                                    <div className="relative min-w-[12rem] flex-1">
+                                      <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
+                                      <input
+                                        value={previewQuery}
+                                        onChange={(event) => setPreviewQuery(event.target.value)}
+                                        placeholder={t('module.reportsPreviewSearch')}
+                                        aria-label={t('module.reportsPreviewSearch')}
+                                        className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-3 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                                      />
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-[10px] font-semibold text-ink-faint">{t('module.reportsPreviewDensity')}</span>
+                                      <SegmentedControl
+                                        ariaLabel={t('module.reportsPreviewDensity')}
+                                        value={previewDensity}
+                                        onChange={setPreviewDensity}
+                                        options={[
+                                          { value: 'comfortable', label: t('module.reportsPreviewComfortable') },
+                                          { value: 'compact', label: t('module.reportsPreviewCompact') },
+                                        ]}
+                                      />
+                                    </div>
+                                  </div>
+                                  <ReportPreviewCard
                                     state={preview}
+                                    orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation}
+                                    onRetry={() => void viewReport(false)}
                                     layout={layout}
-                                    orientation={orientation}
-                                    title={t(selectedResource.labelKey)}
-                                    loading={preview.status === 'loading'}
-                                    onLoad={() => void viewReport(false)}
+                                    density={previewDensity}
+                                    rowQuery={previewQuery}
+                                    resizable={canEditDesigner}
+                                    maxRows={20}
+                                    onLayoutChange={(patch) => setLayout((current) => ({
+                                      ...current,
+                                      ...patch,
+                                      widths: patch.widths ? { ...current.widths, ...patch.widths } : current.widths,
+                                    }))}
                                   />
-                                </div>
-                              </div>
-                            )}
-                          </CardBody>
-                        </Card>
-
-                        <Card className="border-brand/20">
-                          <CardBody className="flex flex-wrap items-center gap-2.5">
-                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Columns3 className="h-4 w-4" aria-hidden="true" /></span>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-ink">{t('module.reportsSelectedColumns')}: {selectedColumns.length}</p>
-                              <div className="mt-1 flex flex-wrap gap-1">
-                                {selectedColumns.slice(0, 10).map((column) => (
-                                  <span key={column.key} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{column.label}</span>
-                                ))}
-                                {selectedColumns.length > 10 && <span className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] font-semibold text-ink-muted">+{selectedColumns.length - 10}</span>}
-                                {selectedColumns.length === 0 && <span className="text-[11px] text-ink-faint">{t('module.reportsNoColumns')}</span>}
-                              </div>
+                                </>
+                              )}
                             </div>
-                            <Button variant="secondary" size="sm" onClick={() => setActiveTab('columns')}>
-                              <Columns3 className="h-4 w-4" aria-hidden="true" />
-                              {t('module.reportsManageColumns')}
-                            </Button>
-                          </CardBody>
-                        </Card>
+                          )}
+                        </CardBody>
+                      </Card>
 
                         <details className="rounded-2xl border border-line bg-surface shadow-card">
                           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
@@ -2677,111 +2517,93 @@ export default function ReportsPage() {
                           </div>
                         </details>
                       </div>
-                    )
                   )}
 
-                  {activeTab === 'columns' && (
-                    !designerResource ? (
-                      <Card>
-                        <CardBody className="py-12 text-center">
-                          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><Columns3 className="h-6 w-6" aria-hidden="true" /></span>
-                          <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsFixedLayout')}</p>
-                          <Button className="mt-4" variant="secondary" onClick={() => setExportMenuOpen(true)}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
-                        </CardBody>
-                      </Card>
-                    ) : (
-                      <Card>
-                        <CardHeader
-                          title={t('module.reportsSectionColumns')}
-                          subtitle={t('module.reportsTabColumnsDesc')}
-                          actions={<span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-brand">{selectedColumns.length}</span>}
-                        />
-                        <CardBody>
-                          <div className="grid gap-4 xl:grid-cols-2">
-                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-sm font-semibold text-ink">{t('module.reportsAvailableColumns')}</p>
-                                <div className="flex items-center gap-1">
-                                  <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns(columnCatalog.map((option, index) => ({ key: option.key, label: t(option.labelKey), order: index + 1 }))); }}>{t('module.reportsSelectAllColumns')}</Button>
-                                  <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns([]); }}>{t('module.reportsClearColumns')}</Button>
-                                  <span className="text-xs text-ink-muted">{columnCatalog.length}</span>
-                                </div>
-                              </div>
-                              <div className="relative mb-2">
-                                <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
-                                <input
-                                  value={columnQuery}
-                                  onChange={(event) => setColumnQuery(event.target.value)}
-                                  placeholder={t('module.reportsColumnSearch')}
-                                  aria-label={t('module.reportsColumnSearch')}
-                                  className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-                                />
-                                {columnQuery && (
-                                  <button type="button" onClick={() => setColumnQuery('')} aria-label={t('common.close')} className="absolute end-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-ink-faint hover:bg-surface-muted hover:text-ink">
-                                    <X className="h-3 w-3" aria-hidden="true" />
-                                  </button>
-                                )}
-                              </div>
-                              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-                                {filteredColumnCatalog.map((option) => {
-                                  const isSelected = selectedColumns.some((column) => column.key === option.key);
-                                  return (
-                                    <button
-                                      key={option.key}
-                                      type="button"
-                                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm transition-colors ${isSelected ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line bg-surface hover:bg-surface-muted'}`}
-                                      onClick={() => toggleColumn(option)}
-                                      aria-pressed={isSelected}
-                                    >
-                                      {isSelected ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Columns3 className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />}
-                                      <span className="truncate">{t(option.labelKey)}</span>
-                                    </button>
-                                  );
-                                })}
-                                {filteredColumnCatalog.length === 0 && (
-                                  <p className="col-span-full rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsColumnSearchEmpty')}</p>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                              <div className="mb-2 flex items-center justify-between gap-2">
-                                <p className="text-sm font-semibold text-ink">{t('module.reportsColumnOrder')}</p>
-                                <span className="text-xs text-ink-muted">{t('module.reportsColumnOrderHint')}</span>
-                              </div>
-                              {selectedColumns.length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-line px-3 py-5 text-center text-sm text-ink-muted">{t('module.reportsNoColumns')}</p>
-                              ) : (
-                                <div className="space-y-1">
-                                  {selectedColumns.map((column, index) => (
-                                    <div key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
-                                      <span className="w-6 text-center text-xs font-semibold text-ink-muted">{index + 1}</span>
-                                      <span className="min-w-0 flex-1 truncate text-sm text-ink">{column.label}</span>
-                                      <Button variant="ghost" size="sm" disabled={index === 0} title={t('module.reportsMoveColumnUp')} aria-label={t('module.reportsMoveColumnUp')} onClick={() => moveColumn(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                                      <Button variant="ghost" size="sm" disabled={index === selectedColumns.length - 1} title={t('module.reportsMoveColumnDown')} aria-label={t('module.reportsMoveColumnDown')} onClick={() => moveColumn(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                                      <Button variant="ghost" size="sm" title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')} onClick={() => toggleColumn({ ...column, labelKey: '' })}><X className="h-3.5 w-3.5 text-danger" /></Button>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-                            <Button variant="primary" size="sm" onClick={() => setActiveTab('preview')}>
-                              <FileSearch className="h-4 w-4" aria-hidden="true" /> {t('module.reportsTabPreview')}
-                            </Button>
-                            <Button variant="secondary" size="sm" onClick={() => setActiveTab('layout')}>
-                              <Columns3 className="h-4 w-4" aria-hidden="true" /> {t('module.reportsTabLayout')}
-                            </Button>
-                            <p className="text-xs text-ink-faint">{t('module.reportsColumnsHint')}</p>
-                          </div>
-                        </CardBody>
-                      </Card>
-                    )
-                  )}
                 </div>
               </div>
             </div>
+
+          <Modal
+            open={columnsOpen && !!designerResource}
+            onClose={() => setColumnsOpen(false)}
+            title={t('module.reportsSectionColumns')}
+            size="lg"
+            footer={(
+              <>
+                <span className="me-auto self-center text-xs text-ink-muted">{t('module.reportsSelectedColumns')}: {selectedColumns.length} / {columnCatalog.length}</span>
+                <Button variant="primary" size="sm" onClick={() => setColumnsOpen(false)}>{t('common.close')}</Button>
+              </>
+            )}
+          >
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-ink">{t('module.reportsAvailableColumns')}</p>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns(columnCatalog.map((option, index) => ({ key: option.key, label: t(option.labelKey), order: index + 1 }))); }}>{t('module.reportsSelectAllColumns')}</Button>
+                    <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns([]); }}>{t('module.reportsClearColumns')}</Button>
+                  </div>
+                </div>
+                <div className="relative mb-2">
+                  <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
+                  <input
+                    value={columnQuery}
+                    onChange={(event) => setColumnQuery(event.target.value)}
+                    placeholder={t('module.reportsColumnSearch')}
+                    aria-label={t('module.reportsColumnSearch')}
+                    className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                  />
+                  {columnQuery && (
+                    <button type="button" onClick={() => setColumnQuery('')} aria-label={t('common.close')} className="absolute end-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-ink-faint hover:bg-surface-muted hover:text-ink">
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                <div className="grid max-h-80 grid-cols-1 gap-1 overflow-y-auto pe-1">
+                  {filteredColumnCatalog.map((option) => {
+                    const isSelected = selectedColumns.some((column) => column.key === option.key);
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm transition-colors ${isSelected ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line bg-surface hover:bg-surface-muted'}`}
+                        onClick={() => toggleColumn(option)}
+                        aria-pressed={isSelected}
+                      >
+                        {isSelected ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Columns3 className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />}
+                        <span className="truncate">{t(option.labelKey)}</span>
+                      </button>
+                    );
+                  })}
+                  {filteredColumnCatalog.length === 0 && (
+                    <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsColumnSearchEmpty')}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-ink">{t('module.reportsColumnOrder')}</p>
+                  <span className="text-xs text-ink-muted">{t('module.reportsColumnOrderHint')}</span>
+                </div>
+                {selectedColumns.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-line px-3 py-5 text-center text-sm text-ink-muted">{t('module.reportsNoColumns')}</p>
+                ) : (
+                  <div className="max-h-80 space-y-1 overflow-y-auto pe-1">
+                    {selectedColumns.map((column, index) => (
+                      <div key={column.key} className="flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1.5">
+                        <span className="w-6 text-center text-xs font-semibold text-ink-muted">{index + 1}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-ink">{column.label}</span>
+                        <Button variant="ghost" size="sm" disabled={index === 0} title={t('module.reportsMoveColumnUp')} aria-label={t('module.reportsMoveColumnUp')} onClick={() => moveColumn(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="sm" disabled={index === selectedColumns.length - 1} title={t('module.reportsMoveColumnDown')} aria-label={t('module.reportsMoveColumnDown')} onClick={() => moveColumn(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="sm" title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')} onClick={() => toggleColumn({ ...column, labelKey: '' })}><X className="h-3.5 w-3.5 text-danger" /></Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Modal>
 
           <footer className="report-print-footer mt-6 text-xs text-ink-muted" aria-hidden="true">
             {t('module.reportsPrintFooter')} · {printGeneratedAt}

@@ -13,6 +13,7 @@ import {
   FieldInventoryOrientation,
   FieldInventoryPlan,
   FieldInventoryPlanCounts,
+  FieldInventoryPlanLocationConflict,
   FieldInventoryPlanPresentation,
   FieldInventoryLocationRef,
   FieldInventoryRowHeight,
@@ -22,6 +23,16 @@ import { REPORT_CATALOG } from '../core/constants/report-catalog';
 import { CYCLE_PORT, DATABASE_PORT, FIELD_INVENTORY_PLAN_PORT, RECORD_PORT } from '../core/ports/tokens';
 
 export const MAX_PLAN_LOCATIONS = 100;
+export const MIN_FONT_SIZE = 7;
+export const MAX_FONT_SIZE = 16;
+export const MIN_ROW_HEIGHT_POINTS = 16;
+export const MAX_ROW_HEIGHT_POINTS = 64;
+export const MIN_COLUMN_WIDTH = 3;
+export const MAX_COLUMN_WIDTH = 60;
+export const MAX_BLANK_ROWS_PER_LOCATION = 50;
+/** 0 = the plan never chose a value, so the tenant/report-designer default applies. */
+export const EMPTY_FONT_SIZE = 0;
+export const EMPTY_ROW_HEIGHT_POINTS = 0;
 
 /** Upper bound for one printed plan; a larger plan is refused, never cut silently. */
 export function maxPlanAssets(): number {
@@ -376,6 +387,26 @@ export class FieldInventoryPlanService {
     return summary;
   }
 
+  /**
+   * Other plans that already select any of these exact locations. The current
+   * plan is excluded when editing. An overlap is a warning, never a refusal.
+   */
+  async locationConflicts(
+    tenantId: string,
+    locationIdsInput: unknown,
+    excludePlanIdInput: unknown,
+  ): Promise<FieldInventoryPlanLocationConflict[]> {
+    await this.db.setTenant(tenantId);
+    if (!Array.isArray(locationIdsInput) || locationIdsInput.length === 0) return [];
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const locationIds = [...new Set(locationIdsInput.map((item) => String(item ?? '')).filter((id) => uuid.test(id)))];
+    if (locationIds.length === 0) return [];
+    const exclude = typeof excludePlanIdInput === 'string' && uuid.test(excludePlanIdInput)
+      ? excludePlanIdInput
+      : null;
+    return this.plans.findLocationConflicts(tenantId, locationIds, exclude);
+  }
+
   async recordExported(tenantId: string, userId: string | null, id: string, format: string): Promise<void> {
     const plan = await this.getById(tenantId, id);
     await this.audit.log({
@@ -492,6 +523,40 @@ export class FieldInventoryPlanService {
     const showTotals = raw.show_totals ?? false;
     if (typeof showTotals !== 'boolean') throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
 
+    // Optional Phase 4 formatting. Legacy plans keep 0 so the designer default applies.
+    const fontSize = raw.font_size === undefined ? EMPTY_FONT_SIZE : raw.font_size;
+    if (!Number.isInteger(fontSize)
+      || ((fontSize as number) !== 0 && ((fontSize as number) < MIN_FONT_SIZE || (fontSize as number) > MAX_FONT_SIZE))) {
+      throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+    }
+    const rowHeightPoints = raw.row_height_points === undefined ? EMPTY_ROW_HEIGHT_POINTS : raw.row_height_points;
+    if (!Number.isInteger(rowHeightPoints)
+      || ((rowHeightPoints as number) !== 0
+        && ((rowHeightPoints as number) < MIN_ROW_HEIGHT_POINTS || (rowHeightPoints as number) > MAX_ROW_HEIGHT_POINTS))) {
+      throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+    }
+    const columnWidths: Record<string, number> = {};
+    if (raw.column_widths !== undefined) {
+      if (!raw.column_widths || typeof raw.column_widths !== 'object' || Array.isArray(raw.column_widths)) {
+        throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+      }
+      for (const [key, value] of Object.entries(raw.column_widths as Record<string, unknown>)) {
+        if (!allowed.has(key)) continue;
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < MIN_COLUMN_WIDTH || value > MAX_COLUMN_WIDTH) continue;
+        columnWidths[key] = Math.round(value * 10) / 10;
+      }
+    }
+    const blankRows: Record<string, number> = {};
+    if (raw.blank_rows !== undefined) {
+      if (!raw.blank_rows || typeof raw.blank_rows !== 'object' || Array.isArray(raw.blank_rows)) {
+        throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+      }
+      for (const [key, value] of Object.entries(raw.blank_rows as Record<string, unknown>)) {
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_BLANK_ROWS_PER_LOCATION) continue;
+        blankRows[key] = value;
+      }
+    }
+
     return {
       version: 1,
       columns,
@@ -499,6 +564,10 @@ export class FieldInventoryPlanService {
       orientation: orientation as FieldInventoryOrientation,
       rows_per_page: rowsPerPage as number,
       show_totals: showTotals,
+      font_size: fontSize as number,
+      row_height_points: rowHeightPoints as number,
+      column_widths: columnWidths,
+      blank_rows: blankRows,
     };
   }
 

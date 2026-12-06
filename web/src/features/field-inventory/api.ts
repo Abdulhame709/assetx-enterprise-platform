@@ -24,7 +24,34 @@ export interface PlanPresentation {
   /** 0 = fit as many rows per page as the paper allows */
   rows_per_page: number;
   show_totals: boolean;
+  /** table font size in points (7–16) */
+  font_size: number;
+  /** exact printed row height in points (16–64) */
+  row_height_points: number;
+  /** per-column share of the table width (percent) */
+  column_widths: Record<string, number>;
+  /** extra blank numbered lines after a location (location id → count) */
+  blank_rows: Record<string, number>;
 }
+
+/** Saved print layout returned with the plan preview. */
+export interface PlanPreviewLayout {
+  fontSize: number;
+  rowHeight: number;
+  columnWidths: Record<string, number>;
+}
+
+export interface PlanPreview extends ReportPreview {
+  layout: PlanPreviewLayout;
+}
+
+export const PLAN_MIN_FONT_SIZE = 7;
+export const PLAN_MAX_FONT_SIZE = 16;
+export const PLAN_MIN_ROW_HEIGHT = 16;
+export const PLAN_MAX_ROW_HEIGHT = 64;
+export const PLAN_MIN_COLUMN_WIDTH = 3;
+export const PLAN_MAX_COLUMN_WIDTH = 60;
+export const PLAN_MAX_BLANK_ROWS = 50;
 
 export interface PlanLocation {
   location_id: string;
@@ -71,6 +98,15 @@ export interface LocationCount {
   location_id: string;
   direct_count: number;
   total_count: number;
+}
+
+export interface PlanLocationConflict {
+  location_id: string;
+  full_path: string;
+  plan_id: string;
+  plan_title: string;
+  planned_date: string;
+  status: PlanStatus;
 }
 
 export interface PlanCounts {
@@ -131,13 +167,16 @@ export async function getFieldInventoryPlanSummary(id: string): Promise<PlanSumm
 export async function getFieldInventoryPlanPreview(
   id: string,
   orientation?: ReportOrientation,
-): Promise<ReportPreview> {
+): Promise<PlanPreview> {
   const params = new URLSearchParams({ lang: currentReportLang() });
   if (orientation) params.set('orientation', orientation);
   const raw = await http.get<Record<string, unknown>>(
     `/field-inventory-plans/${id}/preview?${params.toString()}`,
   );
   const columns = Array.isArray(raw.columns) ? raw.columns as Array<Record<string, unknown>> : [];
+  const columnWidths = raw.columnWidths && typeof raw.columnWidths === 'object' && !Array.isArray(raw.columnWidths)
+    ? raw.columnWidths as Record<string, number>
+    : {};
   return {
     resource: 'inventory-form',
     title: String(raw.title ?? ''),
@@ -153,7 +192,25 @@ export async function getFieldInventoryPlanPreview(
     rows: Array.isArray(raw.rows) ? raw.rows as Array<Record<string, unknown>> : [],
     total: Number(raw.total ?? 0),
     truncated: raw.truncated === true,
+    layout: {
+      fontSize: Number(raw.fontSize ?? 9),
+      rowHeight: Number(raw.rowHeight ?? 26),
+      columnWidths,
+    },
   };
+}
+
+/** Saved plans that already use any of these exact locations (the current plan is excluded). */
+export async function findFieldInventoryLocationConflicts(
+  locationIds: string[],
+  excludePlanId?: string | null,
+): Promise<PlanLocationConflict[]> {
+  if (locationIds.length === 0) return [];
+  const raw = await http.post<unknown>('/field-inventory-plans/location-conflicts', {
+    location_ids: locationIds,
+    ...(excludePlanId ? { exclude_plan_id: excludePlanId } : {}),
+  });
+  return Array.isArray(raw) ? (raw as PlanLocationConflict[]) : [];
 }
 
 export async function getFieldInventoryCounts(

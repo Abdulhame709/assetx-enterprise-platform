@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  approveFieldInventoryPlan, fetchFieldInventoryPlanPdf, getFieldInventoryPlanPreview,
-  listFieldInventoryPlansByCycle,
+  approveFieldInventoryPlan, fetchFieldInventoryPlanPdf, findFieldInventoryLocationConflicts,
+  getFieldInventoryPlanPreview, listFieldInventoryPlansByCycle,
 } from './api';
 import { http } from '@/lib/api/client';
 
@@ -44,6 +44,31 @@ describe('field inventory plan API', () => {
     await getFieldInventoryPlanPreview('plan-1');
 
     expect(http.get).toHaveBeenCalledWith('/field-inventory-plans/plan-1/preview?lang=ar');
+  });
+
+  it('reads the saved print layout with the preview', async () => {
+    vi.mocked(http.get).mockResolvedValue({
+      resource: 'inventory-form', title: '', organizationName: '', filtersText: '',
+      columns: [], rows: [], total: 0,
+      fontSize: 11, rowHeight: 30, columnWidths: { name: 40 },
+    });
+
+    const preview = await getFieldInventoryPlanPreview('plan-1');
+
+    expect(preview.layout).toEqual({ fontSize: 11, rowHeight: 30, columnWidths: { name: 40 } });
+  });
+
+  it('checks duplicate locations against other saved plans', async () => {
+    const conflicts = [{ plan_id: 'p2', location_id: 'l1' }];
+    vi.mocked(http.post).mockResolvedValue(conflicts);
+
+    const result = await findFieldInventoryLocationConflicts(['l1'], 'p1');
+
+    expect(http.post).toHaveBeenCalledWith('/field-inventory-plans/location-conflicts', {
+      location_ids: ['l1'],
+      exclude_plan_id: 'p1',
+    });
+    expect(result).toEqual(conflicts);
   });
 
   it('downloads the real PDF for the inline preview with the chosen orientation', async () => {
