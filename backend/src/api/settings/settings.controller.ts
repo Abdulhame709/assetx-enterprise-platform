@@ -49,6 +49,19 @@ export class SettingsController {
     return this.settings.getDesignerView(user.tenant_id);
   }
 
+  /** Signature strip labels per report (a report without saved labels uses the defaults). */
+  @Get('report-signatures')
+  @RequirePermission('settings.view')
+  getSignatureLabels(@CurrentUser() user: RequestUser) {
+    return this.settings.getSignatureLabels(user.tenant_id);
+  }
+
+  @Put('report-signatures')
+  @RequirePermission('settings.update')
+  updateSignatureLabels(@Body() body: { labels?: unknown }, @CurrentUser() user: RequestUser) {
+    return this.settings.updateSignatureLabels(user.tenant_id, body?.labels);
+  }
+
   @Put('report-designer')
   @RequirePermission('settings.update')
   updateDesigner(@Body() body: ReportDesignerPatch, @CurrentUser() user: RequestUser) {

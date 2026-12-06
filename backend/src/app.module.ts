@@ -107,6 +107,7 @@ import { AssetLocationsExportProvider } from './application/export/providers/ass
 import { AssetTypesExportProvider } from './application/export/providers/asset-types-export.provider';
 import { DuplicatesExportProvider } from './application/export/providers/duplicates-export.provider';
 import { InventoryFormExportProvider } from './application/export/providers/inventory-form-export.provider';
+import { EmployeeCustodyExportProvider } from './application/export/providers/employee-custody-export.provider';
 import { DataQualityExportProvider } from './application/export/providers/data-quality-export.provider';
 import { DQ_RESOURCES, DataQualityService } from './application/export/data-quality.service';
 import { ExportService } from './application/export.service';
@@ -276,6 +277,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     AssetTypesExportProvider,
     DuplicatesExportProvider,
     InventoryFormExportProvider,
+    EmployeeCustodyExportProvider,
     DataQualityService,
     {
       provide: EXPORT_PROVIDERS,
@@ -287,7 +289,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
       inject: [
         AssetsExportProvider, MovementsExportProvider, InventoryExportProvider, AuditExportProvider, DashboardExportProvider,
         AssetLocationsExportProvider, AssetTypesExportProvider, DuplicatesExportProvider, InventoryFormExportProvider,
-        DataQualityService,
+        EmployeeCustodyExportProvider, DataQualityService,
       ],
     },
     CsvExportStrategy,

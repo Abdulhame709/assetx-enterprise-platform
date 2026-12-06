@@ -40,6 +40,7 @@ export type ReportCenterResource =
   | 'asset-types'
   | 'duplicates'
   | 'inventory-form'
+  | 'employee-custody'
   | DataQualityResource;
 export type AnyReportResource = ReportResource | ReportCenterResource;
 
@@ -69,7 +70,7 @@ export interface ReportFilters {
   /** Look-back period in days (stale assets: not seen for; suspicious movements: window). */
   days?: number;
   /** 'location': main location, its sub-locations and the assets in each, as nested bands. */
-  group_by?: 'location';
+  group_by?: 'location' | 'employee';
 }
 
 export interface ReportPreview {
@@ -81,6 +82,8 @@ export interface ReportPreview {
   orientation?: ReportOrientation;
   /** organization setting: print the signature strip at the bottom of every page */
   signatures?: boolean;
+  /** signature slot labels the organization saved for this report (defaults when absent) */
+  signatureLabels?: string[];
   userName?: string;
   generatedAt?: string;
   columns: Array<{ key: string; label: string }>;
@@ -94,6 +97,8 @@ export interface LocationBand {
   __group: string;
   __level: number;
   __count: number;
+  /** additive totals of the group (quantity, purchase value…) when the report asks for them */
+  __sums?: Record<string, number>;
 }
 
 export function isBandRow(row: Record<string, unknown>): row is Record<string, unknown> & LocationBand {
@@ -263,6 +268,9 @@ export async function getReportPreview(
       ? raw.orientation
       : undefined,
     signatures: raw.signatures === true,
+    signatureLabels: Array.isArray(raw.signatureLabels)
+      ? (raw.signatureLabels as unknown[]).filter((label): label is string => typeof label === 'string')
+      : undefined,
     userName: typeof raw.userName === 'string' ? raw.userName : undefined,
     generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : undefined,
     columns: columns.map((c) => ({ key: String(c.key ?? ''), label: String(c.label ?? c.key ?? '') })),

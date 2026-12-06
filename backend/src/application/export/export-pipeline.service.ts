@@ -25,7 +25,8 @@ import { ExportDataAdapter, ExportRow } from './adapters/export-data.adapter';
 import { ExportMetricsService } from './export-metrics.service';
 import { ReportBuilderService } from '../report-builder.service';
 import { ReportDefinition } from '../../core/entities/report.entity';
-import { insertLocationBands, isBlankRow, isGroupRow, LOCATION_SEPARATOR, sortByLocation } from '../../core/constants/report-groups';
+import { insertFlatBands, insertLocationBands, isBlankRow, isEmptyGroupRow, isGroupRow, LOCATION_SEPARATOR, sortByFlatKey, sortByLocation } from '../../core/constants/report-groups';
+import { ADDITIVE_KEYS } from '../../core/constants/export-labels';
 
 /** Row key holding the location's full path ("Main / Sub"). */
 const LOCATION_KEY = 'location_name';
@@ -152,33 +153,54 @@ export class ExportPipelineService {
     const { rows, total } = await args.provider.getData(args.tenant, options);
     const adapted: ExportRow[] = this.adapter.toRows(rows);
     let reportRows = this.applyReportDefinition(adapted, args.resource, args.format, options);
+    const spec = this.groupSpec(options);
     // A selected location with no assets still prints its writing lines: add
     // them as blank rows before sorting so the band and the lines land in order.
     let blankOwners = options.blankRowsByLocation ?? {};
     let perLocationBlanks = 0;
-    if (this.wantsLocationGrouping(options) && !this.hasReportGrouping(options)) {
+    if (spec?.key === LOCATION_KEY) {
       const filled = this.fillEmptyLocations(reportRows, blankOwners, options);
       reportRows = filled.rows;
       blankOwners = filled.remaining;
       perLocationBlanks = filled.count;
     }
-    const byLocation = this.wantsLocationGroups(reportRows, options);
-    if (byLocation) reportRows = sortByLocation(reportRows);
-    if (byLocation && options.renumberByLocation) reportRows = this.renumberByLocation(reportRows);
+    const grouped = !!spec && reportRows.length > 0 && spec.key in reportRows[0];
+    if (grouped && spec) {
+      reportRows = spec.flat ? sortByFlatKey(reportRows, spec.key) : sortByLocation(reportRows, spec.key);
+    }
+    if (grouped && spec && options.renumberByLocation) reportRows = this.renumberByGroup(reportRows, spec.key);
     reportRows = this.addRowNumbers(reportRows, options);
     this.dropColumnsMissingFromRows(reportRows, options);
-    if (byLocation && Object.keys(blankOwners).length > 0) {
+    if (grouped && spec?.key === LOCATION_KEY && Object.keys(blankOwners).length > 0) {
       const inserted = this.insertBlankRowsByLocation(reportRows, blankOwners);
       reportRows = inserted.rows;
       perLocationBlanks += inserted.count;
     }
-    if (byLocation) reportRows = this.groupByLocation(reportRows, options);
+    if (grouped && spec) reportRows = this.insertBands(reportRows, spec, options);
     // Extra empty numbered lines after the selected locations' assets (field counts).
     const blankRows = this.requestedBlankRows(options);
     if (blankRows > 0) reportRows = this.appendBlankRows(reportRows, blankRows, options);
     const details = reportRows.filter((row) => !isGroupRow(row)).length;
     const extraBlanks = blankRows + perLocationBlanks;
     return { rows: reportRows, total: Math.max(total, details - extraBlanks) + extraBlanks };
+  }
+
+  /**
+   * Which key the printed bands group on. A report definition with its own
+   * grouping rules never falls back to bands.
+   */
+  private groupSpec(options: ExportOptions): { key: string; sums: string[]; flat: boolean } | null {
+    if (this.hasReportGrouping(options)) return null;
+    const groupBy = options.filters?.group_by;
+    if (groupBy === 'location') return { key: LOCATION_KEY, sums: [], flat: false };
+    // Custody: one flat band per employee, with quantity/value totals on the band.
+    if (groupBy === 'employee') return { key: 'employee_name', sums: this.additiveKeys(options), flat: true };
+    return null;
+  }
+
+  /** Additive columns shown in the table, totalled in each band. */
+  private additiveKeys(options: ExportOptions): string[] {
+    return (options.columns ?? []).map((column) => column.key).filter((key) => ADDITIVE_KEYS.has(key));
   }
 
   /** Capped number of empty lines a report asked to append (0 = none). */
@@ -216,11 +238,15 @@ export class ExportPipelineService {
    * Re-number detail rows per printed location: every location starts at 1.
    * Runs before the location bands are inserted.
    */
-  private renumberByLocation(rows: ExportRow[]): ExportRow[] {
+  /**
+   * Re-number detail rows per printed group: every location (or employee) starts at 1.
+   * Runs before the bands are inserted.
+   */
+  private renumberByGroup(rows: ExportRow[], key: string): ExportRow[] {
     let current: string | null = null;
     let next = 0;
     return rows.map((row) => {
-      const path = String((row as Record<string, unknown>).location_name ?? '');
+      const path = String((row as Record<string, unknown>)[key] ?? '');
       if (path !== current) {
         current = path;
         next = 0;
@@ -340,23 +366,31 @@ export class ExportPipelineService {
     return Array.isArray(report?.grouping) && report.grouping.length > 0;
   }
 
-  private wantsLocationGroups(rows: ExportRow[], options: ExportOptions): boolean {
-    if (this.hasReportGrouping(options)) return false;
-    return this.wantsLocationGrouping(options) && rows.length > 0 && LOCATION_KEY in rows[0];
-  }
-
   /**
-   * Adds the location bands and takes the location column out of the table (the
-   * band says it). Without an explicit column list the rows' own columns are used,
-   * so the band rows never decide the columns.
+   * Adds the bands and takes the group column out of the table (the band says it).
+   * Stand-in rows that only exist to open a band for an employee with no assets are
+   * dropped here; the band stays with a count of 0.
    */
-  private groupByLocation(rows: ExportRow[], options: ExportOptions): ExportRow[] {
-    const grouped = insertLocationBands(rows, LOCATION_KEY) as ExportRow[];
+  private insertBands(
+    rows: ExportRow[],
+    spec: { key: string; sums: string[]; flat: boolean },
+    options: ExportOptions,
+  ): ExportRow[] {
+    const grouped = (spec.flat
+      ? insertFlatBands(rows, spec.key, { sums: spec.sums })
+      : insertLocationBands(rows, spec.key, { sums: spec.sums })) as ExportRow[];
+    const kept = grouped.filter((row) => !isEmptyGroupRow(row));
+    if (options.emptyGroupLabel) {
+      for (const row of kept) {
+        if (isGroupRow(row) && row.__level === 0 && row.__group === '') row.__group = options.emptyGroupLabel;
+      }
+    }
+    const first = kept.find((row) => !isGroupRow(row));
     const columns = options.columns && options.columns.length > 0
       ? options.columns
-      : Object.keys(rows[0] ?? {}).map((key, order) => ({ key, order }));
-    options.columns = columns.filter((column) => column.key !== LOCATION_KEY);
-    return grouped;
+      : Object.keys(first ?? {}).map((key, order) => ({ key, order }));
+    options.columns = columns.filter((column) => column.key !== spec.key);
+    return kept;
   }
 
   /**
@@ -366,7 +400,9 @@ export class ExportPipelineService {
    */
   private dropColumnsMissingFromRows(rows: ExportRow[], options: ExportOptions): void {
     if (!options.columns || options.columns.length === 0 || rows.length === 0) return;
-    const present = new Set(Object.keys(rows[0]));
+    const first = rows.find((row) => !isGroupRow(row) && !isEmptyGroupRow(row));
+    if (!first) return;
+    const present = new Set(Object.keys(first));
     const kept = options.columns.filter((c) => present.has(c.key));
     if (kept.length === options.columns.length) return;
     if (kept.length === 0) delete options.columns;

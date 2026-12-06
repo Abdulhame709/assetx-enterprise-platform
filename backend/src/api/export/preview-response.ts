@@ -23,6 +23,8 @@ export interface PreviewResponseInput {
   fontSize?: number;
   rowHeight?: number;
   columnWidths?: Record<string, number>;
+  /** label of each signature slot (organization settings, per report) */
+  signatureLabels?: string[];
   rows: Record<string, unknown>[];
   total: number;
   columns?: ExportColumn[];
@@ -52,10 +54,16 @@ export function previewResponse(input: PreviewResponseInput) {
     ...(input.fontSize ? { fontSize: input.fontSize } : {}),
     ...(input.rowHeight ? { rowHeight: input.rowHeight } : {}),
     ...(input.columnWidths && Object.keys(input.columnWidths).length > 0 ? { columnWidths: input.columnWidths } : {}),
+    ...(input.signatureLabels && input.signatureLabels.length > 0 ? { signatureLabels: input.signatureLabels } : {}),
     columns: shown.map((column) => ({ key: column.key, label: columnLabel(column.key, column.label, lang) })),
     // Location bands travel as { __group, __level, __count } so the screen can draw them like the file does.
     rows: rows.map((row) => (isGroupRow(row)
-      ? { __group: row.__group, __level: row.__level, __count: row.__count }
+      ? {
+        __group: row.__group,
+        __level: row.__level,
+        __count: row.__count,
+        ...(row.__sums ? { __sums: row.__sums } : {}),
+      }
       : {
         ...Object.fromEntries(keys.map((key) => [key, row[key] ?? ''])),
         ...((row as Record<string, unknown>).__blank === true ? { __blank: true } : {}),

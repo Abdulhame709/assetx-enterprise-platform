@@ -15,6 +15,7 @@ export const SETTING_KEYS = {
   name: 'organization_name',
   logo: 'organization_logo',
   signatures: 'report_signatures',
+  signatureLabels: 'report_signature_labels',
   orientation: 'report_orientation',
   designer: 'report_designer',
 } as const;
@@ -23,6 +24,12 @@ export type ReportOrientation = 'auto' | 'portrait' | 'landscape';
 const ORIENTATIONS: ReportOrientation[] = ['auto', 'portrait', 'landscape'];
 const MAX_NAME = 120;
 export const MAX_LOGO_BYTES = 300 * 1024;
+
+/** Signature strip labels, per report. A missing report keeps the generator defaults. */
+export type ReportSignatureLabels = Partial<Record<ExportResource, string[]>>;
+export const MAX_SIGNATURE_SLOTS = 5;
+export const MIN_SIGNATURE_LABEL = 1;
+export const MAX_SIGNATURE_LABEL = 40;
 
 export interface OrganizationSettings {
   organization_name: string;
@@ -182,6 +189,60 @@ export class SettingsService {
   async clearLogo(tenantId: string): Promise<OrganizationSettings> {
     await this.upsert(tenantId, SETTING_KEYS.logo, '');
     return this.get(tenantId);
+  }
+
+  /** Saved signature labels per report (report → slot labels). */
+  async getSignatureLabels(tenantId: string): Promise<ReportSignatureLabels> {
+    const { rows } = await this.db.queryAsTenant<{ setting_value: string | null }>(
+      tenantId,
+      `SELECT setting_value FROM settings WHERE tenant_id = $1 AND setting_key = $2`,
+      [tenantId, SETTING_KEYS.signatureLabels],
+    );
+    let parsed: Record<string, unknown> = {};
+    try {
+      const value = JSON.parse(rows[0]?.setting_value || '{}');
+      if (value && typeof value === 'object' && !Array.isArray(value)) parsed = value as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+    const labels: ReportSignatureLabels = {};
+    for (const [resource, value] of Object.entries(parsed)) {
+      if (!isDesignableResource(resource) || !Array.isArray(value)) continue;
+      const clean = value
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter((item) => item.length >= MIN_SIGNATURE_LABEL && item.length <= MAX_SIGNATURE_LABEL)
+        .slice(0, MAX_SIGNATURE_SLOTS);
+      if (clean.length > 0) labels[resource] = clean;
+    }
+    return labels;
+  }
+
+  /**
+   * Replace the signature labels of the reports named in `patch`. An empty list
+   * (or null) resets that report to the generator's default strip.
+   */
+  async updateSignatureLabels(tenantId: string, patch: unknown): Promise<ReportSignatureLabels> {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels' });
+    }
+    const next = await this.getSignatureLabels(tenantId);
+    for (const [resource, value] of Object.entries(patch as Record<string, unknown>)) {
+      if (!isDesignableResource(resource)) throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels', resource });
+      if (value === null || value === undefined) { delete next[resource]; continue; }
+      if (!Array.isArray(value)) throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels', resource });
+      const labels = value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
+      if (labels.length === 0) { delete next[resource]; continue; }
+      if (labels.length > MAX_SIGNATURE_SLOTS) {
+        throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels', resource, max: MAX_SIGNATURE_SLOTS });
+      }
+      if (labels.some((item) => item.length > MAX_SIGNATURE_LABEL)) {
+        throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels', resource, max_length: MAX_SIGNATURE_LABEL });
+      }
+      next[resource] = labels;
+    }
+    await this.upsert(tenantId, SETTING_KEYS.signatureLabels, JSON.stringify(next));
+    return next;
   }
 
   /** Saved designer settings, sanitised: a corrupt or outdated value falls back to the defaults. */

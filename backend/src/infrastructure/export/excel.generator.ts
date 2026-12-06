@@ -12,7 +12,7 @@ import { Injectable } from '@nestjs/common';
 import { Readable } from 'stream';
 import * as ExcelJS from 'exceljs';
 import { ExportFormat, ExportOptions } from '../../core/entities/export.entity';
-import { ADDITIVE_KEYS, MONEY_KEYS, NUMERIC_KEYS, REPORT_TEXT } from '../../core/constants/export-labels';
+import { ADDITIVE_KEYS, MONEY_KEYS, NUMERIC_KEYS, REPORT_TEXT, defaultSignatureLabels } from '../../core/constants/export-labels';
 import { FileGenerator } from './file-generator.interface';
 import { resolveColumnPlan } from './column-plan';
 import { cellText, numericValue } from './cell-format';
@@ -145,7 +145,7 @@ export class ExcelGenerator implements FileGenerator {
     data.forEach((raw) => {
       if (isGroupRow(raw)) {
         // Location band: one merged, bold, shaded line; deeper levels are indented.
-        const band = sheet.addRow([bandText({ ...raw, __level: 0 })]);
+        const band = sheet.addRow([bandText({ ...raw, __level: 0 }, meta?.lang)]);
         if (columnCount > 1) sheet.mergeCells(band.number, 1, band.number, columnCount);
         const cell = band.getCell(1);
         cell.font = { bold: true, color: { argb: NAVY }, ...(fontSize ? { size: fontSize } : {}) };
@@ -213,11 +213,13 @@ export class ExcelGenerator implements FileGenerator {
       }
     }
 
-    // Report designer: signature strip (4 members + committee chair) at the end of the sheet.
+    // Report designer: signature strip at the end of the sheet (organization labels, else 4 members + chair).
     if (meta?.signatures && columnCount > 0) {
       sheet.addRow([]);
-      const slots = [1, 2, 3, 4].map((n) => `${ui.member} ${n}`).concat(ui.committeeChair);
-      // Each slot starts at its own group of table columns (the first five columns when narrow).
+      const slots = meta?.signatureLabels && meta.signatureLabels.length > 0
+        ? meta.signatureLabels
+        : defaultSignatureLabels(meta?.resource, lang);
+      // Each slot starts at its own group of table columns (one column each when narrow).
       const wide = columnCount >= slots.length;
       const groups = slots.map((_, i) => {
         const from = wide ? Math.floor((i * columnCount) / slots.length) + 1 : i + 1;
@@ -246,7 +248,7 @@ export class ExcelGenerator implements FileGenerator {
         cell.font = { size: 8, color: { argb: 'FF64748B' } };
         cell.alignment = { horizontal: 'center' };
       });
-      // Spread the five slots over the table width when it is wide enough.
+      // Spread the slots over the table width when it is wide enough.
       if (wide) {
         for (const group of groups) {
           if (group.to <= group.from) continue;

@@ -17,6 +17,7 @@ export const RESOURCE_TITLES: Record<ExportResource, Record<ReportLang, string>>
   'asset-types': { ar: 'تقرير أنواع الأصول', en: 'Asset Types Report' },
   duplicates: { ar: 'تقرير الأصول المكررة والمتشابهة', en: 'Duplicate & Similar Assets Report' },
   'inventory-form': { ar: 'نموذج الجرد الميداني', en: 'Field Inventory Form' },
+  'employee-custody': { ar: 'كشف عهدة الموظفين', en: 'Employee Custody Report' },
   'dq-duplicate-ids': { ar: 'جودة البيانات: أرقام تسلسلية وباركودات مكررة', en: 'Data quality: Duplicate serial numbers & barcodes' },
   'dq-missing-fields': { ar: 'جودة البيانات: أصول ببيانات ناقصة', en: 'Data quality: Assets with missing details' },
   'dq-naming': { ar: 'جودة البيانات: تعارض الأسماء والرموز', en: 'Data quality: Name and code conflicts' },
@@ -51,6 +52,10 @@ export const COLUMN_LABELS: Record<string, Record<ReportLang, string>> = {
   status_name: { ar: 'الحالة', en: 'Status' },
   location_name: { ar: 'الموقع', en: 'Location' },
   employee_name: { ar: 'المستلم', en: 'Custodian' },
+  employee_code: { ar: 'الرقم الوظيفي', en: 'Employee No' },
+  department: { ar: 'القسم', en: 'Department' },
+  job_title: { ar: 'المسمى الوظيفي', en: 'Job title' },
+  custody_date: { ar: 'تاريخ العهدة', en: 'Custody date' },
   quantity: { ar: 'الكمية', en: 'Qty' },
   purchase_price: { ar: 'سعر الشراء', en: 'Purchase Price' },
   purchase_date: { ar: 'تاريخ الشراء', en: 'Purchase Date' },
@@ -169,3 +174,15 @@ export const REPORT_TEXT: Record<ReportLang, {
     signature: 'Signature', member: 'Member', committeeChair: 'Committee Chair', date: 'Date', rowsCount: 'Records', sheet: 'Report',
   },
 };
+
+/**
+ * The signature slots a report prints when the organization has not named its own.
+ * The custody report is a hand-over sheet, so its defaults are the people who sign it.
+ */
+export function defaultSignatureLabels(resource: ExportResource | undefined, lang: ReportLang): string[] {
+  if (resource === 'employee-custody') {
+    return lang === 'en' ? ['Employee', 'Storekeeper', 'Manager'] : ['الموظف', 'أمين المخزن', 'المدير'];
+  }
+  const text = REPORT_TEXT[lang];
+  return [`${text.member} 1`, `${text.member} 2`, `${text.member} 3`, `${text.member} 4`, text.committeeChair];
+}

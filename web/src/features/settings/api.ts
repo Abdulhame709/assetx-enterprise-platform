@@ -159,3 +159,24 @@ export async function getReportDesigner(): Promise<ReportDesigner> {
 export async function updateReportDesigner(patch: ReportDesignerPatch): Promise<ReportDesigner> {
   return mapReportDesigner(await http.put<unknown>('/settings/report-designer', patch));
 }
+
+/** Signature slot labels saved per report (report resource → labels). */
+export type ReportSignatureLabels = Record<string, string[]>;
+
+function mapSignatureLabels(raw: unknown): ReportSignatureLabels {
+  const out: ReportSignatureLabels = {};
+  for (const [resource, value] of Object.entries((raw ?? {}) as Record<string, unknown>)) {
+    const labels = strings(value).map((label) => label.trim()).filter(Boolean);
+    if (labels.length > 0) out[resource] = labels;
+  }
+  return out;
+}
+
+export async function getReportSignatures(): Promise<ReportSignatureLabels> {
+  return mapSignatureLabels(await http.get<unknown>('/settings/report-signatures'));
+}
+
+/** An empty list (or null) resets that report to its default signature strip. */
+export async function updateReportSignatures(labels: Record<string, string[] | null>): Promise<ReportSignatureLabels> {
+  return mapSignatureLabels(await http.put<unknown>('/settings/report-signatures', { labels }));
+}

@@ -47,6 +47,17 @@ export const REPORT_CATALOG: Partial<Record<ExportResource, ReportCatalogEntry>>
       'expected_quantity', 'actual_location_name', 'actual_status_name', 'actual_quantity', 'checked', 'notes',
     ],
   },
+  'employee-custody': {
+    columns: [
+      'row_no', 'base_asset_code', 'name', 'category_name', 'status_name', 'location_name', 'quantity',
+      'purchase_price', 'serial_number', 'barcode', 'reference_number', 'custody_date', 'employee_code',
+      'department', 'job_title', 'purchase_date', 'notes',
+    ],
+    defaults: [
+      'row_no', 'base_asset_code', 'name', 'category_name', 'status_name', 'location_name', 'quantity',
+      'purchase_price', 'serial_number', 'custody_date',
+    ],
+  },
   'dq-duplicate-ids': {
     columns: [
       'group_no', 'issue', 'base_asset_code', 'name', 'serial_number', 'barcode', 'category_name', 'location_name',

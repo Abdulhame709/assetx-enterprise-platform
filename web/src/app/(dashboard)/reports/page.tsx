@@ -44,6 +44,7 @@ const REPORT_RESOURCES: Array<{ resource: AnyReportResource; permission: Permiss
   { resource: 'asset-types', permission: PERMISSIONS.EXPORT_ASSETS, labelKey: 'rc.type.asset-types', descriptionKey: 'rc.type.asset-typesDesc' },
   { resource: 'duplicates', permission: PERMISSIONS.EXPORT_ASSETS, labelKey: 'rc.type.duplicates', descriptionKey: 'rc.type.duplicatesDesc' },
   { resource: 'inventory-form', permission: PERMISSIONS.EXPORT_ASSETS, labelKey: 'rc.type.inventory-form', descriptionKey: 'rc.type.inventory-formDesc' },
+  { resource: 'employee-custody', permission: PERMISSIONS.EXPORT_ASSETS, labelKey: 'rc.type.employee-custody', descriptionKey: 'rc.type.employee-custodyDesc' },
   ...DATA_QUALITY_RESOURCES.map((resource) => ({
     resource,
     permission: PERMISSIONS.EXPORT_ASSETS,
@@ -53,10 +54,10 @@ const REPORT_RESOURCES: Array<{ resource: AnyReportResource; permission: Permiss
 ];
 
 /** Reports with their own column list, profiles, sorting, grouping and saved templates. */
-const DESIGNER_RESOURCES: AnyReportResource[] = ['assets', 'movements', 'inventory', 'audit', 'dashboard', 'inventory-form'];
+const DESIGNER_RESOURCES: AnyReportResource[] = ['assets', 'movements', 'inventory', 'audit', 'dashboard', 'inventory-form', 'employee-custody'];
 
 /** Reports that can be viewed on screen before printing (the server previews these). */
-const PREVIEW_RESOURCES: ReportCenterResource[] = ['assets', 'asset-locations', 'asset-types', 'duplicates', 'inventory-form', ...DATA_QUALITY_RESOURCES];
+const PREVIEW_RESOURCES: ReportCenterResource[] = ['assets', 'asset-locations', 'asset-types', 'duplicates', 'inventory-form', 'employee-custody', ...DATA_QUALITY_RESOURCES];
 
 /** The three working modes of the report workspace (export is a header dropdown). */
 type WorkspaceTab = 'overview' | 'filters' | 'layout';
@@ -72,6 +73,7 @@ const REPORT_ICONS: Record<AnyReportResource, LucideIcon> = {
   'asset-types': Tags,
   duplicates: Copy,
   'inventory-form': ClipboardList,
+  'employee-custody': Users,
   'dq-duplicate-ids': Copy,
   'dq-missing-fields': FileQuestion,
   'dq-naming': Tags,
@@ -83,7 +85,7 @@ const REPORT_ICONS: Record<AnyReportResource, LucideIcon> = {
 /** Sidebar groups; a report appears only once, in its first matching group. */
 const REPORT_GROUPS: Array<{ key: string; labelKey: string; resources: AnyReportResource[] }> = [
   { key: 'ops', labelKey: 'module.reportsGroupOps', resources: ['assets', 'movements', 'inventory', 'audit', 'dashboard'] },
-  { key: 'assets', labelKey: 'module.reportsGroupAssets', resources: ['asset-locations', 'asset-types', 'duplicates', 'inventory-form'] },
+  { key: 'assets', labelKey: 'module.reportsGroupAssets', resources: ['asset-locations', 'asset-types', 'duplicates', 'inventory-form', 'employee-custody'] },
   { key: 'quality', labelKey: 'module.reportsGroupQuality', resources: [...DATA_QUALITY_RESOURCES] },
 ];
 
@@ -93,6 +95,7 @@ type FilterKey = 'location' | 'range' | 'scope' | 'category' | 'status' | 'emplo
 const RESOURCE_FILTERS: Partial<Record<AnyReportResource, FilterKey[]>> = {
   assets: ['location', 'range', 'category', 'status', 'employee', 'search', 'blank', 'group'],
   'inventory-form': ['location', 'range', 'category', 'status', 'employee', 'search', 'sort', 'blank', 'group'],
+  'employee-custody': ['location', 'range', 'category', 'status', 'employee', 'search'],
   'asset-locations': ['location', 'scope'],
   'asset-types': ['location', 'status'],
   duplicates: ['category'],
@@ -233,6 +236,25 @@ const REPORT_COLUMN_CATALOG: Partial<Record<AnyReportResource, ReportColumnOptio
     { key: 'checked', label: '', labelKey: 'module.reportsColumnChecked', order: 14 },
     { key: 'notes', label: '', labelKey: 'module.reportsColumnNotes', order: 15 },
   ],
+  'employee-custody': [
+    { key: 'row_no', label: '', labelKey: 'module.reportsColumnRowNo', order: 1 },
+    { key: 'base_asset_code', label: '', labelKey: 'module.reportsColumnCode', order: 2 },
+    { key: 'name', label: '', labelKey: 'module.reportsColumnName', order: 3 },
+    { key: 'category_name', label: '', labelKey: 'module.reportsColumnCategory', order: 4 },
+    { key: 'status_name', label: '', labelKey: 'module.reportsColumnStatus', order: 5 },
+    { key: 'location_name', label: '', labelKey: 'module.reportsColumnLocation', order: 6 },
+    { key: 'quantity', label: '', labelKey: 'module.reportsColumnQuantity', order: 7 },
+    { key: 'purchase_price', label: '', labelKey: 'module.reportsColumnPurchasePrice', order: 8 },
+    { key: 'serial_number', label: '', labelKey: 'module.reportsColumnSerial', order: 9 },
+    { key: 'barcode', label: '', labelKey: 'module.reportsColumnBarcode', order: 10 },
+    { key: 'reference_number', label: '', labelKey: 'module.reportsColumnReference', order: 11 },
+    { key: 'custody_date', label: '', labelKey: 'module.reportsColumnCustodyDate', order: 12 },
+    { key: 'employee_code', label: '', labelKey: 'module.reportsColumnEmployeeCode', order: 13 },
+    { key: 'department', label: '', labelKey: 'module.reportsColumnDepartment', order: 14 },
+    { key: 'job_title', label: '', labelKey: 'module.reportsColumnJobTitle', order: 15 },
+    { key: 'purchase_date', label: '', labelKey: 'module.reportsColumnPurchaseDate', order: 16 },
+    { key: 'notes', label: '', labelKey: 'module.reportsColumnNotes', order: 17 },
+  ],
 };
 
 /** Reports whose useful default layout is more than the first columns of the catalog. Mirrors the backend catalog. */
@@ -240,6 +262,10 @@ const REPORT_DEFAULT_COLUMN_KEYS: Partial<Record<AnyReportResource, string[]>> =
   'inventory-form': [
     'row_no', 'base_asset_code', 'name', 'expected_location_name', 'expected_status_name', 'expected_quantity',
     'actual_location_name', 'actual_status_name', 'actual_quantity', 'checked', 'notes',
+  ],
+  'employee-custody': [
+    'row_no', 'base_asset_code', 'name', 'category_name', 'status_name', 'location_name', 'quantity',
+    'purchase_price', 'serial_number', 'custody_date',
   ],
 };
 
@@ -696,6 +722,14 @@ function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutCh
               <tr key={index} className={row.__level === 0 ? 'bg-brand/10' : 'bg-surface-muted/60'}>
                 <td colSpan={Math.max(data.columns.length, 1)} className="relative py-1.5 pe-3 font-semibold text-ink" style={{ height: rowHeightPx, paddingInlineStart: `${0.75 + row.__level * 1.25}rem` }}>
                   {row.__group === '' ? '-' : row.__group} <span className="font-normal text-ink-muted">({row.__count})</span>
+                  {row.__sums && Object.entries(row.__sums).map(([key, value]) => (
+                    <span key={key} className="ms-3 font-normal text-ink-muted">
+                      {data.columns.find((column) => column.key === key)?.label ?? key}:{' '}
+                      <span className="tabular-nums">
+                        {value.toLocaleString('en-US', { minimumFractionDigits: key === 'purchase_price' ? 2 : 0, maximumFractionDigits: key === 'purchase_price' ? 2 : 0 })}
+                      </span>
+                    </span>
+                  ))}
                   {rowHandle}
                 </td>
               </tr>
@@ -765,11 +799,15 @@ function PreviewCell({ value, numeric, rowHeight, compact, handle }: { value: un
 /** On-screen copy of the printed signature strip and footer. */
 function PreviewSignatures({ data }: { data: ReportPreview }) {
   const { t, locale } = useI18n();
-  const slots = [1, 2, 3, 4].map((n) => `${t('module.reportsSignatureMember')} ${n}`).concat(t('module.reportsSignatureChair'));
+  const slots = data.signatureLabels && data.signatureLabels.length > 0
+    ? data.signatureLabels
+    : data.resource === 'employee-custody'
+      ? [t('module.reportsSignatureEmployee'), t('module.reportsSignatureStorekeeper'), t('module.reportsSignatureManager')]
+      : [1, 2, 3, 4].map((n) => `${t('module.reportsSignatureMember')} ${n}`).concat(t('module.reportsSignatureChair'));
   const when = data.generatedAt ? new Date(data.generatedAt).toLocaleString(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }) : '';
   return (
     <div className="rounded-lg border border-line bg-surface p-3">
-      <div className="grid grid-cols-5 gap-2 text-center text-[11px]">
+      <div className="grid gap-2 text-center text-[11px]" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>
         {slots.map((label) => (
           <div key={label} className="space-y-2">
             <p className="font-semibold text-ink">{label}</p>
@@ -1597,6 +1635,8 @@ export default function ReportsPage() {
     const columns = groupByLocation && !selectedColumns.some((column) => column.key === 'location_name') && columnCatalog.some((column) => column.key === 'location_name')
       ? [...selectedColumns, { key: 'location_name', label: t('module.reportsColumnLocation'), order: selectedColumns.length + 1 }]
       : selectedColumns;
+    // The custody report is always grouped by employee, so column rules would fight the bands.
+    if (designerResource === 'employee-custody') return { columns };
     return { profile: profile || undefined, columns, sorting, grouping };
   };
 
@@ -2416,7 +2456,7 @@ export default function ReportsPage() {
                         </CardBody>
                       </Card>
 
-                        <details className="rounded-2xl border border-line bg-surface shadow-card">
+                        <details className={cn('rounded-2xl border border-line bg-surface shadow-card', designerResource === 'employee-custody' && 'hidden')}>
                           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
                             <span className="flex items-center gap-2 text-sm font-semibold text-ink"><ListFilter className="h-4 w-4 text-brand" aria-hidden="true" />{t('module.reportsSectionRules')}</span>
                             <span className="text-xs font-medium text-ink-muted">{sorting.length + grouping.length}</span>

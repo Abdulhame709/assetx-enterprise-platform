@@ -36,7 +36,7 @@ export interface ReportFilterInput {
   no_employee?: boolean;
   q?: string;
   blank_rows?: number;
-  group_by?: 'location';
+  group_by?: 'location' | 'employee';
   sort_by?: string;
   sort_dir?: 'asc' | 'desc';
   /** data-quality reports: days not seen (stale) or look-back window (movements) */
@@ -68,6 +68,7 @@ const TEXT = {
     locationsSelected: 'مواقع مختارة', includingSub: 'شاملة الفروع',
     days: 'المدة (بالأيام)',
     sort: 'الترتيب حسب', groupByLocation: 'التجميع: حسب الموقع (رئيسي ← فرعي ← أصول)',
+    groupByEmployee: 'التجميع: حسب الموظف (عهدته ثم الإجمالي)',
     sortKeys: {
       location: 'الموقع', category: 'نوع الأصل', name: 'اسم الأصل', status: 'الحالة', employee: 'الموظف', code: 'الرمز', price: 'السعر',
     } as Record<string, string>,
@@ -80,6 +81,7 @@ const TEXT = {
     locationsSelected: 'Selected locations', includingSub: 'including sub-locations',
     days: 'Period (days)',
     sort: 'Sort by', groupByLocation: 'Grouped by location (main → sub → assets)',
+    groupByEmployee: 'Grouped by employee (custody then total)',
     sortKeys: {
       location: 'Location', category: 'Asset type', name: 'Asset name', status: 'Status', employee: 'Custodian', code: 'Code', price: 'Price',
     } as Record<string, string>,
@@ -103,6 +105,7 @@ export class ReportMetaService {
   async build(input: ReportMetaInput): Promise<ExportMeta> {
     const lang: ReportLang = input.lang === 'en' ? 'en' : 'ar';
     const { organizationName, logo, signatures, orientation } = await this.loadOrganization(input.tenantId);
+    const signatureLabels = await this.loadSignatureLabels(input.tenantId, input.resource);
     const requestedOrientation = input.orientation ?? orientation;
     const designer = await this.loadDesigner(input.tenantId);
     const names = await this.namesFor(input);
@@ -121,6 +124,7 @@ export class ReportMetaService {
       orientation: requestedOrientation,
       ...(input.summary ? { summary: input.summary } : {}),
       ...(signatures ? { signatures: true } : {}),
+      ...(signatureLabels ? { signatureLabels } : {}),
       ...(designer.rows_per_page > 0 ? { rowsPerPage: designer.rows_per_page } : {}),
       showTotals: isForm ? false : designer.show_totals,
       ...(designer.row_numbers ? { rowNumbers: true } : {}),
@@ -145,6 +149,17 @@ export class ReportMetaService {
       return await this.settings.getDesigner(tenantId);
     } catch {
       return DEFAULT_DESIGNER;
+    }
+  }
+
+  /** The organization's own signature labels for this report, if it saved any. */
+  private async loadSignatureLabels(tenantId: string, resource: ExportResource): Promise<string[] | undefined> {
+    try {
+      const labels = await this.settings.getSignatureLabels(tenantId);
+      const saved = labels[resource];
+      return saved && saved.length > 0 ? saved : undefined;
+    } catch {
+      return undefined;
     }
   }
 
@@ -184,7 +199,16 @@ export class ReportMetaService {
   private titleFor(input: ReportMetaInput, lang: ReportLang, names?: Names): string {
     const base = RESOURCE_TITLES[input.resource]?.[lang] ?? input.resource;
     const f = input.filters;
-    if (input.resource !== 'assets' || !f) return base;
+    if (!f) return base;
+    if (input.resource === 'employee-custody') {
+      if (f.no_employee) return `${base} — ${lang === 'en' ? 'Assets without custody' : 'أصول بدون عهدة'}`;
+      if (f.employee_id) {
+        const name = names && nameOf(names.employees, f.employee_id);
+        if (name) return `${base} — ${name}`;
+      }
+      return base;
+    }
+    if (input.resource !== 'assets') return base;
     const tx = TITLE_TEXT[lang];
     const dims: Array<{ label: string; name?: string }> = [];
     if (f.category_id) dims.push({ label: tx.category, name: names && nameOf(names.categories, f.category_id) });
@@ -264,6 +288,7 @@ export class ReportMetaService {
     if (f.q) parts.push(`${tx.search}: ${f.q}`);
     if (f.days) parts.push(`${tx.days}: ${f.days}`);
     if (f.group_by === 'location') parts.push(tx.groupByLocation);
+    if (f.group_by === 'employee') parts.push(tx.groupByEmployee);
     if (f.sort_by && tx.sortKeys[f.sort_by]) {
       parts.push(`${tx.sort}: ${tx.sortKeys[f.sort_by]} ${f.sort_dir === 'desc' ? tx.desc : tx.asc}`);
     }

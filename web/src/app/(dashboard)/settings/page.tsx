@@ -8,6 +8,7 @@ import { ThemePicker } from '@/components/settings/ThemePicker';
 import { OrganizationSettingsCard } from '@/components/settings/OrganizationSettingsCard';
 import { BackupInfoCard } from '@/components/settings/BackupInfoCard';
 import { ReportDesignerCard } from '@/components/settings/ReportDesignerCard';
+import { ReportSignaturesCard } from '@/components/settings/ReportSignaturesCard';
 import { LocationTypeManager } from '@/features/location-types/components/LocationTypeManager';
 import { useI18n } from '@/lib/i18n';
 import { useCan } from '@/lib/auth/session-context';
@@ -24,6 +25,7 @@ export default function SettingsPage() {
           <OrganizationSettingsCard />
           <BackupInfoCard />
           <div className="xl:col-span-2"><ReportDesignerCard /></div>
+          <div className="xl:col-span-2"><ReportSignaturesCard /></div>
         </div>
       )}
       <div className="grid gap-4 xl:grid-cols-2">

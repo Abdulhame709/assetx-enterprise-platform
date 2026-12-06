@@ -181,6 +181,7 @@ export class FieldInventoryPlanController {
         .join('   |   '),
       orientation: meta.orientation,
       signatures: meta.signatures,
+      signatureLabels: meta.signatureLabels,
       userName: meta.userName,
       generatedAt: meta.generatedAt,
       fontSize: meta.fontSize,

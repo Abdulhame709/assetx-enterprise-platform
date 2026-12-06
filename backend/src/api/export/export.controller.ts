@@ -40,6 +40,7 @@ type FilterKey = keyof ReportFilterInput;
 const FILTER_KEYS: Partial<Record<ExportResource, FilterKey[]>> = {
   assets: ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
   'inventory-form': ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
+  'employee-custody': ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'group_by', 'sort_by', 'sort_dir'],
   'asset-locations': ['location_id', 'location_scope'],
   'asset-types': ['location_id', 'status_id'],
   duplicates: ['category_id'],
@@ -145,6 +146,12 @@ export class ExportController {
     return this.stream('inventory-form', q, u, res);
   }
 
+  @Get('employee-custody')
+  @RequirePermission('export.assets')
+  employeeCustody(@Query() q: QueryParams, @CurrentUser() u: RequestUser, @Res() res: Response) {
+    return this.stream('employee-custody', q, u, res);
+  }
+
   @Get('movements')
   @RequirePermission('export.movements')
   movements(@Query() q: QueryParams, @CurrentUser() u: RequestUser, @Res() res: Response) {
@@ -193,6 +200,7 @@ export class ExportController {
         filtersText: meta.filtersText,
         orientation: meta.orientation,
         signatures: meta.signatures,
+        signatureLabels: meta.signatureLabels,
         userName: meta.userName,
         generatedAt: meta.generatedAt,
         rows,
@@ -250,6 +258,11 @@ export class ExportController {
     const sorting = this.parseSorting(str(q.sorting));
     const grouping = this.parseGrouping(str(q.grouping));
     const filters = this.parseFilters(resource, q);
+    // The custody report is always laid out employee by employee.
+    if (resource === 'employee-custody') {
+      filters.group_by = 'employee';
+      if (!filters.sort_by) filters.sort_by = 'employee';
+    }
     const summary = this.parseSummary(q.summary);
     const orientation = this.parseOrientation(str(q.orientation));
     const meta = await this.reportMeta.build({
@@ -280,13 +293,16 @@ export class ExportController {
       // Filtering by type/status/employee: list the assets location by location unless told otherwise.
       if (!filters.sort_by && !(sorting && sorting.length > 0) && this.filtersByOtherThanLocation(filters)) filters.sort_by = 'location';
     }
-    const report = this.buildReportMetadata(columns, sorting, grouping, filters.group_by === 'location');
+    const report = this.buildReportMetadata(columns, sorting, grouping, filters.group_by);
     const options: ExportOptions = {
       limit,
       includeHeaders: true,
       meta,
       ...(profile ? { profile } : {}),
       ...(columns ? { columns } : {}),
+      ...(resource === 'employee-custody'
+        ? { emptyGroupLabel: meta.lang === 'en' ? 'Assets without custody' : 'أصول بدون عهدة' }
+        : {}),
       ...(report || Object.keys(filters).length > 0
         ? { filters: { ...filters, ...(report ? { __report: report } : {}) } }
         : {}),
@@ -380,8 +396,9 @@ export class ExportController {
     }
     const groupBy = str(q.group_by);
     if (groupBy && groupBy !== 'none' && allowed.includes('group_by')) {
-      if (groupBy !== 'location') throw bad();
-      out.group_by = 'location';
+      if (groupBy === 'location') out.group_by = 'location';
+      else if (groupBy === 'employee' && resource === 'employee-custody') out.group_by = 'employee';
+      else throw bad();
     }
     const sortBy = str(q.sort_by);
     if (sortBy && allowed.includes('sort_by')) {
@@ -444,12 +461,18 @@ export class ExportController {
     });
   }
 
-  private buildReportMetadata(columns?: ExportColumn[], sorting?: ReportSort[], grouping?: ReportGroup[], byLocation = false) {
+  private buildReportMetadata(
+    columns?: ExportColumn[],
+    sorting?: ReportSort[],
+    grouping?: ReportGroup[],
+    groupBy?: 'location' | 'employee',
+  ) {
     if (!sorting && !grouping) return undefined;
     const fallback = [...(sorting ?? []).map((s) => s.field), ...(grouping ?? []).flatMap((g) => [g.field, ...(g.valueField ? [g.valueField] : [])])];
     const fields = columns?.map((column) => column.key) ?? [...new Set(fallback)];
-    // The location bands are built from the location column, so it must survive the projection.
-    if (byLocation && !fields.includes('location_name')) fields.push('location_name');
+    // The bands are built from the group column, so it must survive the projection.
+    const groupColumn = groupBy === 'employee' ? 'employee_name' : groupBy === 'location' ? 'location_name' : undefined;
+    if (groupColumn && !fields.includes(groupColumn)) fields.push(groupColumn);
     return {
       columns: fields.map((field) => {
         const column = columns?.find((candidate) => candidate.key === field);
