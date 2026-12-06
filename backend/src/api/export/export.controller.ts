@@ -40,7 +40,7 @@ type FilterKey = keyof ReportFilterInput;
 const FILTER_KEYS: Partial<Record<ExportResource, FilterKey[]>> = {
   assets: ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
   'inventory-form': ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
-  'employee-custody': ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'group_by', 'sort_by', 'sort_dir'],
+  'employee-custody': ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'q', 'group_by', 'sort_by', 'sort_dir'],
   'asset-locations': ['location_id', 'location_scope'],
   'asset-types': ['location_id', 'status_id'],
   duplicates: ['category_id'],
@@ -300,9 +300,6 @@ export class ExportController {
       meta,
       ...(profile ? { profile } : {}),
       ...(columns ? { columns } : {}),
-      ...(resource === 'employee-custody'
-        ? { emptyGroupLabel: meta.lang === 'en' ? 'Assets without custody' : 'أصول بدون عهدة' }
-        : {}),
       ...(report || Object.keys(filters).length > 0
         ? { filters: { ...filters, ...(report ? { __report: report } : {}) } }
         : {}),
@@ -368,8 +365,10 @@ export class ExportController {
     }
     const employee = str(q.employee_id);
     if (employee && allowed.includes('employee_id')) {
-      if (employee === 'none') out.no_employee = true;
-      else if (UUID.test(employee)) out.employee_id = employee;
+      if (employee === 'none') {
+        // "Without a custodian" exists on asset lists, not on the custody report.
+        if (allowed.includes('no_employee')) out.no_employee = true;
+      } else if (UUID.test(employee)) out.employee_id = employee;
       else throw bad();
     }
     const search = str(q.q)?.trim();

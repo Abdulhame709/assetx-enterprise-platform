@@ -25,7 +25,7 @@ import { ExportDataAdapter, ExportRow } from './adapters/export-data.adapter';
 import { ExportMetricsService } from './export-metrics.service';
 import { ReportBuilderService } from '../report-builder.service';
 import { ReportDefinition } from '../../core/entities/report.entity';
-import { insertFlatBands, insertLocationBands, isBlankRow, isEmptyGroupRow, isGroupRow, LOCATION_SEPARATOR, sortByFlatKey, sortByLocation } from '../../core/constants/report-groups';
+import { insertFlatBands, insertLocationBands, isBlankRow, isGroupRow, LOCATION_SEPARATOR, sortByFlatKey, sortByLocation } from '../../core/constants/report-groups';
 import { ADDITIVE_KEYS } from '../../core/constants/export-labels';
 
 /** Row key holding the location's full path ("Main / Sub"). */
@@ -368,8 +368,6 @@ export class ExportPipelineService {
 
   /**
    * Adds the bands and takes the group column out of the table (the band says it).
-   * Stand-in rows that only exist to open a band for an employee with no assets are
-   * dropped here; the band stays with a count of 0.
    */
   private insertBands(
     rows: ExportRow[],
@@ -379,18 +377,12 @@ export class ExportPipelineService {
     const grouped = (spec.flat
       ? insertFlatBands(rows, spec.key, { sums: spec.sums })
       : insertLocationBands(rows, spec.key, { sums: spec.sums })) as ExportRow[];
-    const kept = grouped.filter((row) => !isEmptyGroupRow(row));
-    if (options.emptyGroupLabel) {
-      for (const row of kept) {
-        if (isGroupRow(row) && row.__level === 0 && row.__group === '') row.__group = options.emptyGroupLabel;
-      }
-    }
-    const first = kept.find((row) => !isGroupRow(row));
+    const first = grouped.find((row) => !isGroupRow(row));
     const columns = options.columns && options.columns.length > 0
       ? options.columns
       : Object.keys(first ?? {}).map((key, order) => ({ key, order }));
     options.columns = columns.filter((column) => column.key !== spec.key);
-    return kept;
+    return grouped;
   }
 
   /**
@@ -400,7 +392,7 @@ export class ExportPipelineService {
    */
   private dropColumnsMissingFromRows(rows: ExportRow[], options: ExportOptions): void {
     if (!options.columns || options.columns.length === 0 || rows.length === 0) return;
-    const first = rows.find((row) => !isGroupRow(row) && !isEmptyGroupRow(row));
+    const first = rows.find((row) => !isGroupRow(row));
     if (!first) return;
     const present = new Set(Object.keys(first));
     const kept = options.columns.filter((c) => present.has(c.key));

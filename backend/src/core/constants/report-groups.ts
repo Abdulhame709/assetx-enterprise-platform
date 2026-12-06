@@ -14,9 +14,6 @@ export const LOCATION_SEPARATOR = ' / ';
 /** Row key that identifies a band; detail rows never carry it. */
 export const GROUP_KEY = '__group';
 
-/** Row marker for an employee who has no assets: it opens the band, then is dropped. */
-export const EMPTY_GROUP_KEY = '__emptyGroup';
-
 export interface GroupRow {
   /** name of this level only (not the whole path); '' means "no location" */
   __group: string;
@@ -40,11 +37,6 @@ export function isGroupRow(row: unknown): row is GroupRow {
 /** A blank writing line added after a location's assets (field inventory plans). */
 export function isBlankRow(row: unknown): boolean {
   return !!row && typeof row === 'object' && (row as Record<string, unknown>).__blank === true;
-}
-
-/** A stand-in row that only opens a band (an employee with no assets); never printed. */
-export function isEmptyGroupRow(row: unknown): boolean {
-  return !!row && typeof row === 'object' && (row as Record<string, unknown>)[EMPTY_GROUP_KEY] === true;
 }
 
 function formatSum(key: string, value: number): string {
@@ -112,7 +104,7 @@ export function insertLocationBands(
   const id = (path: string[], depth: number) => path.slice(0, depth).join(LOCATION_SEPARATOR);
   for (const [index, path] of paths.entries()) {
     // Blank writing lines belong to the location but are not assets: never count them in the band.
-    if (isBlankRow(rows[index]) || isEmptyGroupRow(rows[index])) continue;
+    if (isBlankRow(rows[index])) continue;
     if (path.length === 0) counts.set('', (counts.get('') ?? 0) + 1);
     for (let depth = 1; depth <= path.length; depth += 1) {
       const group = id(path, depth);
@@ -195,7 +187,7 @@ export function insertFlatBands(
   const counts = new Map<string, number>();
   const sums = new Map<string, Record<string, number>>();
   for (const row of rows) {
-    if (isBlankRow(row) || isEmptyGroupRow(row)) continue;
+    if (isBlankRow(row)) continue;
     const value = valueOf(row, key);
     counts.set(value, (counts.get(value) ?? 0) + 1);
     if (!options.sums || options.sums.length === 0) continue;

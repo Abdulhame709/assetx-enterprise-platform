@@ -1,7 +1,7 @@
 /**
  * Unit tests — location grouping for printed reports (main → sub → assets).
  */
-import { bandText, detailRows, insertFlatBands, insertLocationBands, isBlankRow, isEmptyGroupRow, isGroupRow, sortByFlatKey, sortByLocation, EMPTY_GROUP_KEY } from '../src/core/constants/report-groups';
+import { bandText, detailRows, insertFlatBands, insertLocationBands, isBlankRow, isGroupRow, sortByFlatKey, sortByLocation } from '../src/core/constants/report-groups';
 
 type Row = Record<string, unknown>;
 const asset = (name: string, location_name: string): Row => ({ name, location_name });
@@ -75,14 +75,6 @@ describe('report employee groups (custody)', () => {
     const bands = out.filter(isGroupRow);
     expect(bands).toHaveLength(1);
     expect(bands[0]).toMatchObject({ __group: 'Ali / Sales', __level: 0, __count: 2 });
-  });
-
-  it('opens a band with count 0 for an employee who has no assets', () => {
-    const empty: Row = { name: '', employee_name: 'Nora', quantity: '', purchase_price: '' };
-    Object.defineProperty(empty, EMPTY_GROUP_KEY, { value: true, enumerable: false });
-    const out = insertFlatBands([asset('a', 'Ali'), empty], 'employee_name');
-    expect(isEmptyGroupRow(empty)).toBe(true);
-    expect(out.filter(isGroupRow).map((band) => [band.__group, band.__count])).toEqual([['Ali', 1], ['Nora', 0]]);
   });
 
   it('totals the additive columns on the employee band', () => {

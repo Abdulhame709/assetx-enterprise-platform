@@ -1615,7 +1615,11 @@ export default function ReportsPage() {
     if (has('scope') && filterForm.location_scope) out.location_scope = filterForm.location_scope;
     if (has('category') && filterForm.category_id) out.category_id = filterForm.category_id;
     if (has('status') && filterForm.status_id) out.status_id = filterForm.status_id;
-    if (has('employee') && filterForm.employee_id) out.employee_id = filterForm.employee_id;
+    if (has('employee') && filterForm.employee_id) {
+      // The custody report only lists employees who actually hold assets.
+      const unassigned = filterForm.employee_id === NO_EMPLOYEE;
+      if (!(unassigned && resource === 'employee-custody')) out.employee_id = filterForm.employee_id;
+    }
     if (has('search') && filterForm.q.trim()) out.q = filterForm.q.trim();
     if (has('sort') && filterForm.sort_by) { out.sort_by = filterForm.sort_by; out.sort_dir = filterForm.sort_dir; }
     const blank = Math.min(Math.max(parseInt(filterForm.blank_rows, 10) || 0, 0), MAX_BLANK_ROWS);
@@ -1760,7 +1764,7 @@ export default function ReportsPage() {
     if (has('scope') && filterForm.location_scope) chips.push(`${t('rc.f.scope')}: ${t(`rc.scope.${filterForm.location_scope}`)}`);
     if (has('category') && filterForm.category_id) chips.push(`${t('rc.f.category')}: ${resourceLabel(filterForm.category_id, categories)}`);
     if (has('status') && filterForm.status_id) chips.push(`${t('rc.f.status')}: ${label(resourceLabel(filterForm.status_id, statuses))}`);
-    if (has('employee') && filterForm.employee_id) {
+    if (has('employee') && filterForm.employee_id && !(filterForm.employee_id === NO_EMPLOYEE && resource === 'employee-custody')) {
       chips.push(`${t('rc.f.employee')}: ${filterForm.employee_id === NO_EMPLOYEE ? t('rc.employee.none') : resourceLabel(filterForm.employee_id, employees)}`);
     }
     if (has('search') && filterForm.q.trim()) chips.push(`${t('rc.f.search')}: ${filterForm.q.trim()}`);
@@ -2220,7 +2224,7 @@ export default function ReportsPage() {
                                 )}
                                 {has('employee') && (
                                   <Field label={t('rc.f.employee')}>
-                                    <SearchableSelect options={[{ value: NO_EMPLOYEE, label: t('rc.employee.none') }, ...employees]} value={filterForm.employee_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('employee_id', value ?? '')} />
+                                    <SearchableSelect options={resource === 'employee-custody' ? employees : [{ value: NO_EMPLOYEE, label: t('rc.employee.none') }, ...employees]} value={filterForm.employee_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('employee_id', value ?? '')} />
                                   </Field>
                                 )}
                                 {has('search') && (

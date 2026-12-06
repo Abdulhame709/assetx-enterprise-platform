@@ -1,15 +1,16 @@
 /**
- * Unit tests — employee custody bands in the export pipeline.
+ * Unit tests — employee custody report.
  *
- * The custody report groups by employee (flat bands), keeps an employee with no
- * assets as a zero-count band, totals quantity and purchase value on the band,
- * and prints assets without a custodian last under their own label.
+ * The custody report groups by employee (flat bands) and totals quantity and
+ * purchase value on each band. Only employees who actually hold assets are
+ * printed: employees with no custody and assets without a custodian are left out.
  */
 import 'reflect-metadata';
+import { EmployeeCustodyExportProvider } from '../src/application/export/providers/employee-custody-export.provider';
 import { ExportPipelineService } from '../src/application/export/export-pipeline.service';
 import { ExportDataAdapter } from '../src/application/export/adapters/export-data.adapter';
 import { ExportOptions } from '../src/core/entities/export.entity';
-import { EMPTY_GROUP_KEY, GroupRow, isGroupRow } from '../src/core/constants/report-groups';
+import { GroupRow, isGroupRow } from '../src/core/constants/report-groups';
 
 type Row = Record<string, unknown>;
 
@@ -24,7 +25,6 @@ function build(rows: Row[]) {
   const options: ExportOptions = {
     includeHeaders: true,
     filters: { group_by: 'employee' },
-    emptyGroupLabel: 'أصول بدون عهدة',
     columns: [
       { key: 'name', order: 0 },
       { key: 'employee_name', order: 1 },
@@ -38,8 +38,37 @@ function build(rows: Row[]) {
   };
 }
 
-const emptyEmployee = (name: string): Row => ({
-  name: '', employee_name: name, quantity: '', purchase_price: '', [EMPTY_GROUP_KEY]: true,
+const employee = {
+  id: 'e1', tenant_id: 't1', name: 'Ali', department: 'IT', job_title: 'Engineer',
+  employee_code: 'E-001', phone: null, email: null, is_active: true,
+  created_at: new Date(0), updated_at: new Date(0),
+};
+
+function buildProvider(rows: Row[]) {
+  const assets = { getData: async () => ({ rows, total: rows.length }) };
+  const employees = { list: async () => [employee] };
+  const db = {
+    queryAsTenant: async () => ({ rows: [{ asset_id: 'a1', custody_date: '2026-01-05T09:30:00.000Z' }] }),
+  };
+  return new EmployeeCustodyExportProvider(assets as never, employees as never, db as never);
+}
+
+describe('employee custody report — data', () => {
+  it('keeps only assets that have a custodian and fills the employee columns', async () => {
+    const provider = buildProvider([
+      { id: 'a1', name: 'laptop', employee_id: 'e1', quantity: 1, purchase_price: 1000 },
+      { id: 'a2', name: 'stray', employee_id: null, quantity: 2, purchase_price: 50 },
+    ]);
+    const { rows, total } = await provider.getData('t1');
+    expect(rows.map((row) => (row as Row).name)).toEqual(['laptop']);
+    expect(total).toBe(1);
+    expect(rows[0]).toMatchObject({
+      employee_code: 'E-001',
+      department: 'IT',
+      job_title: 'Engineer',
+      custody_date: '2026-01-05',
+    });
+  });
 });
 
 describe('export pipeline — employee custody report', () => {
@@ -61,26 +90,6 @@ describe('export pipeline — employee custody report', () => {
     expect(ali?.__sums).toEqual({ quantity: 3, purchase_price: 1250 });
     // The band carries the employee's name, so the column is dropped from the table.
     expect(options.columns?.some((column) => column.key === 'employee_name')).toBe(false);
-  });
-
-  it('keeps an employee with no assets as a zero-count band without a phantom line', async () => {
-    const { run } = build([
-      { name: 'laptop', employee_name: 'Ali', quantity: 1, purchase_price: 1000 },
-      emptyEmployee('Nora'),
-    ]);
-    const { rows } = await run();
-    expect(rows.filter((row) => !isGroupRow(row)).map((row) => row.name)).toEqual(['laptop']);
-    expect(rows.filter(isGroupRow).map((band) => [band.__group, band.__count])).toEqual([['Ali', 1], ['Nora', 0]]);
-  });
-
-  it('prints assets without a custodian last under the configured label', async () => {
-    const { run } = build([
-      { name: 'stray', employee_name: '', quantity: 1, purchase_price: 10 },
-      { name: 'laptop', employee_name: 'Ali', quantity: 1, purchase_price: 1000 },
-    ]);
-    const { rows } = await run();
-    expect(rows.filter(isGroupRow).map((band) => band.__group)).toEqual(['Ali', 'أصول بدون عهدة']);
-    expect(rows[rows.length - 2]).toMatchObject({ __group: 'أصول بدون عهدة', __count: 1 });
   });
 
   it('handles a tenant with no data', async () => {

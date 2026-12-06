@@ -103,8 +103,6 @@ export interface ExportOptions {
   blankRowsByLocation?: Record<string, number>;
   /** field inventory plans: restart row numbering for every selected location */
   renumberByLocation?: boolean;
-  /** report band for rows without a group value (e.g. "أصول بدون عهدة") */
-  emptyGroupLabel?: string;
 }
 
 /** A single ordered export column (key + optional display label). */
