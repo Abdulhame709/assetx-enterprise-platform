@@ -2,10 +2,10 @@
 'use client';
 
 import { intlLocale } from '@/lib/format';
-import { Archive, ArrowDown, ArrowLeftRight, ArrowUp, BrainCircuit, Check, ChevronLeft, CircleCheckBig, ClipboardCheck, ClipboardList, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FileSpreadsheet, FileText, FileType2, FolderOpen, Gauge, Hourglass, LayoutDashboard, Layers3, Link2, ListFilter, MapPin, PackageCheck, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, Star, Table2, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeftRight, ArrowUp, BrainCircuit, Check, ChevronDown, ChevronLeft, CircleCheckBig, ClipboardCheck, ClipboardList, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FileSpreadsheet, FileText, FileType2, FolderOpen, Gauge, Hourglass, LayoutDashboard, Layers3, Link2, ListFilter, MapPin, PackageCheck, Plus, Printer, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Star, Table2, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, Ref } from 'react';
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
 import { ActionMenu, type ActionItem } from '@/components/ui/ActionMenu';
 import { Button } from '@/components/ui/Button';
@@ -57,8 +57,8 @@ const DESIGNER_RESOURCES: AnyReportResource[] = ['assets', 'movements', 'invento
 /** Reports that can be viewed on screen before printing (the server previews these). */
 const PREVIEW_RESOURCES: ReportCenterResource[] = ['assets', 'asset-locations', 'asset-types', 'duplicates', 'inventory-form', ...DATA_QUALITY_RESOURCES];
 
-/** The five working modes of the report workspace. */
-type WorkspaceTab = 'overview' | 'filters' | 'preview' | 'layout' | 'export';
+/** The four working modes of the report workspace (export is a header dropdown). */
+type WorkspaceTab = 'overview' | 'filters' | 'preview' | 'layout';
 
 /** Icon shown next to each report in the workspace list. */
 const REPORT_ICONS: Record<AnyReportResource, LucideIcon> = {
@@ -435,38 +435,55 @@ function WorkspaceKpi({ label, value, meta, icon: Icon, tone, compact = false }:
   );
 }
 
-/** Range control that mirrors the workspace mockup: label, live value badge and slider. */
-function LayoutSlider({ label, value, min, max, step = 1, unit, disabled, hint, onChange }: {
+/** Direct numeric control for the print layout (the preview borders are the primary editor). */
+function NumberControl({ label, value, min, max, unit, disabled, hint, onChange }: {
   label: string;
   value: number;
   min: number;
   max: number;
-  step?: number;
   unit?: string;
   disabled?: boolean;
   hint?: string;
   onChange: (value: number) => void;
 }) {
+  const [draft, setDraft] = useState(String(value));
+  const [editing, setEditing] = useState(false);
+  const shown = editing ? draft : String(value);
+  const clamp = (raw: number) => Math.min(max, Math.max(min, Math.round(raw)));
+  const commit = () => {
+    const parsed = Number(draft);
+    if (!Number.isFinite(parsed)) { setDraft(String(value)); return; }
+    const next = clamp(parsed);
+    setDraft(String(next));
+    if (next !== value) onChange(next);
+  };
   return (
     <div className="rounded-xl border border-line bg-surface p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-semibold text-ink">{label}</p>
-        <span className="rounded-full border border-brand/25 bg-brand-soft px-2 py-0.5 text-[11px] font-semibold tabular-nums text-brand">
-          {value}{unit ? ` ${unit}` : ''}
-        </span>
+        <span className="rounded-full border border-brand/25 bg-brand-soft px-2 py-0.5 text-[10px] font-semibold tabular-nums text-brand">{min}–{max}{unit ? ` ${unit}` : ''}</span>
       </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(Number(event.target.value))}
-        aria-label={label}
-        className="mt-2 h-1.5 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-        style={{ accentColor: 'rgb(var(--ax-primary))' }}
-      />
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          type="number"
+          min={min}
+          max={max}
+          step={1}
+          value={shown}
+          disabled={disabled}
+          dir="ltr"
+          aria-label={label}
+          onChange={(event) => setDraft(event.target.value)}
+          onFocus={() => { setEditing(true); setDraft(String(value)); }}
+          onBlur={() => { setEditing(false); commit(); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') { event.preventDefault(); commit(); event.currentTarget.blur(); }
+            if (event.key === 'Escape') { setDraft(String(value)); setEditing(false); event.currentTarget.blur(); }
+          }}
+          className="h-9 w-24 rounded-lg border border-line bg-surface px-2 text-sm font-semibold text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60"
+        />
+        {unit && <span className="text-xs font-medium text-ink-muted">{unit}</span>}
+      </div>
       {hint && <p className="mt-1 text-[10px] text-ink-faint">{hint}</p>}
     </div>
   );
@@ -553,7 +570,16 @@ function LayoutPaperPreview({ state, layout, orientation, title, loading, onLoad
 }
 
 /** On-screen view of a report: the same columns, filters and location bands as the printed file. */
-function ReportPreviewCard({ state, orientation, onRetry, layout, density, rowQuery }: { state: PreviewState; orientation: ReportOrientation; onRetry: () => void; layout: ReportLayout; density: 'comfortable' | 'compact'; rowQuery: string }) {
+function ReportPreviewCard({ state, orientation, onRetry, layout, density, rowQuery, onLayoutChange, resizable }: {
+  state: PreviewState;
+  orientation: ReportOrientation;
+  onRetry: () => void;
+  layout: ReportLayout;
+  density: 'comfortable' | 'compact';
+  rowQuery: string;
+  onLayoutChange?: (patch: Partial<ReportLayout>) => void;
+  resizable?: boolean;
+}) {
   const { t } = useI18n();
   return (
     <Card aria-live="polite">
@@ -569,14 +595,28 @@ function ReportPreviewCard({ state, orientation, onRetry, layout, density, rowQu
             <Button variant="secondary" size="sm" onClick={onRetry}><RefreshCw className="h-4 w-4" /> {t('common.refresh')}</Button>
           </div>
         )}
-        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} layout={layout} density={density} rowQuery={rowQuery} />}
+        {state.status === 'ready' && <PreviewTable data={state.data} orientation={orientation} layout={layout} density={density} rowQuery={rowQuery} onLayoutChange={onLayoutChange} resizable={resizable} />}
       </CardBody>
     </Card>
   );
 }
 
-function PreviewTable({ data, orientation, layout, density, rowQuery }: { data: ReportPreview; orientation: ReportOrientation; layout: ReportLayout; density: 'comfortable' | 'compact'; rowQuery: string }) {
-  const { t } = useI18n();
+/** Preview table: all columns on one scrollable line; column and row borders resize the saved layout. */
+function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutChange, resizable = false }: {
+  data: ReportPreview;
+  orientation: ReportOrientation;
+  layout: ReportLayout;
+  density: 'comfortable' | 'compact';
+  rowQuery: string;
+  onLayoutChange?: (patch: Partial<ReportLayout>) => void;
+  resizable?: boolean;
+}) {
+  const { t, locale } = useI18n();
+  const tableRef = useRef<HTMLTableElement>(null);
+  const colDragRef = useRef<{ index: number; startX: number; left: number; right: number; width: number } | null>(null);
+  const rowDragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const [draggingColumn, setDraggingColumn] = useState<number | null>(null);
+  const [draggingRow, setDraggingRow] = useState(false);
   const needle = rowQuery.trim().toLowerCase();
   const rows = useMemo(() => {
     if (!needle) return data.rows;
@@ -586,6 +626,10 @@ function PreviewTable({ data, orientation, layout, density, rowQuery }: { data: 
   }, [data.columns, data.rows, needle]);
   const detail = rows.filter((row) => !isBandRow(row)).length;
   const numericColumns = useMemo(() => numericColumnKeys(data), [data]);
+  const columnPercents = useMemo(
+    () => computeLayoutPercents(data.columns.map((column) => column.key), layout.widths),
+    [data.columns, layout.widths],
+  );
   const effectiveOrientation = data.orientation && data.orientation !== 'auto' ? data.orientation : orientation;
   const paperClass = effectiveOrientation === 'portrait'
     ? 'max-w-3xl'
@@ -593,9 +637,72 @@ function PreviewTable({ data, orientation, layout, density, rowQuery }: { data: 
       ? 'max-w-6xl'
       : 'max-w-full';
   const compact = density === 'compact';
-  const rowHeightPx = Math.max(16, Math.round((layout.rowHeight * 4 / 3) * (compact ? 0.72 : 1)));
+  const rowScale = compact ? 0.72 : 1;
+  const rowHeightPx = Math.max(16, Math.round((layout.rowHeight * 4 / 3) * rowScale));
   const fontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(layout.fontSize * (compact ? 0.9 : 1) * 10) / 10));
-  const minTableWidth = Math.max(736, data.columns.length * 110);
+  const minTableWidth = Math.max(
+    736,
+    data.columns.reduce((sum, column) => sum + Math.max(116, Math.min(260, column.label.length * 8 + 40)), 0),
+  );
+  const canResize = resizable && !!onLayoutChange;
+
+  const startColumnDrag = (index: number, event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!canResize || index < 0 || index >= data.columns.length - 1) return;
+    const width = tableRef.current?.getBoundingClientRect().width ?? 0;
+    if (width <= 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    colDragRef.current = { index, startX: event.clientX, left: columnPercents[index] ?? 0, right: columnPercents[index + 1] ?? 0, width };
+    setDraggingColumn(index);
+  };
+
+  const moveColumnDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = colDragRef.current;
+    if (!drag || !onLayoutChange) return;
+    const direction = locale === 'ar' ? -1 : 1;
+    const delta = ((event.clientX - drag.startX) / drag.width) * 100 * direction;
+    const total = drag.left + drag.right;
+    const leftKey = data.columns[drag.index]?.key;
+    const rightKey = data.columns[drag.index + 1]?.key;
+    if (!leftKey || !rightKey) return;
+    let left = Math.min(Math.max(drag.left + delta, MIN_COLUMN_WIDTH), total - MIN_COLUMN_WIDTH);
+    if (left > MAX_COLUMN_WIDTH) left = MAX_COLUMN_WIDTH;
+    if (total - left > MAX_COLUMN_WIDTH) left = total - MAX_COLUMN_WIDTH;
+    const widthLeft = Math.round(left * 10) / 10;
+    const widthRight = Math.round((total - widthLeft) * 10) / 10;
+    onLayoutChange({ widths: { [leftKey]: widthLeft, [rightKey]: widthRight } });
+  };
+
+  const endColumnDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    colDragRef.current = null;
+    setDraggingColumn(null);
+  };
+
+  const startRowDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!canResize) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    rowDragRef.current = { startY: event.clientY, startHeight: layout.rowHeight };
+    setDraggingRow(true);
+  };
+
+  const moveRowDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = rowDragRef.current;
+    if (!drag || !onLayoutChange) return;
+    const deltaPoints = ((event.clientY - drag.startY) * 3 / 4) / rowScale;
+    const next = Math.min(MAX_ROW_HEIGHT_POINTS, Math.max(MIN_ROW_HEIGHT_POINTS, Math.round(drag.startHeight + deltaPoints)));
+    onLayoutChange({ rowHeight: next });
+  };
+
+  const endRowDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    rowDragRef.current = null;
+    setDraggingRow(false);
+  };
+
   if (rows.length === 0) return <p className="rounded-lg bg-surface-muted/50 px-3 py-4 text-sm text-ink-muted">{t('rc.empty')}</p>;
   return (
     <>
@@ -605,16 +712,37 @@ function PreviewTable({ data, orientation, layout, density, rowQuery }: { data: 
           {t('module.reportsOrientation')}: <bdi className="font-medium text-ink">{t(`module.reportsOrientation.${effectiveOrientation}`)}</bdi>
         </span>
       </div>
-      <div className={`mx-auto w-full ${paperClass} max-h-[32rem] overflow-auto rounded-lg border border-line bg-surface`}>
-        <table className="w-full min-w-[46rem] table-fixed border-collapse [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line" style={{ fontSize: `${fontSize}pt`, minWidth: minTableWidth }}>
+      <div className={cn('mx-auto w-full overflow-auto rounded-lg border border-line bg-surface', paperClass, 'max-h-[32rem]', (draggingColumn !== null || draggingRow) && 'select-none')}>
+        <table ref={tableRef} className="w-full table-fixed border-collapse [&_td]:border [&_td]:border-line [&_th]:border [&_th]:border-line" style={{ fontSize: `${fontSize}pt`, minWidth: minTableWidth }}>
           <caption className="sr-only">{data.title}</caption>
           <colgroup>
-            {data.columns.map((column) => (
-              <col key={column.key} style={layout.widths[column.key] ? { width: `${layout.widths[column.key]}%` } : undefined} />
+            {data.columns.map((column, index) => (
+              <col key={column.key} style={{ width: `${columnPercents[index] ?? 0}%` }} />
             ))}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-surface-muted text-ink-muted shadow-[inset_0_-1px_0_rgb(0_0_0/0.1)]">
-            <tr>{data.columns.map((column) => <th key={column.key} scope="col" className={`whitespace-normal break-words px-3 py-2 font-semibold ${numericColumns.has(column.key) ? 'text-end' : 'text-start'}`}>{column.label}</th>)}</tr>
+            <tr>
+              {data.columns.map((column, index) => (
+                <th key={column.key} scope="col" className={cn('relative whitespace-nowrap px-3 py-2 font-semibold', numericColumns.has(column.key) ? 'text-end' : 'text-start')} title={column.label}>
+                  {column.label}
+                  {canResize && index < data.columns.length - 1 && (
+                    <button
+                      type="button"
+                      role="separator"
+                      aria-orientation="vertical"
+                      tabIndex={-1}
+                      aria-label={`${column.label} — ${t('module.reportsLiveColumnDrag')}`}
+                      className={cn('absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none transition-colors', draggingColumn === index ? 'bg-brand/45' : 'hover:bg-brand/25')}
+                      style={{ insetInlineEnd: -5 }}
+                      onPointerDown={(event) => startColumnDrag(index, event)}
+                      onPointerMove={moveColumnDrag}
+                      onPointerUp={endColumnDrag}
+                      onPointerCancel={endColumnDrag}
+                    />
+                  )}
+                </th>
+              ))}
+            </tr>
           </thead>
           <tbody>
             {rows.map((row, index) => isBandRow(row) ? (
@@ -625,12 +753,34 @@ function PreviewTable({ data, orientation, layout, density, rowQuery }: { data: 
               </tr>
             ) : (
               <tr key={index} className="transition-colors hover:bg-surface-muted/50" style={{ height: rowHeightPx }}>
-                {data.columns.map((column) => <PreviewCell key={column.key} value={row[column.key]} numeric={numericColumns.has(column.key)} rowHeight={rowHeightPx} compact={compact} />)}
+                {data.columns.map((column) => (
+                  <PreviewCell
+                    key={column.key}
+                    value={row[column.key]}
+                    numeric={numericColumns.has(column.key)}
+                    rowHeight={rowHeightPx}
+                    compact={compact}
+                    handle={canResize ? (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={t('module.reportsLiveRowDrag')}
+                        title={t('module.reportsLiveRowDrag')}
+                        className={cn('absolute inset-x-0 -bottom-1 z-10 h-2 cursor-row-resize touch-none transition-colors', draggingRow ? 'bg-brand/35' : 'hover:bg-brand/25')}
+                        onPointerDown={startRowDrag}
+                        onPointerMove={moveRowDrag}
+                        onPointerUp={endRowDrag}
+                        onPointerCancel={endRowDrag}
+                      />
+                    ) : undefined}
+                  />
+                ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <p className="rounded-lg border border-dashed border-brand/25 bg-brand-soft/20 px-2.5 py-1.5 text-[11px] leading-5 text-ink-muted">{t('module.reportsPreviewScrollTip')}</p>
       {data.signatures && <PreviewSignatures data={data} />}
       {data.truncated && <p className="text-xs text-warning">{t('rc.truncated')}</p>}
     </>
@@ -666,11 +816,11 @@ function numericColumnKeys(data: ReportPreview): Set<string> {
 }
 
 /** Numbers align to the column end with equal-width digits; mixed Arabic/Latin text (codes, names) isolates its own direction. */
-function PreviewCell({ value, numeric, rowHeight, compact }: { value: unknown; numeric: boolean; rowHeight: number; compact: boolean }) {
-  const cellClass = `whitespace-normal break-words ${compact ? 'px-2 py-0.5' : 'px-3 py-1.5'}`;
-  if (isEmptyCell(value)) return <td className={`${cellClass} text-ink-faint`} style={{ height: rowHeight }}>-</td>;
-  if (numeric) return <td className={`${cellClass} text-end tabular-nums text-ink`} style={{ height: rowHeight }}>{String(value)}</td>;
-  return <td className={`${cellClass} text-ink`} style={{ height: rowHeight }}><bdi dir="auto" className="line-clamp-2" title={String(value)}>{String(value)}</bdi></td>;
+function PreviewCell({ value, numeric, rowHeight, compact, handle }: { value: unknown; numeric: boolean; rowHeight: number; compact: boolean; handle?: ReactNode }) {
+  const cellClass = `relative whitespace-nowrap ${compact ? 'px-2 py-0.5' : 'px-3 py-1.5'}`;
+  if (isEmptyCell(value)) return <td className={`${cellClass} text-ink-faint`} style={{ height: rowHeight }}>{handle}-</td>;
+  if (numeric) return <td className={`${cellClass} text-end tabular-nums text-ink`} style={{ height: rowHeight }}>{handle}{String(value)}</td>;
+  return <td className={`${cellClass} text-ink`} style={{ height: rowHeight }}>{handle}<bdi dir="auto" title={String(value)}>{String(value)}</bdi></td>;
 }
 
 /** On-screen copy of the printed signature strip and footer. */
@@ -698,146 +848,332 @@ function PreviewSignatures({ data }: { data: ReportPreview }) {
   );
 }
 
-interface ReportRailProps {
+/** Location behavior: summary, explicit grouping toggle and a read-only inclusion tree. */
+function LocationBehaviorCard({ locations, fromId, toId, group, groupDisabled, groupDescription, onGroupChange, onClear }: {
+  locations: SelectOption[];
+  fromId: string;
+  toId: string;
+  group: boolean;
+  groupDisabled?: boolean;
+  groupDescription?: string;
+  onGroupChange: (next: boolean) => void;
+  onClear: () => void;
+}) {
+  const { t } = useI18n();
+  const labelOf = (id: string) => locations.find((item) => item.value === id)?.label ?? '';
+  const fromLabel = fromId ? labelOf(fromId) : '';
+  const toLabel = toId ? labelOf(toId) : '';
+  const activeId = fromId || toId;
+  const activePath = activeId ? labelOf(activeId) : '';
+  const selectedPaths = [fromLabel, toLabel].filter(Boolean);
+  const summary = fromLabel && toLabel && fromLabel !== toLabel
+    ? t('module.reportsLocationRange').replace('{a}', fromLabel).replace('{b}', toLabel)
+    : fromLabel || t('module.reportsLocationNone');
+
+  const nodes = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; depth: number; id?: string }>();
+    for (const option of locations) {
+      const parts = option.label.split(' / ').filter(Boolean);
+      let path = '';
+      parts.forEach((part, index) => {
+        path = path ? `${path} / ${part}` : part;
+        if (!map.has(path)) map.set(path, { key: path, label: part, depth: index, id: index === parts.length - 1 ? option.value : undefined });
+      });
+    }
+    return [...map.values()];
+  }, [locations]);
+
+  const inSelectedBranch = (path: string) => selectedPaths.some((label) => path === label || path.startsWith(`${label} / `));
+
+  return (
+    <Card>
+      <CardHeader title={t('module.reportsLocationBehavior')} subtitle={t('module.reportsLocationBehaviorHint')} actions={<MapPin className="h-4 w-4 text-brand" aria-hidden="true" />} />
+      <CardBody className="space-y-3">
+        <div className="flex items-start gap-2.5 rounded-xl border border-brand/20 bg-brand-soft/25 p-2.5">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-surface text-brand shadow-sm"><MapPin className="h-3.5 w-3.5" aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <p className="break-words text-xs font-semibold text-ink">{summary}</p>
+            <p className="mt-0.5 text-[10px] leading-4 text-ink-muted">{group ? t('module.reportsLocationPlusSubs') : t('module.reportsLocationSame')}</p>
+          </div>
+        </div>
+
+        <Switch
+          checked={group}
+          disabled={groupDisabled}
+          onChange={onGroupChange}
+          label={t('rc.f.groupByLocation')}
+          description={groupDescription ?? t('module.reportsLocationGroupHint')}
+        />
+
+        {activeId && (
+          <Button variant="ghost" size="sm" onClick={onClear}>
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> {t('module.reportsLocationReset')}
+          </Button>
+        )}
+
+        {locations.length > 0 && (
+          <div className="border-t border-dashed border-line pt-2.5">
+            <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold uppercase tracking-wide text-ink-faint">
+              <span>{t('module.reportsLocationTree')}</span>
+              <span>{t('module.reportsLocationTreeCount').replace('{count}', String(locations.length))}</span>
+            </div>
+            <ul className="mt-1.5 max-h-56 space-y-0.5 overflow-y-auto pe-1">
+              {nodes.map((node) => {
+                const selected = node.id === activeId || (!!activePath && node.key === activePath);
+                const included = !selected && group && !!activePath && inSelectedBranch(node.key);
+                return (
+                  <li
+                    key={node.key}
+                    className={cn('flex items-center gap-1.5 rounded px-1 py-0.5 text-[10.5px]', selected ? 'bg-brand-soft font-semibold text-brand' : included ? 'text-brand/80' : 'text-ink-muted')}
+                    style={{ paddingInlineStart: `${0.25 + node.depth * 0.75}rem` }}
+                  >
+                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', selected ? 'bg-brand' : included ? 'bg-brand/40 ring-1 ring-brand/40' : 'bg-line')} aria-hidden="true" />
+                    <span className="truncate" title={node.key}>{node.label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] text-ink-faint">
+              <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />{t('module.reportsLocationSelected')}</span>
+              <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-brand/40 ring-1 ring-brand/40" aria-hidden="true" />{t('module.reportsLocationIncluded')}</span>
+              <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-line" aria-hidden="true" />{t('module.reportsLocationExcluded')}</span>
+            </div>
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+interface ReportPickerProps {
   items: Array<{ resource: AnyReportResource; permission: PermissionKey; labelKey: string; descriptionKey: string }>;
   selected: AnyReportResource;
   counts: Partial<Record<AnyReportResource, number>>;
   favorites: AnyReportResource[];
   onSelect: (resource: AnyReportResource) => void;
-  stickyTop?: number;
-  maxHeight?: number;
-  railRef?: Ref<HTMLElement>;
+  onToggleFavorite: (resource: AnyReportResource) => void;
 }
 
-/** The report list sits immediately beside the app sidebar, before the five workspace tabs. */
-function ReportRail({ items, selected, counts, favorites, onSelect, stickyTop, maxHeight, railRef }: ReportRailProps) {
+/** Report list at the top of the workspace: group chips + a searchable report dropdown. */
+function ReportPicker({ items, selected, counts, favorites, onSelect, onToggleFavorite }: ReportPickerProps) {
   const { t, locale } = useI18n();
   const [query, setQuery] = useState('');
+  const [group, setGroup] = useState<'all' | 'favorites' | string>('all');
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const activeRef = useRef<HTMLButtonElement>(null);
   const needle = query.trim().toLowerCase();
+  const selectedItem = items.find((item) => item.resource === selected) ?? null;
+  const SelectedIcon = selectedItem ? REPORT_ICONS[selectedItem.resource] : FileText;
+  const selectedCount = selectedItem ? counts[selectedItem.resource] : undefined;
 
   useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
       if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         searchRef.current?.focus();
+        setOpen(true);
       }
       if (event.key === 'Escape' && document.activeElement === searchRef.current) {
         setQuery('');
         searchRef.current?.blur();
+        setOpen(false);
       }
     };
+    document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
-  useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  }, [selected]);
-
-  const matches = (item: ReportRailProps['items'][number]) => !needle
+  const matches = (item: ReportPickerProps['items'][number]) => !needle
     || t(item.labelKey).toLowerCase().includes(needle)
     || t(item.descriptionKey).toLowerCase().includes(needle);
-  const favoriteItems = favorites.flatMap((resource) => {
-    const item = items.find((entry) => entry.resource === resource);
-    return item && matches(item) ? [item] : [];
-  });
-  const groups = REPORT_GROUPS
-    .map((group) => ({
-      ...group,
-      items: group.resources.flatMap((resource) => {
-        if (favorites.includes(resource)) return [];
-        const item = items.find((entry) => entry.resource === resource);
+  const groupEntries = REPORT_GROUPS.map((entry) => ({
+    ...entry,
+    all: entry.resources
+      .flatMap((resource) => {
+        const item = items.find((candidate) => candidate.resource === resource);
+        return item ? [item] : [];
+      }),
+    items: entry.resources
+      .flatMap((resource) => {
+        const item = items.find((candidate) => candidate.resource === resource);
         return item && matches(item) ? [item] : [];
       }),
-    }))
-    .filter((group) => group.items.length > 0);
-  const visibleCount = favoriteItems.length + groups.reduce((sum, group) => sum + group.items.length, 0);
+  })).filter((entry) => entry.all.length > 0);
+  const favoriteItems = items.filter((item) => favorites.includes(item.resource));
+  const visibleGroups = groupEntries.flatMap((entry) => {
+    if (group !== 'all' && group !== entry.key) return [];
+    return entry.items.length > 0 ? [{ ...entry, pinned: false }] : [];
+  });
+  if (group === 'all' || group === 'favorites') {
+    const pinned = favoriteItems.filter(matches);
+    if (pinned.length > 0) visibleGroups.unshift({ key: 'favorites', labelKey: 'module.reportsRailFavorites', resources: [], all: [], items: pinned, pinned: true });
+  }
+  const visibleCount = visibleGroups.reduce((sum, entry) => sum + entry.items.length, 0);
+  const groupCount = (key: string) => key === 'favorites' ? favoriteItems.length : groupEntries.find((entry) => entry.key === key)?.all.length ?? 0;
 
-  const renderItem = (item: ReportRailProps['items'][number], pinned = false) => {
-    const Icon = REPORT_ICONS[item.resource];
-    const count = counts[item.resource];
-    const active = item.resource === selected;
-    return (
-      <button
-        key={item.resource}
-        ref={active ? activeRef : undefined}
-        type="button"
-        onClick={() => onSelect(item.resource)}
-        aria-pressed={active}
-        className={cn(
-          'relative flex w-28 shrink-0 snap-start flex-col items-center gap-0.5 rounded-lg border px-1 py-1 text-center transition-colors lg:w-full lg:flex-row lg:items-center lg:gap-1 lg:rounded-md lg:px-1.5 lg:py-0.5 lg:text-start',
-          active ? 'border-brand/40 bg-brand-soft/55 shadow-sm' : 'border-transparent hover:border-line hover:bg-surface-muted/60',
-        )}
-      >
-        <span className={cn('grid h-6 w-6 shrink-0 place-items-center rounded-md lg:h-5 lg:w-5 lg:rounded', active ? 'bg-surface text-brand shadow-sm' : 'bg-surface-muted text-ink-muted')}>
-          <Icon className="h-3 w-3 lg:h-2.5 lg:w-2.5" aria-hidden="true" />
-        </span>
-        <span className="min-w-0 lg:flex-1">
-          <span className={cn('flex items-center justify-center gap-0.5 text-[9px] font-semibold lg:justify-start lg:text-[10.5px]', active ? 'text-brand' : 'text-ink')}>
-            <span className="max-w-[4rem] truncate lg:max-w-none">{t(item.labelKey)}</span>
-            {pinned && <Star className="h-2.5 w-2.5 shrink-0 fill-current text-brand" aria-hidden="true" />}
-          </span>
-          <span className="hidden truncate text-[8.5px] font-normal text-ink-faint lg:block">{t(item.descriptionKey)}</span>
-        </span>
-        {count !== undefined && count > 0 && (
-          <span className={cn('absolute end-1 top-1 rounded-full px-1 py-0.5 text-[8px] font-semibold tabular-nums lg:static', active ? 'bg-brand/10 text-brand' : 'bg-warning/10 text-warning')}>
-            {count.toLocaleString(intlLocale(locale))}
-          </span>
-        )}
-      </button>
-    );
+  const choose = (resource: AnyReportResource) => {
+    onSelect(resource);
+    setOpen(false);
+    setQuery('');
   };
 
   return (
-    <aside ref={railRef} className="print-hide sticky z-20 min-w-0" style={stickyTop ? { top: stickyTop } : undefined} aria-label={t('module.reportsRailTitle')}>
-      <div className="rounded-2xl border border-line bg-surface shadow-card lg:max-h-full lg:overflow-y-auto" style={maxHeight ? { maxHeight } : undefined}>
-        <div className="flex items-center justify-between gap-2 px-3 pt-3">
-          <h2 className="text-sm font-semibold text-ink">{t('module.reportsRailTitle')}</h2>
-          <span className="text-[10px] font-medium text-ink-faint">{t('module.reportsCount').replace('{count}', String(items.length))}</span>
-        </div>
-        <div className="px-3 pb-2 pt-2">
-          <div className="relative">
+    <section ref={rootRef} className="print-hide relative z-40" aria-label={t('module.reportsPickerTitle')}>
+      <div className="rounded-2xl border border-line bg-surface p-3 shadow-card">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><FileText className="h-4 w-4" aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-ink-faint">{t('module.reportsPickerKicker')}</p>
+              <p className="mt-0.5 truncate text-[13px] font-bold text-ink">{t('module.reportsPickerTitle')}</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            aria-expanded={open}
+            aria-haspopup="dialog"
+            className="flex h-9 min-w-[13rem] max-w-[26rem] flex-1 basis-64 items-center gap-2.5 rounded-xl border border-brand/30 bg-brand-soft/25 px-3 text-start transition-colors hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+          >
+            <SelectedIcon className="h-[18px] w-[18px] shrink-0 text-brand" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{selectedItem ? t(selectedItem.labelKey) : '—'}</span>
+            {selectedCount !== undefined && selectedCount > 0 && (
+              <span className="shrink-0 whitespace-nowrap text-[10px] text-ink-muted">{t('module.reportsHeaderMetaRecords').replace('{count}', selectedCount.toLocaleString(intlLocale(locale)))}</span>
+            )}
+            <ChevronDown className={cn('h-4 w-4 shrink-0 text-ink-faint transition-transform', open && 'rotate-180')} aria-hidden="true" />
+          </button>
+
+          <div className="relative min-w-[10rem] flex-1 basis-44">
             <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
             <input
               ref={searchRef}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+              onFocus={() => setOpen(true)}
               placeholder={t('module.reportsRailSearch')}
               aria-label={t('module.reportsRailSearch')}
               className="h-9 w-full rounded-lg border border-line bg-surface-muted/50 ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
             />
-            <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface px-1 text-[9px] font-medium text-ink-faint lg:block">/</kbd>
+            <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface px-1 text-[9px] font-medium text-ink-faint sm:block">/</kbd>
+          </div>
+
+          <span className="shrink-0 rounded-full border border-line bg-surface-muted px-2.5 py-1 text-[10px] font-semibold text-ink-muted">
+            {t('module.reportsPickerCount').replace('{count}', String(items.length)).replace('{groups}', String(groupEntries.length))}
+          </span>
+        </div>
+
+        <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto border-t border-dashed border-line pt-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label={t('module.reportsPickerGroups')}>
+          <span className="me-0.5 shrink-0 text-[9.5px] font-extrabold uppercase tracking-[0.08em] text-ink-faint">{t('module.reportsPickerGroups')}</span>
+          <button
+            type="button"
+            onClick={() => { setGroup('all'); setOpen(true); }}
+            aria-pressed={group === 'all'}
+            className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === 'all' ? 'border-brand bg-brand text-white shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
+          >
+            {t('module.reportsPickerAll')}
+            <span className={cn('rounded-full px-1 text-[9px] font-bold', group === 'all' ? 'bg-white/20' : 'bg-surface-muted')}>{items.length}</span>
+          </button>
+          {groupEntries.map((entry) => (
+            <button
+              key={entry.key}
+              type="button"
+              onClick={() => { setGroup(entry.key); setOpen(true); }}
+              aria-pressed={group === entry.key}
+              className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === entry.key ? 'border-brand bg-brand text-white shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
+            >
+              {t(entry.labelKey)}
+              <span className={cn('rounded-full px-1 text-[9px] font-bold', group === entry.key ? 'bg-white/20' : 'bg-surface-muted')}>{groupCount(entry.key)}</span>
+            </button>
+          ))}
+          {favoriteItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { setGroup('favorites'); setOpen(true); }}
+              aria-pressed={group === 'favorites'}
+              className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === 'favorites' ? 'border-brand bg-brand text-white shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
+            >
+              <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+              {t('module.reportsRailFavorites')}
+              <span className={cn('rounded-full px-1 text-[9px] font-bold', group === 'favorites' ? 'bg-white/20' : 'bg-surface-muted')}>{favoriteItems.length}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {open && (
+        <div role="dialog" aria-label={t('module.reportsPickerChoose')} className="absolute inset-x-0 top-[calc(100%+0.4rem)] z-40 overflow-hidden rounded-2xl border border-line bg-surface shadow-pop">
+          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface px-3.5 py-2.5">
+            <b className="text-xs font-semibold text-ink">{t('module.reportsPickerChoose')}</b>
+            <span className="text-[10px] text-ink-muted">{t('module.reportsPickerMenuCount').replace('{count}', String(visibleCount))}</span>
+          </div>
+          <div className="max-h-[min(58vh,26rem)] overflow-y-auto p-2">
+            {visibleCount === 0 ? (
+              <p className="px-3 py-8 text-center text-xs text-ink-muted">{t('module.reportsRailEmpty')}</p>
+            ) : visibleGroups.map((entry) => (
+              <div key={entry.key} className="border-t border-line/70 py-1 first:border-t-0 first:pt-0">
+                <p className="flex items-center gap-1.5 px-1.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.12em] text-ink-faint">
+                  <span className={cn('h-3 w-0.5 rounded-full', entry.pinned ? 'bg-brand' : 'bg-brand/70')} aria-hidden="true" />
+                  {t(entry.labelKey)}
+                  <span className="ms-auto text-[9px] font-semibold normal-case tracking-normal text-ink-muted">{entry.items.length}</span>
+                </p>
+                <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+                  {entry.items.map((item) => {
+                    const Icon = REPORT_ICONS[item.resource];
+                    const count = counts[item.resource];
+                    const active = item.resource === selected;
+                    const pinned = favorites.includes(item.resource);
+                    return (
+                      <div key={item.resource} className={cn('flex min-w-0 items-center gap-1 rounded-lg border transition-colors', active ? 'border-brand/35 bg-brand-soft' : 'border-transparent hover:border-brand/20 hover:bg-brand-soft/30')}>
+                        <button
+                          type="button"
+                          onClick={() => choose(item.resource)}
+                          aria-pressed={active}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+                        >
+                          <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-lg', active ? 'bg-brand text-white shadow-sm' : 'bg-surface-muted text-ink-muted')}>
+                            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className={cn('block truncate text-[11.5px] font-semibold', active ? 'text-brand' : 'text-ink')}>{t(item.labelKey)}</span>
+                            <span className="mt-0.5 block truncate text-[9px] text-ink-muted">{t(item.descriptionKey)}</span>
+                          </span>
+                          {count !== undefined && count > 0 && (
+                            <span className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[8.5px] font-bold tabular-nums', active ? 'bg-brand/10 text-brand' : 'bg-surface-muted text-ink-muted')}>
+                              {count.toLocaleString(intlLocale(locale))}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onToggleFavorite(item.resource)}
+                          aria-pressed={pinned}
+                          aria-label={pinned ? t('module.reportsHeaderUnfavorite') : t('module.reportsHeaderFavorite')}
+                          title={pinned ? t('module.reportsHeaderUnfavorite') : t('module.reportsHeaderFavorite')}
+                          className={cn('me-1 grid h-6 w-6 shrink-0 place-items-center rounded-md transition-colors hover:bg-brand-soft', pinned ? 'text-brand' : 'text-ink-faint')}
+                        >
+                          <Star className={cn('h-3 w-3', pinned && 'fill-current')} aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-        <div className="flex snap-x gap-1.5 overflow-x-auto px-2 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:block lg:space-y-3 lg:overflow-visible lg:px-2 lg:pb-3">
-          {favoriteItems.length > 0 && (
-            <div className="min-w-0 shrink-0 lg:shrink">
-              <p className="mb-1 hidden items-center gap-1 px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint lg:flex">
-                <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                {t('module.reportsRailFavorites')}
-              </p>
-              <div className="flex gap-1.5 lg:block lg:space-y-1">
-                {favoriteItems.map((item) => renderItem(item, true))}
-              </div>
-            </div>
-          )}
-          {groups.map((group) => (
-            <div key={group.key} className="min-w-0 shrink-0 lg:shrink">
-              <p className="mb-1 hidden px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint lg:block">{t(group.labelKey)}</p>
-              <div className="flex gap-1.5 lg:block lg:space-y-1">
-                {group.items.map((item) => renderItem(item))}
-              </div>
-            </div>
-          ))}
-          {visibleCount === 0 && <p className="px-1 py-3 text-xs text-ink-muted">{t('module.reportsRailEmpty')}</p>}
-        </div>
-        <p className="mx-3 mb-3 mt-0 hidden border-t border-line pt-2 text-[10px] leading-5 text-ink-faint lg:block">{t('module.reportsRailHint')}</p>
-      </div>
-    </aside>
+      )}
+    </section>
   );
 }
 
@@ -865,7 +1201,7 @@ export default function ReportsPage() {
   const [templateSaving, setTemplateSaving] = useState(false);
   const [templateDeleting, setTemplateDeleting] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
-  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [aiSummary, setAiSummary] = useState<ReportAiSummary | null>(null);
   const [aiGenerating, setAiGenerating] = useState(false);
@@ -880,18 +1216,17 @@ export default function ReportsPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [mountedAt, setMountedAt] = useState('');
   const headerRef = useRef<HTMLElement>(null);
-  const railRef = useRef<HTMLElement>(null);
-  const [railHeight, setRailHeight] = useState(0);
-  const [railMaxHeight, setRailMaxHeight] = useState<number>();
-  const [headerBottom, setHeaderBottom] = useState(0);
-  const [wideLayout, setWideLayout] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
   // Capture the incoming deep link before any effect can rewrite the hash.
-  const [initialDeepLink] = useState<{ report: string | null; tab: WorkspaceTab | null }>(() => {
-    if (typeof window === 'undefined') return { report: null, tab: null };
+  const [initialDeepLink] = useState<{ report: string | null; tab: WorkspaceTab | null; exportMenu: boolean }>(() => {
+    if (typeof window === 'undefined') return { report: null, tab: null, exportMenu: false };
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const rawTab = params.get('tab');
-    const tab: WorkspaceTab | null = rawTab === 'overview' || rawTab === 'filters' || rawTab === 'preview' || rawTab === 'layout' || rawTab === 'export' ? rawTab : null;
-    return { report: params.get('report'), tab };
+    // Old links used tab=export; the Export page is now a download dropdown.
+    const tab: WorkspaceTab | null = rawTab === 'export'
+      ? 'preview'
+      : rawTab === 'overview' || rawTab === 'filters' || rawTab === 'preview' || rawTab === 'layout' ? rawTab : null;
+    return { report: params.get('report'), tab, exportMenu: rawTab === 'export' };
   });
   const [deepLinkReady, setDeepLinkReady] = useState(false);
   /** Saved Report Designer values (column widths, row height, font size) for every report. */
@@ -956,42 +1291,22 @@ export default function ReportsPage() {
     setLastUpdatedAt(new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit' }).format(new Date()));
   }, [locale, preview, state.data, state.status]);
 
+  // Close the header export menu on outside click or Escape.
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const query = window.matchMedia('(min-width: 1024px)');
-    const sync = () => setWideLayout(query.matches);
-    sync();
-    query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
-  }, []);
-
-  useEffect(() => {
-    const element = headerRef.current;
-    if (!element) return undefined;
-    const measure = () => {
-      const main = element.closest('main');
-      const mainRect = main ? main.getBoundingClientRect() : null;
-      const paddingTop = main ? Number.parseFloat(getComputedStyle(main).paddingTop) || 0 : 0;
-      const cssTop = Number.parseFloat(getComputedStyle(element).top) || 0;
-      const bottom = Math.round(cssTop + element.offsetHeight);
-      setHeaderBottom(bottom);
-      setRailHeight(railRef.current?.offsetHeight ?? 0);
-      if (mainRect && typeof window !== 'undefined') {
-        const pinnedTop = mainRect.top + paddingTop + bottom + 8;
-        setRailMaxHeight(Math.max(240, Math.round(window.innerHeight - pinnedTop - 8)));
-      }
+    if (!exportMenuOpen) return undefined;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!exportMenuRef.current?.contains(event.target as Node)) setExportMenuOpen(false);
     };
-    measure();
-    window.addEventListener('resize', measure);
-    if (typeof ResizeObserver === 'undefined') return () => window.removeEventListener('resize', measure);
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    if (railRef.current) observer.observe(railRef.current);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setExportMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [selectedResource, railCollapsed]);
+  }, [exportMenuOpen]);
 
   const toggleFavorite = (value: AnyReportResource) => {
     setFavorites((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
@@ -1012,6 +1327,7 @@ export default function ReportsPage() {
     if (deepLinkReady || availableResources.length === 0) return;
     if (initialDeepLink.report && availableResources.some((item) => item.resource === initialDeepLink.report)) setResource(initialDeepLink.report as AnyReportResource);
     if (initialDeepLink.tab) setActiveTab(initialDeepLink.tab);
+    if (initialDeepLink.exportMenu) setExportMenuOpen(true);
     setDeepLinkReady(true);
   }, [availableResources, deepLinkReady, initialDeepLink]);
 
@@ -1375,9 +1691,11 @@ export default function ReportsPage() {
     const from = filterForm.location_from_id;
     const to = filterForm.location_to_id;
     if (has('range') && (from || to)) {
-      // One endpoint chosen means "that location only"; both mean the inclusive range.
+      // One endpoint means that exact location; both mean the inclusive range.
+      // Descendants are added only by the explicit grouping toggle.
       out.location_from_id = from || to;
       out.location_to_id = to || from;
+      out.include_sub_locations = groupByLocation;
     } else if (has('location') && filterForm.location_id) {
       out.location_id = filterForm.location_id;
     }
@@ -1438,6 +1756,16 @@ export default function ReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, resource, preview.status]);
 
+  // The preview title and column labels are printed by the backend in the
+  // selected language, so an open preview must be fetched again when it changes.
+  const previewLocaleRef = useRef(locale);
+  useEffect(() => {
+    if (previewLocaleRef.current === locale) return;
+    previewLocaleRef.current = locale;
+    if (preview.status === 'ready') void viewReport(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale]);
+
   /** Selecting another report keeps the current tab when it still makes sense. */
   const changeTab = (next: WorkspaceTab) => {
     setActiveTab(next);
@@ -1479,16 +1807,19 @@ export default function ReportsPage() {
     }
   };
 
-  const download = async () => {
+  /** The header dropdown passes the chosen format; the saved layout is applied to every file. */
+  const download = async (nextFormat: ReportFormat = format) => {
     if (!selectedResource) return;
     const parsedLimit = Number(limit);
     if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100000) {
       toast.error(t('module.reportsExportFailed'), t('module.reportsLimitInvalid'));
       return;
     }
+    setFormat(nextFormat);
+    setExportMenuOpen(false);
     setExporting(true);
     try {
-      await downloadReportExport({ resource: selectedResource.resource, format, limit: parsedLimit, filters: buildFilters(), ...buildDefinition(), orientation, ...liveLayout, summary: format === 'pdf' && aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
+      await downloadReportExport({ resource: selectedResource.resource, format: nextFormat, limit: parsedLimit, filters: buildFilters(), ...buildDefinition(), orientation, ...liveLayout, summary: nextFormat === 'pdf' && aiSummary ? aiSummary.summary.slice(0, 2000) : undefined });
       toast.success(t('module.reportsExportReady'), t('module.reportsExportMessage'));
     } catch (error) {
       toast.error(t('module.reportsExportFailed'), humanError(error));
@@ -1548,19 +1879,6 @@ export default function ReportsPage() {
       ),
     },
     {
-      id: 'preview',
-      label: (
-        <span className="inline-flex items-center gap-2">
-          <FileSearch className="h-4 w-4" aria-hidden="true" />
-          {t('module.reportsTabPreview')}
-          {preview.status === 'loading' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" aria-hidden="true" />}
-          {preview.status === 'ready' && preview.data.total > 0 && (
-            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{preview.data.total.toLocaleString(intlLocale(locale))}</span>
-          )}
-        </span>
-      ),
-    },
-    {
       id: 'layout',
       label: (
         <span className="inline-flex items-center gap-2">
@@ -1573,12 +1891,15 @@ export default function ReportsPage() {
       ),
     },
     {
-      id: 'export',
+      id: 'preview',
       label: (
         <span className="inline-flex items-center gap-2">
-          <Download className="h-4 w-4" aria-hidden="true" />
-          {t('module.reportsTabExport')}
-          <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold uppercase text-ink-muted">{format}</span>
+          <FileSearch className="h-4 w-4" aria-hidden="true" />
+          {t('module.reportsTabPreview')}
+          {preview.status === 'loading' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" aria-hidden="true" />}
+          {preview.status === 'ready' && preview.data.total > 0 && (
+            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{preview.data.total.toLocaleString(intlLocale(locale))}</span>
+          )}
         </span>
       ),
     },
@@ -1590,12 +1911,7 @@ export default function ReportsPage() {
     for (const key of DATA_QUALITY_RESOURCES) reportCounts[key] = dqCounts[key];
   }
 
-  const exportFileName = `${resource}-report-${new Date().toISOString().slice(0, 10)}.${format}`;
   const recordCount = reportCounts[resource];
-  /** The rail pins under the header; it sits flush on narrow screens and leaves a gap on wide ones. */
-  const railStickyTop = headerBottom > 0 ? headerBottom + (wideLayout ? 8 : 0) : undefined;
-  /** The five tabs pin below the header, and below the sticky report rail on narrow screens. */
-  const tabsStickyTop = headerBottom + (!wideLayout && !railCollapsed ? railHeight : 0);
 
   const openPreview = () => {
     setActiveTab('preview');
@@ -1618,12 +1934,9 @@ export default function ReportsPage() {
 
   const headerMenuItems: ActionItem[] = [
     { key: 'refresh', label: t('module.reportsHeaderRefresh'), icon: RefreshCw, onClick: () => state.reload() },
-    {
-      key: 'rail',
-      label: railCollapsed ? t('module.reportsHeaderShowRail') : t('module.reportsHeaderHideRail'),
-      icon: railCollapsed ? PanelLeftOpen : PanelLeftClose,
-      onClick: () => setRailCollapsed((value) => !value),
-    },
+    ...(canUseAi
+      ? [{ key: 'ai', label: t('module.reportsHeaderAi'), icon: BrainCircuit, onClick: openAiSummary }]
+      : []),
     { key: 'link', label: t('module.reportsHeaderCopyLink'), icon: Link2, onClick: () => void copyReportLink() },
     ...(activeFilterCount > 0
       ? [{ key: 'clear', label: t('module.reportsClearFilters'), icon: RotateCcw, onClick: resetFilters }]
@@ -1644,23 +1957,27 @@ export default function ReportsPage() {
         </Card>
       ) : (
         <>
-          <header ref={headerRef} className="print-hide sticky -top-4 z-30 -mx-4 -mt-4 mb-3 border-b border-line/70 bg-surface-raised/85 px-4 pb-3 pt-0 backdrop-blur-md md:-top-5 md:-mx-5 md:-mt-5 md:px-5 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6 xl:-top-8 xl:-mx-8 xl:-mt-8 xl:px-8">
-            <div className="rounded-b-2xl border-x border-b border-line bg-surface p-3.5 shadow-card md:p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
+          <ReportPicker
+            items={availableResources}
+            selected={resource}
+            counts={reportCounts}
+            favorites={favorites}
+            onSelect={selectReport}
+            onToggleFavorite={toggleFavorite}
+          />
+
+          <header ref={headerRef} className="print-hide sticky -top-4 z-30 -mx-4 -mt-2 mb-3 border-b border-line/70 bg-surface-raised/85 px-4 pb-2.5 pt-0 backdrop-blur-md md:-top-5 md:-mx-5 md:-mt-2 md:px-5 lg:-top-6 lg:-mx-6 lg:-mt-2 lg:px-6 xl:-top-8 xl:-mx-8 xl:-mt-2 xl:px-8">
+            <div className="rounded-b-2xl border-x border-b border-line bg-surface p-3 shadow-card md:p-3.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-faint">{t('module.reportsHeaderEyebrow')}</p>
-                    <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold', canPreview ? 'border-success/30 bg-success/10 text-success' : 'border-line bg-surface-muted text-ink-muted')}>
+                    <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold', canPreview ? 'border-success/30 bg-success/10 text-success' : 'border-line bg-surface-muted text-ink-muted')}>
                       <span className={cn('h-1.5 w-1.5 rounded-full', canPreview ? 'bg-success' : 'bg-ink-faint')} aria-hidden="true" />
                       {canPreview ? t('module.reportsHeaderReady') : t('module.reportsHeaderExportOnly')}
                     </span>
-                    {activeFilterCount > 0 && (
-                      <span className="rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-[10px] font-semibold text-brand">
-                        {t('module.reportsHeaderMetaFilters').replace('{count}', String(activeFilterCount))}
-                      </span>
-                    )}
                   </div>
-                  <div className="mt-1 flex min-w-0 items-center gap-1.5">
+                  <div className="mt-0.5 flex min-w-0 items-center gap-1">
                     <h1 className="truncate text-xl font-semibold tracking-tight text-ink md:text-2xl">{t(selectedResource.labelKey)}</h1>
                     <button
                       type="button"
@@ -1669,15 +1986,14 @@ export default function ReportsPage() {
                       title={isFavorite ? t('module.reportsHeaderUnfavorite') : t('module.reportsHeaderFavorite')}
                       aria-label={isFavorite ? t('module.reportsHeaderUnfavorite') : t('module.reportsHeaderFavorite')}
                       className={cn(
-                        'grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition-colors',
+                        'grid h-7 w-7 shrink-0 place-items-center rounded-lg border transition-colors',
                         isFavorite ? 'border-brand/30 bg-brand-soft text-brand' : 'border-transparent text-ink-faint hover:border-line hover:bg-surface-muted hover:text-ink',
                       )}
                     >
-                      <Star className={cn('h-4 w-4', isFavorite && 'fill-current')} aria-hidden="true" />
+                      <Star className={cn('h-3.5 w-3.5', isFavorite && 'fill-current')} aria-hidden="true" />
                     </button>
                   </div>
-                  <p className="mt-1 hidden truncate text-xs text-ink-muted xl:block" title={t(selectedResource.descriptionKey)}>{t(selectedResource.descriptionKey)}</p>
-                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-muted">
+                  <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] text-ink-muted">
                     {recordCount !== undefined && (
                       <>
                         <span className="font-medium text-ink">{t('module.reportsHeaderMetaRecords').replace('{count}', recordCount.toLocaleString(intlLocale(locale)))}</span>
@@ -1689,23 +2005,50 @@ export default function ReportsPage() {
                     <span>{activeFilterCount > 0 ? t('module.reportsHeaderMetaFilters').replace('{count}', String(activeFilterCount)) : t('module.reportsHeaderAllData')}</span>
                   </p>
                 </div>
-                <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:justify-end">
-                  <Button variant="primary" size="sm" onClick={openPreview} disabled={!canPreview} title={canPreview ? t('module.reportsHeaderPreview') : t('module.reportsNoPreview')} aria-label={t('module.reportsHeaderPreview')}>
-                    <Eye className="h-4 w-4" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t('module.reportsHeaderPreview')}</span>
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => setActiveTab('layout')} title={t('module.reportsHeaderLayout')} aria-label={t('module.reportsHeaderLayout')}>
-                    <Columns3 className="h-4 w-4" aria-hidden="true" />
-                    <span className="hidden md:inline">{t('module.reportsHeaderLayout')}</span>
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => setActiveTab('export')} title={t('module.reportsHeaderExport')} aria-label={t('module.reportsHeaderExport')}>
-                    <Download className="h-4 w-4" aria-hidden="true" />
-                    <span className="hidden md:inline">{t('module.reportsHeaderExport')}</span>
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={openAiSummary} disabled={!canUseAi || !aiResourceSupported} title={!canUseAi ? t('module.reportsAiDisabled') : t('module.reportsHeaderAi')} aria-label={t('module.reportsHeaderAi')}>
-                    <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    <span className="hidden xl:inline">{t('module.reportsHeaderAi')}</span>
-                  </Button>
+
+                <Tabs items={workspaceTabs} value={activeTab} onChange={changeTab} variant="pills" compact scrollable className="max-w-full" />
+
+                <div className="ms-auto flex flex-wrap items-center gap-1.5">
+                  <div ref={exportMenuRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setExportMenuOpen((value) => !value)}
+                      aria-haspopup="menu"
+                      aria-expanded={exportMenuOpen}
+                      disabled={exporting}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand/30 bg-brand-soft px-2.5 text-[11.5px] font-semibold text-brand transition-colors hover:bg-brand/15 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      <Download className={cn('h-4 w-4', exporting && 'animate-pulse')} aria-hidden="true" />
+                      <span>{t('module.reportsTabExport')}</span>
+                      <ChevronDown className={cn('h-3.5 w-3.5 opacity-70 transition-transform', exportMenuOpen && 'rotate-180')} aria-hidden="true" />
+                    </button>
+                    {exportMenuOpen && (
+                      <div role="menu" aria-label={t('module.reportsTabExport')} className="absolute end-0 z-40 mt-1 w-72 overflow-hidden rounded-xl border border-line bg-surface-overlay p-1.5 shadow-pop">
+                        <p className="px-2 pb-1 pt-1.5 text-[9px] font-extrabold uppercase tracking-[0.08em] text-ink-faint">{t('module.reportsExportMenuTitle')}</p>
+                        {(['pdf', 'xlsx', 'csv'] as ReportFormat[]).map((item) => {
+                          const FormatIcon = item === 'csv' ? FileText : item === 'xlsx' ? FileSpreadsheet : FileType2;
+                          const description = item === 'csv' ? 'module.reportsFormatCsvDesc' : item === 'xlsx' ? 'module.reportsFormatXlsxDesc' : 'module.reportsFormatPdfDesc';
+                          return (
+                            <button
+                              key={item}
+                              type="button"
+                              role="menuitem"
+                              disabled={exporting}
+                              onClick={() => void download(item)}
+                              className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-start transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft/40 focus-visible:outline-none disabled:opacity-60"
+                            >
+                              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><FormatIcon className="h-4 w-4" aria-hidden="true" /></span>
+                              <span className="min-w-0">
+                                <b className="block text-[11.5px] font-semibold text-ink">{item === 'xlsx' ? 'Excel' : item.toUpperCase()}</b>
+                                <span className="mt-0.5 block text-[9.5px] leading-4 text-ink-muted">{t(description)}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                        <p className="mx-1 mt-1 border-t border-dashed border-line px-1 pt-1.5 text-[9px] leading-4 text-ink-faint">{t('module.reportsExportMenuNote')}</p>
+                      </div>
+                    )}
+                  </div>
                   <ActionMenu items={headerMenuItems} triggerLabel={t('module.reportsHeaderMore')} />
                 </div>
               </div>
@@ -1732,15 +2075,9 @@ export default function ReportsPage() {
             </div>
           </section>
 
-          <div className={cn('print-hide grid items-start gap-3', railCollapsed ? 'lg:grid-cols-1' : 'lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]')}>
-            {!railCollapsed && <ReportRail items={availableResources} selected={resource} counts={reportCounts} favorites={favorites} onSelect={selectReport} stickyTop={railStickyTop} maxHeight={railMaxHeight} railRef={railRef} />}
-
-            <div className="min-w-0">
-              <div className="overflow-clip rounded-2xl border border-line bg-surface shadow-card">
-                <div className="sticky z-20 rounded-t-2xl bg-surface/95 px-2 pt-1 backdrop-blur-sm" style={tabsStickyTop > 0 ? { top: tabsStickyTop } : undefined}>
-                  <Tabs items={workspaceTabs} value={activeTab} onChange={changeTab} scrollable compact className="border-b-0" />
-                </div>
-                <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="border-t border-line p-3 md:p-4">
+          <div className="print-hide min-w-0">
+            <div className="overflow-clip rounded-2xl border border-line bg-surface shadow-card">
+              <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="p-3 md:p-4">
                   {activeTab === 'overview' && (
                     <AsyncBoundary state={state}>
                       {(data) => {
@@ -1754,7 +2091,7 @@ export default function ReportsPage() {
                         const quickActions = [
                           { key: 'preview', label: t('module.reportsQuickPreview'), description: t('module.reportsQuickPreviewDesc'), icon: Eye, onClick: openPreview },
                           { key: 'layout', label: t('module.reportsQuickLayout'), description: t('module.reportsQuickLayoutDesc'), icon: Columns3, onClick: () => setActiveTab('layout') },
-                          { key: 'export', label: t('module.reportsQuickExport'), description: t('module.reportsQuickExportDesc'), icon: Download, onClick: () => setActiveTab('export') },
+                          { key: 'export', label: t('module.reportsQuickExport'), description: t('module.reportsQuickExportDesc'), icon: Download, onClick: () => setExportMenuOpen(true) },
                         ];
                         return (
                           <div className="space-y-3">
@@ -1914,137 +2251,141 @@ export default function ReportsPage() {
                   )}
 
                   {activeTab === 'filters' && (
-                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
-                      <Card>
-                        <CardHeader
-                          title={t('module.reportsFiltersTitle')}
-                          subtitle={t('module.reportsFiltersDesc')}
-                          actions={<span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">{activeFilterCount}</span>}
-                        />
-                        <CardBody className="space-y-4">
-                          {filterKeys.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-line bg-surface-muted/40 px-4 py-8 text-center text-sm text-ink-muted">{t('module.reportsNoFilters')}</p>
-                          ) : (
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                              {has('location') && (
-                                <Field label={t('rc.f.location')} hint={t('rc.f.locationHint')}>
-                                  <SearchableSelect options={locations} value={filterForm.location_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_id: value ?? '', location_from_id: '', location_to_id: '', group: value && !current.location_id ? true : current.group }))} />
-                                </Field>
-                              )}
-                              {has('range') && (
-                                <>
-                                  <Field label={t('rc.f.locationFrom')} hint={t('rc.f.locationRangeHint')}>
-                                    <SearchableSelect options={locations} value={filterForm.location_from_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_from_id: value ?? '', location_id: '', group: value && !current.location_from_id && !current.location_to_id && !current.location_id ? true : current.group }))} />
-                                  </Field>
-                                  <Field label={t('rc.f.locationTo')}>
-                                    <SearchableSelect options={locations} value={filterForm.location_to_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_to_id: value ?? '', location_id: '', group: value && !current.location_from_id && !current.location_to_id && !current.location_id ? true : current.group }))} />
-                                  </Field>
-                                </>
-                              )}
-                              {has('scope') && (
-                                <Field label={t('rc.f.scope')}>
-                                  <Select value={filterForm.location_scope} onChange={(event) => setFilter('location_scope', event.target.value as FilterForm['location_scope'])}>
-                                    <option value="">{t('rc.scope.all')}</option>
-                                    <option value="main">{t('rc.scope.main')}</option>
-                                    <option value="sub">{t('rc.scope.sub')}</option>
-                                  </Select>
-                                </Field>
-                              )}
-                              {has('category') && (
-                                <Field label={t('rc.f.category')}>
-                                  <SearchableSelect options={categories} value={filterForm.category_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('category_id', value ?? '')} />
-                                </Field>
-                              )}
-                              {has('status') && (
-                                <Field label={t('rc.f.status')}>
-                                  <SearchableSelect options={statuses.map((option) => ({ ...option, label: label(option.label) }))} value={filterForm.status_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('status_id', value ?? '')} />
-                                </Field>
-                              )}
-                              {has('employee') && (
-                                <Field label={t('rc.f.employee')}>
-                                  <SearchableSelect options={[{ value: NO_EMPLOYEE, label: t('rc.employee.none') }, ...employees]} value={filterForm.employee_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('employee_id', value ?? '')} />
-                                </Field>
-                              )}
-                              {has('search') && (
-                                <Field label={t('rc.f.search')}>
-                                  <Input value={filterForm.q} maxLength={100} onChange={(event) => setFilter('q', event.target.value)} aria-label={t('rc.f.search')} />
-                                </Field>
-                              )}
-                              {has('sort') && (
-                                <>
-                                  <Field label={t('rc.f.sortBy')}>
-                                    <Select value={filterForm.sort_by} onChange={(event) => setFilter('sort_by', event.target.value as FilterForm['sort_by'])}>
-                                      <option value="">{t('rc.sort.none')}</option>
-                                      {SORT_KEYS.map((key) => <option key={key} value={key}>{t(`rc.sort.${key}`)}</option>)}
-                                    </Select>
-                                  </Field>
-                                  <Field label={t('rc.f.sortDir')}>
-                                    <Select value={filterForm.sort_dir} disabled={!filterForm.sort_by} onChange={(event) => setFilter('sort_dir', event.target.value as 'asc' | 'desc')}>
-                                      <option value="asc">{t('rc.dir.asc')}</option>
-                                      <option value="desc">{t('rc.dir.desc')}</option>
-                                    </Select>
-                                  </Field>
-                                </>
-                              )}
-                              {has('days') && isDataQualityResource(resource) && (
-                                <Field label={t('rc.f.days')} hint={t(`rc.f.days.${resource}Hint`)}>
-                                  <Input
-                                    inputMode="numeric"
-                                    dir="ltr"
-                                    value={filterForm.days}
-                                    placeholder={String(DEFAULT_DAYS[resource] ?? '')}
-                                    onChange={(event) => setFilter('days', event.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
-                                    aria-label={t('rc.f.days')}
-                                  />
-                                </Field>
-                              )}
-                              {has('blank') && (
-                                <Field label={t('rc.f.blankRows')} hint={t('rc.f.blankRowsHint')}>
-                                  <Input inputMode="numeric" value={filterForm.blank_rows} onChange={(event) => setFilter('blank_rows', event.target.value.replace(/[^0-9]/g, '').slice(0, 3))} aria-label={t('rc.f.blankRows')} />
-                                </Field>
-                              )}
-                            </div>
-                          )}
-                          {has('group') && (
-                            <Switch
-                              checked={groupByLocation}
-                              disabled={grouping.length > 0}
-                              onChange={(next) => setFilter('group', next)}
-                              label={t('rc.f.groupByLocation')}
-                              description={grouping.length > 0 ? t('rc.f.groupDisabled') : t('rc.f.groupByLocationHint')}
-                            />
-                          )}
-                          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-                            {canPreview && (
-                              <Button variant="primary" loading={preview.status === 'loading'} onClick={() => void viewReport()}>
-                                <FileSearch className="h-4 w-4" aria-hidden="true" /> {t('module.reportsApplyView')}
-                              </Button>
-                            )}
-                            <Button variant="secondary" onClick={resetFilters} disabled={filterKeys.length === 0}>
-                              <RotateCcw className="h-4 w-4" aria-hidden="true" /> {t('rc.reset')}
-                            </Button>
-                            {!canPreview && <p className="text-xs text-ink-faint">{t('module.reportsNoPreview')}</p>}
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-muted/35 px-3 py-2">
+                        <span className="text-[9.5px] font-extrabold uppercase tracking-[0.1em] text-ink-faint">{t('module.reportsFiltersActiveLine')}</span>
+                        {filterChips.length === 0 ? (
+                          <span className="text-[11px] text-ink-muted">{t('module.reportsFiltersActiveNone')}</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {filterChips.map((chip) => <span key={chip} className="rounded-full border border-brand/25 bg-brand-soft/40 px-2 py-0.5 text-[10px] font-medium text-brand">{chip}</span>)}
                           </div>
-                        </CardBody>
-                      </Card>
+                        )}
+                        {filterChips.length > 0 && (
+                          <button type="button" onClick={resetFilters} className="ms-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-ink-muted transition-colors hover:bg-surface hover:text-ink">
+                            <RotateCcw className="h-3 w-3" aria-hidden="true" /> {t('rc.reset')}
+                          </button>
+                        )}
+                      </div>
 
-                      <Card>
-                        <CardHeader title={t('module.reportsActiveFiltersTitle')} />
-                        <CardBody className="space-y-3">
-                          {filterChips.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-line bg-surface-muted/40 px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsNoActiveFilters')}</p>
-                          ) : (
-                            <div className="flex flex-wrap gap-1.5">
-                              {filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-1 text-[10px] font-medium text-ink-muted">{chip}</span>)}
+                      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
+                        <Card>
+                          <CardHeader
+                            title={t('module.reportsFiltersTitle')}
+                            subtitle={t('module.reportsFiltersDesc')}
+                            actions={<span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">{activeFilterCount}</span>}
+                          />
+                          <CardBody className="space-y-4">
+                            {filterKeys.length === 0 ? (
+                              <p className="rounded-xl border border-dashed border-line bg-surface-muted/40 px-4 py-8 text-center text-sm text-ink-muted">{t('module.reportsNoFilters')}</p>
+                            ) : (
+                              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                {has('location') && !has('range') && (
+                                  <Field label={t('rc.f.location')} hint={t('rc.f.locationHint')}>
+                                    <SearchableSelect options={locations} value={filterForm.location_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_id: value ?? '', location_from_id: '', location_to_id: '' }))} />
+                                  </Field>
+                                )}
+                                {has('range') && (
+                                  <>
+                                    <Field label={t('rc.f.locationFrom')} hint={t('module.reportsLocationFromHint')}>
+                                      <SearchableSelect options={locations} value={filterForm.location_from_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_from_id: value ?? '', location_id: '' }))} />
+                                    </Field>
+                                    <Field label={t('rc.f.locationTo')} hint={t('module.reportsLocationToHint')}>
+                                      <SearchableSelect options={locations} value={filterForm.location_to_id || null} placeholder={t('rc.all')} onChange={(value) => setFilterForm((current) => ({ ...current, location_to_id: value ?? '', location_id: '' }))} />
+                                    </Field>
+                                  </>
+                                )}
+                                {has('scope') && (
+                                  <Field label={t('rc.f.scope')}>
+                                    <Select value={filterForm.location_scope} onChange={(event) => setFilter('location_scope', event.target.value as FilterForm['location_scope'])}>
+                                      <option value="">{t('rc.scope.all')}</option>
+                                      <option value="main">{t('rc.scope.main')}</option>
+                                      <option value="sub">{t('rc.scope.sub')}</option>
+                                    </Select>
+                                  </Field>
+                                )}
+                                {has('category') && (
+                                  <Field label={t('rc.f.category')}>
+                                    <SearchableSelect options={categories} value={filterForm.category_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('category_id', value ?? '')} />
+                                  </Field>
+                                )}
+                                {has('status') && (
+                                  <Field label={t('rc.f.status')}>
+                                    <SearchableSelect options={statuses.map((option) => ({ ...option, label: label(option.label) }))} value={filterForm.status_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('status_id', value ?? '')} />
+                                  </Field>
+                                )}
+                                {has('employee') && (
+                                  <Field label={t('rc.f.employee')}>
+                                    <SearchableSelect options={[{ value: NO_EMPLOYEE, label: t('rc.employee.none') }, ...employees]} value={filterForm.employee_id || null} placeholder={t('rc.all')} onChange={(value) => setFilter('employee_id', value ?? '')} />
+                                  </Field>
+                                )}
+                                {has('search') && (
+                                  <Field label={t('rc.f.search')}>
+                                    <Input value={filterForm.q} maxLength={100} onChange={(event) => setFilter('q', event.target.value)} aria-label={t('rc.f.search')} />
+                                  </Field>
+                                )}
+                                {has('sort') && (
+                                  <>
+                                    <Field label={t('rc.f.sortBy')}>
+                                      <Select value={filterForm.sort_by} onChange={(event) => setFilter('sort_by', event.target.value as FilterForm['sort_by'])}>
+                                        <option value="">{t('rc.sort.none')}</option>
+                                        {SORT_KEYS.map((key) => <option key={key} value={key}>{t(`rc.sort.${key}`)}</option>)}
+                                      </Select>
+                                    </Field>
+                                    <Field label={t('rc.f.sortDir')}>
+                                      <Select value={filterForm.sort_dir} disabled={!filterForm.sort_by} onChange={(event) => setFilter('sort_dir', event.target.value as 'asc' | 'desc')}>
+                                        <option value="asc">{t('rc.dir.asc')}</option>
+                                        <option value="desc">{t('rc.dir.desc')}</option>
+                                      </Select>
+                                    </Field>
+                                  </>
+                                )}
+                                {has('days') && isDataQualityResource(resource) && (
+                                  <Field label={t('rc.f.days')} hint={t(`rc.f.days.${resource}Hint`)}>
+                                    <Input
+                                      inputMode="numeric"
+                                      dir="ltr"
+                                      value={filterForm.days}
+                                      placeholder={String(DEFAULT_DAYS[resource] ?? '')}
+                                      onChange={(event) => setFilter('days', event.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+                                      aria-label={t('rc.f.days')}
+                                    />
+                                  </Field>
+                                )}
+                                {has('blank') && (
+                                  <Field label={t('rc.f.blankRows')} hint={t('rc.f.blankRowsHint')}>
+                                    <Input inputMode="numeric" value={filterForm.blank_rows} onChange={(event) => setFilter('blank_rows', event.target.value.replace(/[^0-9]/g, '').slice(0, 3))} aria-label={t('rc.f.blankRows')} />
+                                  </Field>
+                                )}
+                              </div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                              {canPreview && (
+                                <Button variant="primary" loading={preview.status === 'loading'} onClick={() => void viewReport()}>
+                                  <FileSearch className="h-4 w-4" aria-hidden="true" /> {t('module.reportsApplyView')}
+                                </Button>
+                              )}
+                              <Button variant="secondary" onClick={resetFilters} disabled={filterKeys.length === 0}>
+                                <RotateCcw className="h-4 w-4" aria-hidden="true" /> {t('rc.reset')}
+                              </Button>
+                              {!canPreview && <p className="text-xs text-ink-faint">{t('module.reportsNoPreview')}</p>}
                             </div>
-                          )}
-                          <div className="space-y-1.5 rounded-xl bg-surface-muted/50 p-3 text-xs text-ink-muted">
-                            <p>{t('module.reportsSelectedColumns')}: {designerResource ? selectedColumns.length : '—'}</p>
-                            <p>{t('module.reportsFormat')}: {t(`module.reportsFormat.${format}`)}</p>
-                            <p>{t('module.reportsOrientation')}: {t(`module.reportsOrientation.${orientation}`)}</p>
-                          </div>
-                        </CardBody>
-                      </Card>
+                          </CardBody>
+                        </Card>
+
+                        {(has('range') || (has('location') && has('group'))) && (
+                          <LocationBehaviorCard
+                            locations={locations}
+                            fromId={filterForm.location_from_id || filterForm.location_id}
+                            toId={filterForm.location_to_id}
+                            group={groupByLocation}
+                            groupDisabled={!has('group') || grouping.length > 0}
+                            groupDescription={grouping.length > 0 ? t('rc.f.groupDisabled') : t('module.reportsLocationGroupHint')}
+                            onGroupChange={(next) => setFilter('group', next)}
+                            onClear={() => setFilterForm((current) => ({ ...current, location_id: '', location_from_id: '', location_to_id: '' }))}
+                          />
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -2054,7 +2395,7 @@ export default function ReportsPage() {
                         <CardBody className="py-12 text-center">
                           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><FileSearch className="h-6 w-6" aria-hidden="true" /></span>
                           <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsNoPreview')}</p>
-                          <Button className="mt-4" variant="secondary" onClick={() => setActiveTab('export')}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
+                          <Button className="mt-4" variant="secondary" onClick={() => setExportMenuOpen(true)}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
                         </CardBody>
                       </Card>
                     ) : preview.status === 'idle' ? (
@@ -2081,6 +2422,9 @@ export default function ReportsPage() {
                           <Button variant="ghost" size="sm" onClick={() => void viewReport()} loading={preview.status === 'loading'}>
                             <RefreshCw className="h-4 w-4" aria-hidden="true" /> {t('module.reportsPreviewRefresh')}
                           </Button>
+                          <Button variant="secondary" size="sm" onClick={() => void printServerPdf()} disabled={!selectedResource}>
+                            <Printer className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportPrint')}
+                          </Button>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-muted/30 p-2">
                           <div className="relative min-w-[12rem] flex-1">
@@ -2106,7 +2450,20 @@ export default function ReportsPage() {
                             />
                           </div>
                         </div>
-                        <ReportPreviewCard state={preview} orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation} onRetry={() => void viewReport()} layout={layout} density={previewDensity} rowQuery={previewQuery} />
+                        <ReportPreviewCard
+                          state={preview}
+                          orientation={preview.status === 'ready' ? preview.data.orientation ?? orientation : orientation}
+                          onRetry={() => void viewReport()}
+                          layout={layout}
+                          density={previewDensity}
+                          rowQuery={previewQuery}
+                          resizable={canEditDesigner}
+                          onLayoutChange={(patch) => setLayout((current) => ({
+                            ...current,
+                            ...patch,
+                            widths: patch.widths ? { ...current.widths, ...patch.widths } : current.widths,
+                          }))}
+                        />
                       </div>
                     )
                   )}
@@ -2117,7 +2474,7 @@ export default function ReportsPage() {
                         <CardBody className="py-12 text-center">
                           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><Columns3 className="h-6 w-6" aria-hidden="true" /></span>
                           <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsFixedLayout')}</p>
-                          <Button className="mt-4" variant="secondary" onClick={() => setActiveTab('export')}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
+                          <Button className="mt-4" variant="secondary" onClick={() => setExportMenuOpen(true)}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
                         </CardBody>
                       </Card>
                     ) : (
@@ -2184,23 +2541,21 @@ export default function ReportsPage() {
                                     </div>
 
                                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1">
-                                      <LayoutSlider
+                                      <NumberControl
                                         label={t('module.reportsLiveRowHeight')}
                                         value={layout.rowHeight}
                                         min={MIN_ROW_HEIGHT_POINTS}
                                         max={MAX_ROW_HEIGHT_POINTS}
-                                        step={2}
                                         unit="pt"
                                         disabled={!canEditDesigner}
                                         hint={t('module.reportsLiveRowHeightHint').replace('{min}', String(MIN_ROW_HEIGHT_POINTS)).replace('{max}', String(MAX_ROW_HEIGHT_POINTS))}
                                         onChange={(value) => setLayout((current) => ({ ...current, rowHeight: Math.min(MAX_ROW_HEIGHT_POINTS, Math.max(MIN_ROW_HEIGHT_POINTS, Math.round(value))) }))}
                                       />
-                                      <LayoutSlider
+                                      <NumberControl
                                         label={t('module.reportsLiveFontSize')}
                                         value={layout.fontSize}
                                         min={MIN_FONT_SIZE}
                                         max={MAX_FONT_SIZE}
-                                        step={1}
                                         unit="pt"
                                         disabled={!canEditDesigner}
                                         hint={t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}
@@ -2514,119 +2869,9 @@ export default function ReportsPage() {
                       </div>
                     )
                   )}
-
-                  {activeTab === 'export' && (
-                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
-                      <Card>
-                        <CardHeader title={t('module.reportsExportSettings')} subtitle={t('module.reportsExportDesc')} actions={<Download className="h-4 w-4 text-brand" aria-hidden="true" />} />
-                        <CardBody className="space-y-4">
-                          <div className="grid gap-4 md:grid-cols-2">
-                            <div className="md:col-span-2">
-                              <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsFormat')}</p>
-                              <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('module.reportsFormat')}>
-                                {REPORT_FORMATS.map((item) => {
-                                  const FormatIcon = item === 'csv' ? FileText : item === 'xlsx' ? FileSpreadsheet : FileType2;
-                                  const active = format === item;
-                                  return (
-                                    <button
-                                      key={item}
-                                      type="button"
-                                      role="radio"
-                                      aria-checked={active}
-                                      onClick={() => setFormat(item)}
-                                      className={cn(
-                                        'relative flex items-start gap-2.5 rounded-xl border p-3 text-start transition-colors',
-                                        active ? 'border-brand/40 bg-brand-soft/50 shadow-sm' : 'border-line bg-surface hover:bg-surface-muted/50',
-                                      )}
-                                    >
-                                      <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', active ? 'bg-surface text-brand shadow-sm' : 'bg-surface-muted text-ink-muted')}>
-                                        <FormatIcon className="h-[18px] w-[18px]" aria-hidden="true" />
-                                      </span>
-                                      <span className="min-w-0">
-                                        <span className={cn('flex items-center gap-1.5 text-sm font-semibold', active ? 'text-brand' : 'text-ink')}>
-                                          {t(`module.reportsFormat.${item}`)}
-                                          {item === 'xlsx' && (
-                                            <span className="rounded-full bg-success/10 px-1.5 py-0.5 text-[9px] font-semibold text-success">{t('module.reportsExportRecommended')}</span>
-                                          )}
-                                        </span>
-                                        <span className="mt-0.5 block text-[11px] leading-4 text-ink-muted">{t(`module.reportsFormat${item === 'csv' ? 'Csv' : item === 'xlsx' ? 'Xlsx' : 'Pdf'}Desc`)}</span>
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                            <div>
-                              <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsOrientation')}</p>
-                              <SegmentedControl
-                                ariaLabel={t('module.reportsOrientation')}
-                                value={orientation}
-                                onChange={setOrientation}
-                                options={REPORT_ORIENTATIONS.map((item) => ({ value: item, label: t(`module.reportsOrientation.${item}`) }))}
-                              />
-                            </div>
-                          </div>
-                          <Field label={t('module.reportsLimit')} hint={t('module.reportsLimitHint')}>
-                            <Input type="number" min={1} max={100000} step={1} value={limit} onChange={(event) => setLimit(event.target.value)} aria-label={t('module.reportsLimit')} />
-                          </Field>
-
-                          <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                            <p className="text-xs font-semibold text-ink">{t('module.reportsExportFilters')}</p>
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                            <p className="text-xs font-semibold text-ink">{t('module.reportsExportLayout')}</p>
-                            <p className="mt-1 text-xs text-ink-muted">
-                              {designerResource
-                                ? `${selectedColumns.length} ${t('module.reportsSelectedColumns')} · ${selectedProfile ? t(selectedProfile.labelKey) : t('module.reportsNoProfile')} · ${layout.fontSize} pt · ${layout.rowHeight} pt`
-                                : t('module.reportsFixedLayout')}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-                            <Button variant="primary" loading={exporting} onClick={() => void download()} disabled={!selectedResource}>
-                              <Download className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportRun')}
-                            </Button>
-                            <Button variant="secondary" onClick={() => void printServerPdf()} disabled={!selectedResource}>
-                              <Printer className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportPrint')}
-                            </Button>
-                            {canPreview && (
-                              <Button variant="ghost" onClick={() => setActiveTab('preview')}>
-                                <Eye className="h-4 w-4" aria-hidden="true" /> {t('module.reportsTabPreview')}
-                              </Button>
-                            )}
-                          </div>
-                        </CardBody>
-                      </Card>
-
-                      <Card>
-                        <CardHeader title={t('module.reportsExportSummary')} />
-                        <CardBody className="space-y-3">
-                          <dl className="space-y-2 text-xs">
-                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsResource')}</dt><dd className="truncate font-medium text-ink">{t(selectedResource.labelKey)}</dd></div>
-                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsExportRows')}</dt><dd className="font-medium text-ink">{Number(limit || 0).toLocaleString(intlLocale(locale))}</dd></div>
-                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsFormat')}</dt><dd className="font-medium text-ink">{t(`module.reportsFormat.${format}`)}</dd></div>
-                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsOrientation')}</dt><dd className="font-medium text-ink">{t(`module.reportsOrientation.${orientation}`)}</dd></div>
-                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsExportFilters')}</dt><dd className="font-medium text-ink">{activeFilterCount}</dd></div>
-                            <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">{t('module.reportsSelectedColumns')}</dt><dd className="font-medium text-ink">{designerResource ? selectedColumns.length : '—'}</dd></div>
-                          </dl>
-                          <div className="rounded-lg bg-surface-muted/60 px-3 py-2 text-[10px] text-ink-muted">
-                            <p className="font-semibold text-ink">{t('module.reportsExportFileName')}</p>
-                            <p className="mt-1 break-all font-mono" dir="ltr">{exportFileName}</p>
-                          </div>
-                          {format === 'pdf' && aiSummary && <p className="rounded-lg bg-info/10 px-3 py-2 text-[10px] text-info">{t('module.reportsExportAiIncluded')}</p>}
-                          <p className="text-[10px] leading-5 text-ink-faint">{t('module.reportsLimitHint')}</p>
-                        </CardBody>
-                      </Card>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
-          </div>
 
           <footer className="report-print-footer mt-6 text-xs text-ink-muted" aria-hidden="true">
             {t('module.reportsPrintFooter')} · {printGeneratedAt}

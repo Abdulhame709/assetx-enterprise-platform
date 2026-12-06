@@ -345,7 +345,10 @@ export class ExportController {
     const includeSub = str(q.include_sub_locations);
     if (includeSub && allowed.includes('include_sub_locations')) {
       if (includeSub !== 'true' && includeSub !== 'false' && includeSub !== '1' && includeSub !== '0') throw bad();
-      if (out.location_ids) out.include_sub_locations = includeSub === 'true' || includeSub === '1';
+      // A range follows the same explicit grouping rule as an explicit set.
+      if (out.location_ids || out.location_from_id || out.location_to_id) {
+        out.include_sub_locations = includeSub === 'true' || includeSub === '1';
+      }
     }
     const employee = str(q.employee_id);
     if (employee && allowed.includes('employee_id')) {

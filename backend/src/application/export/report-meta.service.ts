@@ -26,7 +26,7 @@ export interface ReportFilterInput {
   location_ids?: string[];
   /** With location_ids: include every descendant of each selected location. */
   include_sub_locations?: boolean;
-  /** Inclusive printed range: from/to location ids (tree order, with descendants). */
+  /** Inclusive printed range: from/to location ids (tree order; descendants only with include_sub_locations). */
   location_from_id?: string;
   location_to_id?: string;
   location_scope?: 'main' | 'sub';
@@ -193,9 +193,12 @@ export class ReportMetaService {
     else if (f.employee_id) dims.push({ label: tx.employee, name: names && nameOf(names.employees, f.employee_id) });
     if (f.location_id && !(f.location_from_id || f.location_to_id)) dims.push({ label: tx.location, name: names && nameOf(names.locations, f.location_id) });
     if (f.location_from_id || f.location_to_id) {
-      const from = f.location_from_id ? (names && nameOf(names.locations, f.location_from_id)) : undefined;
-      const to = f.location_to_id ? (names && nameOf(names.locations, f.location_to_id)) : undefined;
-      dims.push({ label: tx.location, name: `${from ?? '—'} ← ${to ?? '—'}` });
+      const fromId = f.location_from_id ?? f.location_to_id;
+      const toId = f.location_to_id ?? f.location_from_id;
+      const from = fromId ? (names && nameOf(names.locations, fromId)) : undefined;
+      const to = toId ? (names && nameOf(names.locations, toId)) : undefined;
+      // A single endpoint means that location itself, not a one-stop range.
+      dims.push({ label: tx.location, name: fromId === toId ? (from ?? to) : `${from ?? '—'} ← ${to ?? '—'}` });
     }
     if (dims.length === 0) return base;
     if (dims.length === 1) {
@@ -243,9 +246,16 @@ export class ReportMetaService {
       parts.push(`${tx.locationsSelected}: ${f.location_ids.length}${f.include_sub_locations ? ` (${tx.includingSub})` : ''}`);
     }
     if (f.location_from_id || f.location_to_id) {
-      const from = f.location_from_id ? names && nameOf(names.locations, f.location_from_id) : undefined;
-      const to = f.location_to_id ? names && nameOf(names.locations, f.location_to_id) : undefined;
-      if (from || to) parts.push(`${tx.location}: ${tx.locationFrom} ${from ?? '—'} ${tx.locationTo} ${to ?? '—'}`);
+      const fromId = f.location_from_id ?? f.location_to_id;
+      const toId = f.location_to_id ?? f.location_from_id;
+      const from = fromId ? names && nameOf(names.locations, fromId) : undefined;
+      const to = toId ? names && nameOf(names.locations, toId) : undefined;
+      const subSuffix = f.include_sub_locations ? ` (${tx.includingSub})` : '';
+      if (fromId === toId) {
+        if (from || to) parts.push(`${tx.location}: ${from ?? to}${subSuffix}`);
+      } else if (from || to) {
+        parts.push(`${tx.location}: ${tx.locationFrom} ${from ?? '—'} ${tx.locationTo} ${to ?? '—'}${subSuffix}`);
+      }
     }
     if (f.category_id) named(tx.category, names && nameOf(names.categories, f.category_id));
     if (f.status_id) named(tx.status, names && statusName(names.statuses, f.status_id, lang));

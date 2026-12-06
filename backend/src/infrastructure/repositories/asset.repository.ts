@@ -217,18 +217,30 @@ export class AssetRepository implements AssetPort {
       params.push(filter.location_ids);
       idx++;
     } else if (filter.location_from_id || filter.location_to_id) {
-      // A printed range covers every location between the two endpoints in tree
-      // order, plus all descendants of either endpoint. That makes "main → main"
-      // include everything under both main locations, and "branch → branch"
-      // include the sibling branches that sit between them.
+      // A printed range covers the locations between the two endpoints in tree
+      // order. Descendants belong to the range only when the explicit grouping
+      // toggle asks for them; a single endpoint therefore means that location
+      // itself (path equality) unless include_sub_locations is true.
       const fromId = filter.location_from_id ?? filter.location_to_id!;
       const toId = filter.location_to_id ?? filter.location_from_id!;
       where += ` AND location_id IN (
-        SELECT id FROM locations WHERE tenant_id = $1 AND (
-          (path >= LEAST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
-           AND path <= GREATEST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1})))
-          OR path LIKE (SELECT path FROM locations WHERE id = $${idx}) || '.%'
-          OR path LIKE (SELECT path FROM locations WHERE id = $${idx + 1}) || '.%'
+        SELECT l.id FROM locations l WHERE l.tenant_id = $1 AND (
+          (l.path >= LEAST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+           AND l.path <= GREATEST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+           ${filter.include_sub_locations ? '' : `AND (
+             l.id IN ($${idx}::uuid, $${idx + 1}::uuid)
+             OR NOT EXISTS (
+               SELECT 1 FROM locations ancestor
+               WHERE ancestor.tenant_id = $1
+                 AND l.path LIKE ancestor.path || '.%'
+                 AND ancestor.path >= LEAST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+                 AND ancestor.path <= GREATEST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+             )
+           )`})
+          ${filter.include_sub_locations
+            ? `OR l.path LIKE (SELECT path FROM locations WHERE id = $${idx}) || '.%'
+               OR l.path LIKE (SELECT path FROM locations WHERE id = $${idx + 1}) || '.%'`
+            : ''}
         )
       )`;
       params.push(fromId, toId);
@@ -318,14 +330,27 @@ export class AssetRepository implements AssetPort {
       }
       params.push(filter.location_ids); idx++;
     } else if (filter.location_from_id || filter.location_to_id) {
-      // Printed location range: everything between the endpoints plus their descendants.
+      // Printed location range: the locations between the endpoints; their
+      // descendants are added only with include_sub_locations (grouping).
       const fromId = filter.location_from_id ?? filter.location_to_id!;
       const toId = filter.location_to_id ?? filter.location_from_id!;
-      where += ` AND location_id IN (SELECT id FROM locations WHERE tenant_id = $1 AND (
-          (path >= LEAST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
-           AND path <= GREATEST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1})))
-          OR path LIKE (SELECT path FROM locations WHERE id = $${idx}) || '.%'
-          OR path LIKE (SELECT path FROM locations WHERE id = $${idx + 1}) || '.%'
+      where += ` AND location_id IN (SELECT l.id FROM locations l WHERE l.tenant_id = $1 AND (
+          (l.path >= LEAST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+           AND l.path <= GREATEST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+           ${filter.include_sub_locations ? '' : `AND (
+             l.id IN ($${idx}::uuid, $${idx + 1}::uuid)
+             OR NOT EXISTS (
+               SELECT 1 FROM locations ancestor
+               WHERE ancestor.tenant_id = $1
+                 AND l.path LIKE ancestor.path || '.%'
+                 AND ancestor.path >= LEAST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+                 AND ancestor.path <= GREATEST((SELECT path FROM locations WHERE id = $${idx}), (SELECT path FROM locations WHERE id = $${idx + 1}))
+             )
+           )`})
+          ${filter.include_sub_locations
+            ? `OR l.path LIKE (SELECT path FROM locations WHERE id = $${idx}) || '.%'
+               OR l.path LIKE (SELECT path FROM locations WHERE id = $${idx + 1}) || '.%'`
+            : ''}
         ))`;
       params.push(fromId, toId); idx += 2;
     } else if (filter.location_id) {

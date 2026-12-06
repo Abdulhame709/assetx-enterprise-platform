@@ -1,0 +1,1970 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AssetX — تصور مساحة التقارير (الإصدار الثاني)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --brand:#965E20; --brand-2:#7C4D18; --brand-soft:#F0E3D0; --brand-tint:#F8F1E7;
+    --surface:#FBF7EF; --raised:#F6F1E8; --card:#FFFDF9; --overlay:#FFFFFF;
+    --muted-surface:#F2ECE1; --ink:#1F2421; --ink-muted:#5C5E54; --ink-faint:#6E6E64;
+    --line:#E2D9C8; --line-soft:#EBE5DC;
+    --success:#228B22; --warning:#D97706; --danger:#B91C1C; --info:#2962FF;
+    --sidebar:#26231F; --sidebar-ink:#F6F1E8; --sidebar-muted:#B0AA9E; --sidebar-line:#3E3A34; --sidebar-hover:#38342E;
+    --shadow:0 1px 3px rgba(200,133,63,.08),0 2px 8px rgba(31,36,33,.06);
+    --shadow-lg:0 12px 32px rgba(200,133,63,.16),0 4px 12px rgba(31,36,33,.12);
+    --r:10px; --r-lg:14px; --r-xl:18px;
+    --pvfont:12px; --rowh:34.7px;
+    --font:'IBM Plex Sans Arabic','Segoe UI','Tajawal',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:var(--font);background:var(--surface);color:var(--ink);font-size:13px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  svg{display:block}
+  .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+  /* ---------- app shell ---------- */
+  .app{display:flex;min-height:100vh}
+  .side{width:232px;flex:0 0 232px;background:var(--sidebar);color:var(--sidebar-ink);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;z-index:60}
+  .brand{display:flex;align-items:center;gap:10px;padding:18px 16px 14px}
+  .brand-mark{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#C8853F,#965E20);display:grid;place-items:center;color:#fff;flex:0 0 36px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+  .brand-name{font-size:15px;font-weight:700;letter-spacing:.2px;line-height:1.1}
+  .brand-sub{font-size:9px;color:var(--sidebar-muted);letter-spacing:.14em;text-transform:uppercase;margin-top:3px}
+  .side-nav{padding:8px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1}
+  .side-label{font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--sidebar-muted);padding:10px 10px 6px}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;color:var(--sidebar-muted);font-size:12.5px;font-weight:500;transition:background .15s,color .15s;position:relative}
+  .nav-item svg{width:17px;height:17px;flex:0 0 17px}
+  .nav-item:hover{background:var(--sidebar-hover);color:var(--sidebar-ink)}
+  .nav-item.on{background:rgba(200,133,63,.16);color:#F3D9B8}
+  .nav-item.on::before{content:'';position:absolute;inset-inline-start:-8px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:#C8853F}
+  [dir="ltr"] .nav-item.on::before{border-radius:3px 0 0 3px}
+  .nav-badge{margin-inline-start:auto;font-size:9px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(200,133,63,.2);color:#F3D9B8}
+  .side-foot{padding:10px;border-top:1px solid var(--sidebar-line)}
+  .user-chip{display:flex;align-items:center;gap:9px;padding:8px;border-radius:10px;background:rgba(255,255,255,.03)}
+  .avatar{width:31px;height:31px;border-radius:50%;background:linear-gradient(135deg,#D7A46A,#965E20);display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;flex:0 0 31px}
+  .user-name{font-size:11.5px;font-weight:600;color:var(--sidebar-ink);line-height:1.2}
+  .user-role{font-size:9.5px;color:var(--sidebar-muted);margin-top:2px}
+
+  /* ---------- main / topbar ---------- */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .topbar{height:52px;display:flex;align-items:center;gap:10px;padding:0 22px;border-bottom:1px solid var(--line);background:rgba(251,247,239,.86);backdrop-filter:blur(10px);position:sticky;top:0;z-index:50}
+  .crumb{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink-muted);white-space:nowrap}
+  .crumb svg{width:13px;height:13px;color:var(--ink-faint)}
+  .crumb b{color:var(--ink);font-weight:600}
+  .topbar-mid{margin-inline-start:auto;display:flex;align-items:center;gap:8px}
+  .model-tag{display:none;align-items:center;gap:6px;font-size:10px;font-weight:600;color:var(--brand);border:1px solid rgba(150,94,32,.28);background:var(--brand-tint);padding:3px 9px;border-radius:999px}
+  .lang-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:11.5px;font-weight:600}
+  .lang-btn:hover{border-color:#C8853F;color:var(--brand)}
+  .lang-btn svg{width:14px;height:14px}
+  .icon-btn{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink-muted)}
+  .icon-btn:hover{background:var(--muted-surface);color:var(--ink)}
+  .icon-btn svg{width:17px;height:17px}
+  .top-avatar{width:29px;height:29px;border-radius:50%;background:linear-gradient(135deg,#D7A46A,#965E20);display:grid;place-items:center;color:#fff;font-size:10px;font-weight:700}
+
+  .content{width:100%;max-width:1440px;margin:0 auto;padding:16px 22px 40px;display:flex;flex-direction:column;gap:12px}
+
+  /* ---------- report picker ---------- */
+  .picker{position:relative;z-index:45}
+  .picker-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow);padding:11px 13px}
+  .picker-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .picker-heading{display:flex;align-items:center;gap:9px;min-width:0}
+  .picker-dot{width:30px;height:30px;border-radius:9px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:0 0 30px}
+  .picker-dot svg{width:16px;height:16px}
+  .picker-kicker{font-size:8.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint);line-height:1.2}
+  .picker-title{font-size:13px;font-weight:700;line-height:1.25;margin-top:2px}
+  .current-report{display:flex;align-items:center;gap:9px;min-width:220px;max-width:390px;flex:1 1 260px;height:38px;padding:0 11px;border-radius:10px;border:1px solid #D9C7A8;background:linear-gradient(180deg,#FFFDF9,#FBF3E6);text-align:start;transition:border-color .15s,box-shadow .15s}
+  .current-report:hover{border-color:var(--brand);box-shadow:0 0 0 3px rgba(150,94,32,.08)}
+  .current-report .ricon{width:19px;height:19px;color:var(--brand);flex:0 0 19px}
+  .current-report .rname{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .current-report .rcount{font-size:9.5px;color:var(--ink-muted);margin-inline-start:2px;white-space:nowrap}
+  .current-report .chev{margin-inline-start:auto;width:15px;height:15px;color:var(--ink-faint);transition:transform .15s}
+  .current-report[aria-expanded="true"] .chev{transform:rotate(180deg)}
+  .pick-search{position:relative;flex:0 1 210px;min-width:150px}
+  .pick-search svg{position:absolute;inset-inline-start:9px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--ink-faint);pointer-events:none}
+  .pick-search input{width:100%;height:34px;padding:0 30px 0 10px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:11.5px;outline:none}
+  [dir="ltr"] .pick-search input{padding:0 10px 0 30px}
+  .pick-search input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(150,94,32,.08);background:var(--card)}
+  .pick-count{font-size:9.5px;font-weight:600;color:var(--ink-muted);background:var(--muted-surface);border:1px solid var(--line-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+
+  .group-row{display:flex;align-items:center;gap:6px;margin-top:9px;padding-top:9px;border-top:1px dashed var(--line);overflow-x:auto;scrollbar-width:none}
+  .group-row::-webkit-scrollbar{display:none}
+  .group-label{font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);white-space:nowrap;margin-inline-end:2px}
+  .gchip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-muted);font-size:10.5px;font-weight:600;white-space:nowrap;transition:all .15s}
+  .gchip:hover{border-color:#C8853F;color:var(--brand)}
+  .gchip.on{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 2px 7px rgba(150,94,32,.25)}
+  .gchip .g-n{font-size:9px;font-weight:700;padding:0 5px;border-radius:999px;background:rgba(0,0,0,.06)}
+  .gchip.on .g-n{background:rgba(255,255,255,.2)}
+  .gchip .star{width:11px;height:11px}
+
+  .picker-menu{position:absolute;inset-inline-start:0;top:calc(100% + 7px);width:min(760px,100%);background:var(--overlay);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-lg);z-index:80;display:none;overflow:hidden}
+  .picker-menu.open{display:block;animation:drop .16s ease-out}
+  @keyframes drop{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+  .pm-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;border-bottom:1px solid var(--line-soft);background:var(--surface)}
+  .pm-head b{font-size:11.5px}
+  .pm-head span{font-size:9.5px;color:var(--ink-muted)}
+  .pm-body{max-height:min(58vh,430px);overflow-y:auto;padding:8px}
+  .pm-group{padding:3px 0 6px}
+  .pm-group + .pm-group{border-top:1px solid var(--line-soft);margin-top:4px;padding-top:6px}
+  .pm-group-head{display:flex;align-items:center;gap:6px;padding:4px 7px;font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint)}
+  .pm-group-head .bar{width:3px;height:11px;border-radius:2px;background:#C8853F}
+  .pm-group-head .n{margin-inline-start:auto;font-size:9px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-muted)}
+  .pm-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+  .pm-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;border:1px solid transparent;background:transparent;text-align:start;min-width:0}
+  .pm-item:hover{background:var(--brand-tint);border-color:#E9D8BE}
+  .pm-item.on{background:var(--brand-soft);border-color:#DCC09A}
+  .pm-item .pic{width:27px;height:27px;border-radius:8px;background:var(--muted-surface);color:var(--ink-muted);display:grid;place-items:center;flex:0 0 27px}
+  .pm-item.on .pic{background:var(--brand);color:#fff}
+  .pm-item .pic svg{width:14px;height:14px}
+  .pm-item .ptxt{min-width:0;flex:1}
+  .pm-item .pname{display:block;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pm-item .pdesc{display:block;font-size:9px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  .pm-item .pcount{font-size:8.5px;font-weight:700;color:var(--ink-muted);background:var(--muted-surface);border-radius:999px;padding:1px 5px;margin-inline-start:2px}
+  .pm-star{width:22px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--ink-faint);flex:0 0 22px}
+  .pm-star:hover{background:var(--brand-soft);color:var(--brand)}
+  .pm-star svg{width:12px;height:12px}
+  .pm-star.on{color:var(--brand)}
+  .pm-star.on svg{fill:currentColor}
+  .pm-empty{padding:30px 14px;text-align:center;color:var(--ink-muted);font-size:11.5px}
+
+  /* ---------- page header + tabs ---------- */
+  .pagehead{position:sticky;top:52px;z-index:35;background:rgba(251,247,239,.93);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);margin:0 -22px;padding:10px 22px 0}
+  .head-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:10px}
+  .title-block{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .head-eyebrow{display:flex;align-items:center;gap:6px;font-size:8.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint)}
+  .state-dot{width:5px;height:5px;border-radius:50%;background:var(--success)}
+  .title-line{display:flex;align-items:center;gap:6px;min-width:0}
+  .title-line h1{font-size:21px;line-height:1.2;font-weight:700;letter-spacing:-.2px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fav-btn{width:27px;height:27px;border-radius:7px;border:1px solid transparent;background:transparent;display:grid;place-items:center;color:var(--ink-faint);flex:0 0 27px}
+  .fav-btn:hover{background:var(--brand-soft);color:var(--brand)}
+  .fav-btn svg{width:14px;height:14px}
+  .fav-btn.on{color:var(--brand);background:var(--brand-soft);border-color:rgba(150,94,32,.2)}
+  .fav-btn.on svg{fill:currentColor}
+  .head-meta{display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--ink-muted);white-space:nowrap;overflow:hidden}
+  .head-meta b{color:var(--ink);font-weight:700}
+  .head-meta .sep{color:#C9BFAE}
+  .head-tools{margin-inline-start:auto;display:flex;align-items:center;gap:5px}
+  .tool-btn{display:inline-flex;align-items:center;gap:5px;height:31px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink-muted);font-size:10.5px;font-weight:600}
+  .tool-btn:hover{border-color:#C8853F;color:var(--brand)}
+  .tool-btn svg{width:14px;height:14px}
+  .tool-btn.ai{color:var(--brand);border-color:rgba(150,94,32,.28);background:var(--brand-tint)}
+  .tool-btn.ai:hover{background:var(--brand-soft)}
+  .tool-menu{position:relative}
+  .menu-pop{position:absolute;inset-inline-end:0;top:calc(100% + 6px);min-width:185px;background:var(--overlay);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-lg);padding:5px;z-index:70;display:none}
+  .menu-pop.open{display:block}
+  .menu-pop button{display:flex;width:100%;align-items:center;gap:8px;padding:7px 8px;border:0;border-radius:7px;background:transparent;font-size:11px;text-align:start;color:var(--ink)}
+  .menu-pop button:hover{background:var(--brand-tint)}
+  .menu-pop svg{width:14px;height:14px;color:var(--ink-muted)}
+  .menu-pop .danger{color:var(--danger)}
+  .menu-pop .danger svg{color:var(--danger)}
+  .ex-pop{min-width:250px;padding:7px}
+  .ex-pop .ex-head{font-size:8.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);padding:4px 7px 6px}
+  .ex-pop .ex-item{align-items:flex-start;gap:9px;padding:8px}
+  .ex-pop .ex-item .fic{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:7px;background:var(--brand-tint);color:var(--brand)}
+  .ex-pop .ex-item .fic svg{width:14px;height:14px;color:currentColor}
+  .ex-pop .ex-item b{display:block;font-size:11px;line-height:1.3}
+  .ex-pop .ex-item small{display:block;margin-top:1px;font-size:9px;line-height:1.35;color:var(--ink-faint)}
+  .ex-pop .ex-item:hover .fic{background:var(--brand-soft)}
+  .ex-pop .ex-note{margin:5px 3px 1px;padding-top:6px;border-top:1px dashed var(--line);font-size:8.5px;line-height:1.45;color:var(--ink-faint)}
+  .tool-btn.ex{color:var(--brand);border-color:rgba(150,94,32,.3);background:var(--brand-tint)}
+  .tool-btn.ex:hover{background:var(--brand-soft)}
+  .tool-btn.ex svg.caret{width:11px;height:11px;opacity:.7}
+
+  .tabs{display:flex;align-items:center;gap:2px;background:var(--muted-surface);border:1px solid var(--line-soft);padding:3px;border-radius:11px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink-muted);font-size:11px;font-weight:600;white-space:nowrap;transition:all .15s}
+  .tab svg{width:14px;height:14px;opacity:.8}
+  .tab:hover{color:var(--ink);background:rgba(255,255,255,.6)}
+  .tab.on{background:var(--card);color:var(--brand);border-color:var(--line);box-shadow:0 1px 4px rgba(31,36,33,.08)}
+  .tab.on svg{opacity:1}
+  .tab .tb{font-size:8px;font-weight:800;padding:1px 5px;border-radius:999px;background:var(--brand-soft);color:var(--brand);line-height:1.4}
+  .tab .tb.gray{background:var(--muted-surface);color:var(--ink-muted)}
+
+  /* ---------- workspace panels ---------- */
+  .workspace{background:var(--card);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow);padding:13px;min-height:420px}
+  .panel{display:none}
+  .panel.on{display:block;animation:fade .18s ease-out}
+  @keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow)}
+  .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line-soft)}
+  .card-title{font-size:12px;font-weight:700;line-height:1.3}
+  .card-sub{font-size:9.5px;color:var(--ink-muted);margin-top:2px;line-height:1.4}
+  .card-body{padding:12px}
+  .eyebrow{font-size:8.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint)}
+
+  /* overview */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+  .kpi{position:relative;background:linear-gradient(180deg,#FFFDF9,#FAF4E9);border:1px solid var(--line);border-radius:var(--r-lg);padding:11px 12px;overflow:hidden}
+  .kpi::after{content:'';position:absolute;inset-inline-end:-18px;top:-18px;width:62px;height:62px;border-radius:50%;background:rgba(150,94,32,.06)}
+  .kpi-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .kpi-label{font-size:9.5px;font-weight:700;color:var(--ink-muted)}
+  .kpi-icon{width:26px;height:26px;border-radius:8px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center}
+  .kpi-icon svg{width:14px;height:14px}
+  .kpi-value{font-size:23px;font-weight:700;letter-spacing:-.5px;margin-top:5px;line-height:1.1;font-variant-numeric:tabular-nums}
+  .kpi-foot{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:8.5px;color:var(--ink-muted)}
+  .kpi-foot .up{color:var(--success);font-weight:700}
+  .kpi-bar{height:3px;border-radius:99px;background:var(--muted-surface);margin-top:7px;overflow:hidden}
+  .kpi-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#C8853F,#965E20)}
+
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .step{display:flex;align-items:flex-start;gap:8px;padding:10px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);text-align:start;transition:all .15s;position:relative}
+  .step:hover{border-color:#C8853F;background:var(--brand-tint);transform:translateY(-1px)}
+  .step-n{width:22px;height:22px;border-radius:7px;background:var(--brand-soft);color:var(--brand);font-size:10px;font-weight:800;display:grid;place-items:center;flex:0 0 22px}
+  .step b{display:block;font-size:10.5px;font-weight:700;line-height:1.3}
+  .step span{display:block;font-size:8.5px;color:var(--ink-muted);margin-top:2px;line-height:1.4}
+  .step .go{position:absolute;inset-inline-end:7px;top:7px;width:12px;height:12px;color:#C9BFAE}
+  [dir="ltr"] .step .go{transform:rotate(180deg)}
+
+  .ov-grid{display:grid;grid-template-columns:1.45fr 1fr;gap:9px}
+  .bar-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .bar-row:last-child{margin-bottom:0}
+  .bar-label{width:108px;font-size:9.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar-track{flex:1;height:7px;background:var(--muted-surface);border-radius:99px;overflow:hidden}
+  .bar-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#D7A46A,#965E20)}
+  .bar-val{width:48px;text-align:end;font-size:9px;font-weight:700;color:var(--ink-muted);font-variant-numeric:tabular-nums}
+  .info-list{display:flex;flex-direction:column}
+  .info-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line-soft);font-size:10px}
+  .info-row:last-child{border-bottom:0}
+  .info-row span{color:var(--ink-muted)}
+  .info-row b{font-weight:600;text-align:end}
+  .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:8.5px;font-weight:700;white-space:nowrap}
+  .pill.ok{background:rgba(34,139,34,.1);color:var(--success)}
+  .pill.warn{background:rgba(217,119,6,.12);color:#B45309}
+  .pill.bad{background:rgba(185,28,28,.1);color:var(--danger)}
+  .pill.brand{background:var(--brand-soft);color:var(--brand)}
+
+  /* ---------- filters ---------- */
+  .active-line{display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);margin-bottom:10px;overflow-x:auto;scrollbar-width:thin;min-height:36px}
+  .active-line .al-title{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);white-space:nowrap;padding-inline-end:7px;border-inline-end:1px solid var(--line)}
+  .active-line .al-title svg{width:12px;height:12px}
+  .chip{display:inline-flex;align-items:center;gap:4px;height:23px;padding:0 4px 0 7px;border-radius:6px;border:1px solid #DFCBAC;background:var(--brand-tint);color:#6F4A18;font-size:9.5px;font-weight:600;white-space:nowrap;flex:0 0 auto}
+  [dir="ltr"] .chip{padding:0 7px 0 4px}
+  .chip b{font-weight:800}
+  .chip .x{width:16px;height:16px;border:0;border-radius:4px;background:transparent;color:#9A6A2E;display:grid;place-items:center;padding:0}
+  .chip .x:hover{background:rgba(150,94,32,.16);color:var(--danger)}
+  .chip .x svg{width:10px;height:10px}
+  .al-none{font-size:9.5px;color:var(--ink-muted);white-space:nowrap}
+  .al-spacer{flex:1}
+  .al-clear{display:inline-flex;align-items:center;gap:4px;height:23px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:var(--card);font-size:9px;font-weight:700;color:var(--ink-muted);white-space:nowrap;flex:0 0 auto}
+  .al-clear:hover{border-color:var(--danger);color:var(--danger)}
+  .al-clear svg{width:11px;height:11px}
+
+  .filters-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:10px}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .field{min-width:0}
+  .field.full{grid-column:1 / -1}
+  .field label{display:flex;align-items:center;gap:5px;font-size:9.5px;font-weight:700;color:var(--ink);margin-bottom:4px}
+  .field label .req{color:var(--brand)}
+  .field label .hint{font-weight:500;color:var(--ink-faint);font-size:8.5px;margin-inline-start:auto}
+  .field select,.field input[type="text"],.field input[type="search"]{width:100%;height:34px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:11px;outline:none;transition:border-color .15s,box-shadow .15s}
+  .field select:focus,.field input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(150,94,32,.08);background:var(--card)}
+  .field select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236E6E64' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;padding-inline-end:28px}
+  [dir="rtl"] .field select{background-position:left 9px center;padding-inline-end:9px;padding-inline-start:28px}
+  .field .subhint{font-size:8.5px;color:var(--ink-muted);margin-top:3px;line-height:1.4}
+  .form-actions{display:flex;align-items:center;gap:7px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:33px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:10.5px;font-weight:700;transition:all .15s}
+  .btn svg{width:14px;height:14px}
+  .btn:hover{border-color:#C8853F;color:var(--brand)}
+  .btn.primary{background:linear-gradient(135deg,#A66A2A,#965E20);border-color:#8A5519;color:#fff;box-shadow:0 2px 6px rgba(150,94,32,.25)}
+  .btn.primary:hover{background:linear-gradient(135deg,#B27435,#7C4D18);color:#fff}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--ink-muted)}
+  .btn.ghost:hover{background:var(--muted-surface);color:var(--ink)}
+  .btn.sm{height:28px;padding:0 9px;font-size:9.5px}
+  .form-note{display:flex;align-items:flex-start;gap:5px;font-size:8.5px;color:var(--ink-muted);margin-inline-start:auto;max-width:230px;line-height:1.4}
+  .form-note svg{width:11px;height:11px;flex:0 0 11px;margin-top:2px;color:var(--brand)}
+
+  .logic-summary{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border-radius:9px;background:linear-gradient(135deg,#F8F1E7,#FBF7EF);border:1px solid #E6D5B9;margin-bottom:9px}
+  .logic-summary .ls-icon{width:26px;height:26px;border-radius:7px;background:#fff;border:1px solid #E6D5B9;color:var(--brand);display:grid;place-items:center;flex:0 0 26px}
+  .logic-summary .ls-icon svg{width:14px;height:14px}
+  .logic-summary b{display:block;font-size:10.5px;font-weight:700;line-height:1.35}
+  .logic-summary span{display:block;font-size:8.5px;color:var(--ink-muted);margin-top:1px;line-height:1.4}
+  .switch-row{display:flex;align-items:flex-start;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);margin-bottom:10px}
+  .switch{position:relative;width:36px;height:20px;flex:0 0 36px;border-radius:999px;border:1px solid #C8BBA6;background:#DED5C5;padding:0;transition:all .18s}
+  .switch::after{content:'';position:absolute;top:2px;inset-inline-start:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .18s}
+  .switch.on{background:var(--brand);border-color:var(--brand)}
+  .switch.on::after{transform:translateX(-16px)}
+  [dir="ltr"] .switch.on::after{transform:translateX(16px)}
+  .switch-txt{min-width:0}
+  .switch-txt b{display:block;font-size:10px;font-weight:700}
+  .switch-txt span{display:block;font-size:8.5px;color:var(--ink-muted);margin-top:1px;line-height:1.4}
+  .tree-cap{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:8.5px;font-weight:700;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px}
+  .loc-tree{list-style:none;margin:0;padding:0;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface);padding:5px 6px}
+  .loc-node{display:flex;align-items:center;gap:5px;padding:3px 4px;border-radius:5px;font-size:9.5px;color:var(--ink);position:relative}
+  .loc-node .ln-dot{width:5px;height:5px;border-radius:50%;background:#C9BFAE;flex:0 0 5px}
+  .loc-node .ln-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .loc-node .ln-tag{margin-inline-start:auto;font-size:7.5px;font-weight:700;padding:0 4px;border-radius:3px;white-space:nowrap;opacity:0;transition:opacity .15s}
+  .loc-node.sel{background:var(--brand-soft);color:#6F4A18;font-weight:700}
+  .loc-node.sel .ln-dot{background:var(--brand);box-shadow:0 0 0 2px rgba(150,94,32,.18)}
+  .loc-node.sel .ln-tag{opacity:1;background:var(--brand);color:#fff}
+  .loc-node.range{background:rgba(150,94,32,.08);color:#6F4A18}
+  .loc-node.range .ln-dot{background:#B98A4D}
+  .loc-node.inc{background:rgba(34,139,34,.07);color:#1D6B1D}
+  .loc-node.inc .ln-dot{background:var(--success)}
+  .loc-node.inc .ln-tag{opacity:1;background:rgba(34,139,34,.14);color:#1D6B1D}
+  .loc-node.desc{color:#9A9488;text-decoration:line-through;text-decoration-color:#CFC5B5}
+  .loc-node.desc .ln-dot{background:#DDD3C3}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px;font-size:8px;color:var(--ink-muted)}
+  .legend span{display:inline-flex;align-items:center;gap:3px}
+  .legend i{width:6px;height:6px;border-radius:50%;display:inline-block}
+  .legend .l1{background:var(--brand)} .legend .l2{background:var(--success)} .legend .l3{background:#C9BFAE}
+
+  /* ---------- layout ---------- */
+  .layout-toolbar{display:flex;flex-direction:column;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);margin-bottom:9px}
+  .col-row{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+  .col-row::-webkit-scrollbar{display:none}
+  .col-cap{font-size:8.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);white-space:nowrap;margin-inline-end:3px}
+  .colchip{height:24px;padding:0 9px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:9.5px;font-weight:600;white-space:nowrap;flex:0 0 auto;transition:all .15s}
+  .colchip:hover{border-color:#C8853F;color:var(--brand);background:var(--brand-tint)}
+  .colchip.on{background:var(--brand-soft);border-color:#DCC09A;color:#6F4A18}
+  .layout-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px dashed var(--line)}
+  .ctrl{display:flex;align-items:center;gap:5px}
+  .ctrl label{font-size:8.5px;font-weight:700;color:var(--ink-muted);white-space:nowrap}
+  .num{width:55px;height:27px;border-radius:6px;border:1px solid var(--line);background:var(--card);text-align:center;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;outline:none;padding:0 3px}
+  .num:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(150,94,32,.08)}
+  .unit{font-size:8.5px;color:var(--ink-faint);font-weight:700}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--card)}
+  .seg button{height:25px;padding:0 8px;border:0;background:transparent;font-size:9px;font-weight:700;color:var(--ink-muted);display:inline-flex;align-items:center;gap:4px}
+  .seg button svg{width:11px;height:11px}
+  .seg button.on{background:var(--brand);color:#fff}
+  .save-state{display:inline-flex;align-items:center;gap:5px;font-size:8.5px;font-weight:700;padding:3px 8px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+  .save-state svg{width:11px;height:11px}
+  .save-state.saved{color:var(--success);background:rgba(34,139,34,.08);border-color:rgba(34,139,34,.2)}
+  .save-state.saving{color:var(--brand);background:var(--brand-soft);border-color:#E2CDAC}
+  .layout-actions{margin-inline-start:auto;display:flex;gap:5px}
+  .resize-hint{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:7px;background:rgba(150,94,32,.06);border:1px dashed #DDC7A5;font-size:8.8px;color:#6F4A18;margin-bottom:9px}
+  .resize-hint svg{width:12px;height:12px;flex:0 0 12px}
+  .resize-hint b{font-weight:700}
+  .paper-wrap{background:var(--raised);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px}
+  .paper{background:#fff;border:1px solid #E7DECD;border-radius:6px;box-shadow:0 8px 24px rgba(31,36,33,.08);padding:16px 16px 12px;max-width:100%;margin:0 auto;position:relative}
+  .paper::before{content:'';position:absolute;inset:5px;border:1px solid rgba(150,94,32,.08);border-radius:3px;pointer-events:none}
+  .paper-brand{font-size:7px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--brand);text-align:center}
+  .paper-title{font-size:16px;font-weight:700;text-align:center;margin-top:2px;letter-spacing:-.2px}
+  .paper-meta{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;font-size:7.5px;color:#7B7468;margin-top:2px;padding-bottom:7px;border-bottom:1.5px solid var(--brand)}
+  .paper-meta .d{color:#D3C6B0}
+  .paper-scroll{overflow-x:auto;margin-top:7px}
+  .paper-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:5px;border-top:1px solid #EEE7DA;font-size:7px;color:#8A8376}
+  .paper-sign{display:flex;justify-content:space-between;gap:28px;margin-top:10px;padding-top:7px;border-top:1px dashed #EEE7DA;font-size:7px;color:#8A8376}
+  .paper.landscape{max-width:100%}
+  .paper.landscape .paper-scroll table{min-width:100%}
+
+  /* printable table (shared) */
+  table.pv{width:100%;min-width:840px;border-collapse:collapse;table-layout:fixed;font-size:var(--pvfont);background:#fff}
+  table.pv thead th{background:#F6F1E8;color:#3A342B;font-weight:700;font-size:calc(var(--pvfont) * .94);text-align:start;padding:6px 8px;border:1px solid #E4DACA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;user-select:none}
+  table.pv thead th .th-t{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.pv tbody td{height:var(--rowh);padding:4px 8px;border:1px solid #EDE5D8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;color:#2C2A25;position:relative}
+  table.pv tbody tr:nth-child(even) td{background:#FCFAF5}
+  table.pv tbody tr:hover td{background:#FBF3E6}
+  table.pv tbody tr.band td{background:#F1E5D3;color:#6F4A18;font-weight:700;height:auto;padding:5px 8px;border-color:#E2D0B4}
+  .band-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brand);margin-inline-end:5px}
+  .band-count{font-size:7.5px;font-weight:600;color:#8A6A3D;margin-inline-start:6px}
+  .cell-status{display:inline-flex;align-items:center;gap:3px;font-size:calc(var(--pvfont) * .85);font-weight:700;padding:1px 5px;border-radius:99px;background:rgba(34,139,34,.09);color:#1D6B1D}
+  .cell-status .d{width:4px;height:4px;border-radius:50%;background:currentColor}
+  .cell-status.maintenance{background:rgba(217,119,6,.1);color:#A75A05}
+  .cell-status.retired{background:rgba(185,28,28,.08);color:#A12020}
+  .num-cell{text-align:end;font-variant-numeric:tabular-nums;font-weight:600}
+  table.pv thead .ch{position:absolute;inset-block:0;inset-inline-end:-1px;width:9px;cursor:col-resize;z-index:6;display:flex;align-items:center;justify-content:center;touch-action:none}
+  table.pv thead .ch::after{content:'';width:2px;height:58%;border-radius:2px;background:rgba(150,94,32,.16);transition:background .15s,width .15s}
+  table.pv thead .ch:hover::after,table.pv thead .ch.active::after{background:var(--brand);width:2px;height:82%}
+  table.pv thead th:hover{background:#F1E8DA}
+  .rh{position:absolute;inset-inline:0;bottom:-4px;height:8px;cursor:row-resize;z-index:5;touch-action:none}
+  .rh::after{content:'';position:absolute;inset-inline:0;top:3px;height:2px;background:transparent;transition:background .15s}
+  .rh:hover::after{background:rgba(150,94,32,.45)}
+  body.dragging-col,body.dragging-col *{cursor:col-resize !important;user-select:none !important}
+  body.dragging-row,body.dragging-row *{cursor:row-resize !important;user-select:none !important}
+  body.dragging-col .ch::after,body.dragging-row .rh::after{background:var(--brand)}
+  th.flash{box-shadow:inset 0 0 0 2px var(--brand);background:var(--brand-soft) !important}
+  .pv-note{display:flex;align-items:flex-start;gap:6px;margin-top:8px;padding:7px 9px;border-radius:7px;background:rgba(34,139,34,.06);border:1px solid rgba(34,139,34,.18);font-size:8.5px;color:#38603A;line-height:1.45}
+  .pv-note svg{width:12px;height:12px;flex:0 0 12px;margin-top:1px;color:var(--success)}
+
+  /* preview */
+  .pv-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);margin-bottom:9px}
+  .pv-bar .pv-title{font-size:11px;font-weight:700}
+  .pv-bar .pv-sub{font-size:9px;color:var(--ink-muted)}
+  .pv-bar .spacer{flex:1}
+  .pv-scroll{overflow:auto;max-height:calc(100vh - 260px);border:1px solid var(--line);border-radius:var(--r);background:#fff}
+  .pv-scroll table.pv{min-width:980px}
+  .pv-scroll table.pv thead th{position:sticky;top:0;z-index:8;box-shadow:0 1px 0 #E4DACA}
+  .pv-scroll table.pv thead th .ch{z-index:9}
+  .scroll-tip{display:flex;align-items:center;gap:5px;font-size:8.5px;color:var(--ink-muted);margin-top:6px}
+  .scroll-tip svg{width:12px;height:12px}
+
+  /* export */
+  .export-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:10px}
+  .fmt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .fmt{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);text-align:start;transition:all .15s;position:relative}
+  .fmt:hover{border-color:#C8853F;background:var(--brand-tint)}
+  .fmt.on{border-color:var(--brand);background:var(--brand-tint);box-shadow:inset 0 0 0 1px var(--brand)}
+  .fmt .fic{width:28px;height:28px;border-radius:8px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center}
+  .fmt.on .fic{background:var(--brand);color:#fff}
+  .fmt .fic svg{width:15px;height:15px}
+  .fmt b{font-size:11px}
+  .fmt span{font-size:8.5px;color:var(--ink-muted);line-height:1.4}
+  .fmt .check{position:absolute;inset-inline-end:7px;top:7px;width:15px;height:15px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:transparent;background:var(--card)}
+  .fmt.on .check{background:var(--brand);border-color:var(--brand);color:#fff}
+  .fmt .check svg{width:9px;height:9px}
+  .sum-list{display:flex;flex-direction:column}
+  .sum-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line-soft);font-size:9.5px}
+  .sum-row:last-child{border-bottom:0}
+  .sum-row span{color:var(--ink-muted)}
+  .sum-row b{font-weight:700;text-align:end;font-variant-numeric:tabular-nums}
+  .export-btn{width:100%;height:38px;margin-top:9px;font-size:11px}
+  .export-note{display:flex;align-items:flex-start;gap:5px;margin-top:7px;font-size:8.5px;color:var(--ink-muted);line-height:1.4}
+  .export-note svg{width:11px;height:11px;flex:0 0 11px;margin-top:1px;color:var(--brand)}
+
+  /* notes */
+  .notes{background:var(--raised);border:1px dashed #D8C8AF;border-radius:var(--r-lg);padding:11px 13px;font-size:9.5px;color:var(--ink-muted)}
+  .notes summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:10.5px;font-weight:700;color:var(--ink);list-style:none}
+  .notes summary::-webkit-details-marker{display:none}
+  .notes summary svg{width:13px;height:13px;color:var(--brand);transition:transform .15s}
+  .notes[open] summary svg{transform:rotate(90deg)}
+  .notes-body{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line)}
+  .notes h4{margin:0 0 4px;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+  .notes ul{margin:0;padding-inline-start:14px;display:flex;flex-direction:column;gap:3px}
+  .notes li{font-size:9px;line-height:1.5}
+  .notes b{color:var(--ink)}
+
+  /* toast + prototype badge */
+  .toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,14px);background:#2B2722;color:#F8F1E7;border:1px solid #4A433A;border-radius:10px;padding:8px 12px;display:flex;align-items:center;gap:7px;font-size:10.5px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:all .2s;z-index:200;max-width:90vw}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast svg{width:14px;height:14px;color:#8FD08F}
+  .proto-badge{position:fixed;inset-inline-start:14px;bottom:14px;z-index:90;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:rgba(38,35,31,.9);color:#F0E3D0;font-size:8.5px;font-weight:700;letter-spacing:.04em;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
+  .proto-badge i{width:5px;height:5px;border-radius:50%;background:#C8853F;display:inline-block}
+
+  /* responsive */
+  @media (max-width:1250px){
+    .side{width:76px;flex:0 0 76px}
+    .brand{padding:15px 0 12px;justify-content:center}
+    .brand-txt,.side-label,.nav-item span,.nav-badge,.side-foot .user-txt{display:none}
+    .nav-item{justify-content:center;padding:10px 0}
+    .side-foot{padding:8px}
+    .user-chip{justify-content:center;padding:5px}
+    .nav-item.on::before{inset-inline-start:-8px}
+  }
+  @media (max-width:1050px){
+    .filters-grid,.ov-grid,.export-grid{grid-template-columns:1fr}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .flow{grid-template-columns:repeat(2,1fr)}
+    .fmt-grid{grid-template-columns:1fr}
+    .head-tools{order:3}
+    .tabs{order:4;width:100%}
+    .content{padding:14px 16px 34px}
+    .pagehead{margin:0 -16px;padding:9px 16px 0}
+  }
+  @media (max-width:760px){
+    .side{display:none}
+    .topbar{padding:0 13px}
+    .content{padding:11px 11px 28px;gap:9px}
+    .pagehead{margin:0 -11px;padding:8px 11px 0;top:52px}
+    .picker-top{gap:7px}
+    .current-report{min-width:0;flex:1 1 100%;order:3}
+    .pick-search{flex:1 1 100%;order:4}
+    .pick-count{order:2;margin-inline-start:auto}
+    .title-line h1{font-size:18px}
+    .head-row{gap:8px}
+    .head-tools{margin-inline-start:0;order:3;width:100%}
+    .tabs{order:4}
+    .tab{padding:0 8px;font-size:10px}
+    .workspace{padding:9px;border-radius:var(--r-lg)}
+    .kpis{gap:6px}
+    .kpi{padding:9px}
+    .kpi-value{font-size:19px}
+    .fields{grid-template-columns:1fr}
+    .filters-grid{gap:8px}
+    .flow{grid-template-columns:1fr}
+    .pm-grid{grid-template-columns:1fr}
+    .picker-menu{width:100%}
+    .paper{padding:10px}
+    .paper-title{font-size:13px}
+    .layout-controls{gap:6px}
+    .layout-actions{margin-inline-start:0}
+    .notes-body{grid-template-columns:1fr}
+    .pv-scroll{max-height:none}
+    .form-note{max-width:none;margin-inline-start:0}
+    .sum-row{font-size:9px}
+  }
+  @media (max-width:430px){
+    .kpis{grid-template-columns:1fr 1fr}
+    .seg button span{display:none}
+    .col-cap{display:none}
+  }
+  @media (pointer:coarse){
+    table.pv thead .ch{width:16px;inset-inline-end:-8px}
+    table.pv thead .ch::after{width:3px;background:rgba(150,94,32,.35)}
+    .rh{height:14px;bottom:-7px}
+    .rh::after{top:6px;height:2px;background:rgba(150,94,32,.12)}
+  }
+  @media print{
+    .side,.topbar,.picker,.pagehead,.notes,.proto-badge,.toast,.active-line,.layout-toolbar,.resize-hint,.pv-bar,.scroll-tip,.pv-note{display:none !important}
+    body{background:#fff}
+    .content{padding:0;max-width:none}
+    .workspace{border:0;box-shadow:none;padding:0}
+    .panel{display:none !important}
+    .panel[data-panel="layout"]{display:block !important}
+    .paper-wrap{padding:0;border:0;background:#fff}
+    .paper{border:0;box-shadow:none;padding:0}
+    table.pv thead th .ch,.rh{display:none !important}
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-arrows" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3-4 4 4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1Z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 17v4"/><path d="M17 19h4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7" cy="7" r="1.2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></symbol>
+  <symbol id="i-fileq" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M9.1 15a3 3 0 1 1 5 2c-.9.7-2.1 1.3-2.1 3"/><path d="M12 22h.01"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-hourglass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22"/><path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.8 10A10 10 0 1 1 17 3.3"/><path d="m9 11 3 3L22 4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3H2l8 9.5V19l4 2v-8.5Z"/></symbol>
+  <symbol id="i-columns" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L3 8"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v16"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></symbol>
+  <symbol id="i-sheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-csv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h2"/><path d="M8 17h2"/><path d="M14 13h2"/><path d="M14 17h2"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M8 10h.01"/><path d="M16 10h.01"/><path d="M8 14h.01"/><path d="M16 14h.01"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M16 15h.01"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="side" aria-label="التنقل الرئيسي">
+    <div class="brand">
+      <div class="brand-mark"><svg width="20" height="20"><use href="#i-layers"/></svg></div>
+      <div class="brand-txt">
+        <div class="brand-name">AssetX</div>
+        <div class="brand-sub">Enterprise</div>
+      </div>
+    </div>
+    <nav class="side-nav">
+      <div class="side-label" data-i18n="nav_main">الرئيسية</div>
+      <a class="nav-item" href="#" data-i18n-title="nav_dashboard"><svg><use href="#i-dashboard"/></svg><span data-i18n="nav_dashboard">لوحة التحكم</span></a>
+      <a class="nav-item" href="#"><svg><use href="#i-box"/></svg><span data-i18n="nav_assets">الأصول</span></a>
+      <a class="nav-item" href="#"><svg><use href="#i-arrows"/></svg><span data-i18n="nav_movements">الحركات</span></a>
+      <a class="nav-item" href="#"><svg><use href="#i-clipboard"/></svg><span data-i18n="nav_inventory">الجرد</span></a>
+      <a class="nav-item" href="#"><svg><use href="#i-map"/></svg><span data-i18n="nav_locations">المواقع</span></a>
+      <a class="nav-item on" href="#" aria-current="page"><svg><use href="#i-file"/></svg><span data-i18n="nav_reports">التقارير</span><span class="nav-badge">15</span></a>
+      <div class="side-label" style="margin-top:8px" data-i18n="nav_system">النظام</div>
+      <a class="nav-item" href="#"><svg><use href="#i-users"/></svg><span data-i18n="nav_users">المستخدمون</span></a>
+      <a class="nav-item" href="#"><svg><use href="#i-settings"/></svg><span data-i18n="nav_settings">الإعدادات</span></a>
+    </nav>
+    <div class="side-foot">
+      <div class="user-chip">
+        <div class="avatar">أح</div>
+        <div class="user-txt">
+          <div class="user-name">أحمد الحربي</div>
+          <div class="user-role">مدير الأصول</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb">
+        <svg><use href="#i-dashboard"/></svg>
+        <span data-i18n="nav_dashboard">لوحة التحكم</span>
+        <svg style="width:11px;height:11px"><use href="#i-arrow-left"/></svg>
+        <b data-i18n="crumb_reports">مركز التقارير</b>
+      </div>
+      <div class="topbar-mid">
+        <span class="model-tag"><svg style="width:11px;height:11px"><use href="#i-sparkles"/></svg><span data-i18n="proto_tag">نموذج أولي تفاعلي</span></span>
+        <button class="lang-btn" id="langBtn" type="button" title="تبديل اللغة">
+          <svg><use href="#i-globe"/></svg><span id="langLabel">EN</span>
+        </button>
+        <button class="icon-btn" type="button" title="الإشعارات"><svg><use href="#i-bell"/></svg></button>
+        <span class="top-avatar">أح</span>
+      </div>
+    </div>
+
+    <div class="content">
+
+      <!-- ================= REPORT PICKER (top, groups + dropdown) ================= -->
+      <section class="picker" id="picker" aria-label="قائمة التقارير">
+        <div class="picker-card">
+          <div class="picker-top">
+            <div class="picker-heading">
+              <span class="picker-dot"><svg><use href="#i-file"/></svg></span>
+              <div>
+                <div class="picker-kicker" data-i18n="picker_kicker">مركز التقارير</div>
+                <div class="picker-title" data-i18n="picker_title">قائمة التقارير</div>
+              </div>
+            </div>
+            <button class="current-report" id="currentReport" type="button" aria-expanded="false" aria-controls="pickerMenu">
+              <svg class="ricon"><use id="currentIcon" href="#i-table"/></svg>
+              <span class="rname" id="currentName">تقرير الأصول</span>
+              <span class="rcount" id="currentCount">1,248 سجل</span>
+              <svg class="chev"><use href="#i-chevron"/></svg>
+            </button>
+            <div class="pick-search">
+              <svg><use href="#i-search"/></svg>
+              <input id="pickSearch" type="search" data-i18n-ph="picker_search" placeholder="ابحث عن تقرير…" autocomplete="off" />
+            </div>
+            <span class="pick-count" id="pickCount">15 تقريراً · 3 مجموعات</span>
+          </div>
+          <div class="group-row" id="groupRow" aria-label="مجموعات التقارير"></div>
+        </div>
+        <div class="picker-menu" id="pickerMenu" role="dialog" aria-label="اختيار تقرير">
+          <div class="pm-head">
+            <b data-i18n="picker_choose">اختر تقريراً</b>
+            <span id="pmCount">15 تقريراً</span>
+          </div>
+          <div class="pm-body" id="pmBody"></div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE HEADER + 4 TABS + EXPORT MENU ================= -->
+      <header class="pagehead">
+        <div class="head-row">
+          <div class="title-block">
+            <div class="head-eyebrow"><span class="state-dot"></span><span data-i18n="head_eyebrow">مركز التقارير</span></div>
+            <div class="title-line">
+              <h1 id="reportTitle">تقرير الأصول</h1>
+              <button class="fav-btn on" id="headFav" type="button" aria-pressed="true" title="إضافة إلى المفضلة" aria-label="إضافة إلى المفضلة">
+                <svg><use href="#i-star"/></svg>
+              </button>
+            </div>
+            <div class="head-meta">
+              <svg id="headIcon" style="width:12px;height:12px;color:var(--brand)"><use href="#i-table"/></svg>
+              <b id="headRecords">1,248 سجل</b>
+              <span class="sep">·</span>
+              <span data-i18n="head_updated">محدّث الآن</span>
+              <span class="sep">·</span>
+              <span id="headFilters">3 فلاتر نشطة</span>
+            </div>
+          </div>
+
+          <nav class="tabs" role="tablist" aria-label="أوضاع مساحة التقرير">
+            <button class="tab on" type="button" role="tab" aria-selected="true" data-tab="overview"><svg><use href="#i-dashboard"/></svg><span data-i18n="tab_overview">نظرة عامة</span></button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-tab="filters"><svg><use href="#i-filter"/></svg><span data-i18n="tab_filters">الفلترة</span><span class="tb" id="filtersTabBadge">3</span></button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-tab="layout"><svg><use href="#i-columns"/></svg><span data-i18n="tab_layout">التخطيط</span><span class="tb gray" id="layoutTabCount">7</span></button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-tab="preview"><svg><use href="#i-eye"/></svg><span data-i18n="tab_preview">المعاينة</span><span class="tb gray" id="previewTabCount">1,248</span></button>
+          </nav>
+
+          <div class="head-tools">
+            <div class="tool-menu">
+              <button class="tool-btn ex" id="exportBtn" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-title="tab_export">
+                <svg><use href="#i-download"/></svg><span data-i18n="tab_export">التصدير</span><svg class="caret"><use href="#i-chevron"/></svg>
+              </button>
+              <div class="menu-pop ex-pop" id="exportMenu" role="menu">
+                <div class="ex-head" data-i18n="ex_menu_title">تصدير فوري — بالتخطيط المحفوظ</div>
+                <button type="button" role="menuitem" class="ex-item" data-export="pdf">
+                  <span class="fic"><svg><use href="#i-file"/></svg></span>
+                  <span><b>PDF</b><small data-i18n="ex_pdf_d">يحفظ الأعمدة والصفوف والاتجاه كما في المعاينة.</small></span>
+                </button>
+                <button type="button" role="menuitem" class="ex-item" data-export="xlsx">
+                  <span class="fic"><svg><use href="#i-sheet"/></svg></span>
+                  <span><b>Excel</b><small data-i18n="ex_xlsx_d">أعمدة منفصلة وصفوف قابلة للفلترة.</small></span>
+                </button>
+                <button type="button" role="menuitem" class="ex-item" data-export="csv">
+                  <span class="fic"><svg><use href="#i-csv"/></svg></span>
+                  <span><b>CSV</b><small data-i18n="ex_csv_d">ملف خفيف للاستيراد في نظام آخر.</small></span>
+                </button>
+                <div class="ex-note" data-i18n="ex_note_short">يبدأ التنزيل مباشرة، ويُطبَّق التخطيط المحفوظ على PDF. الطباعة من تبويب المعاينة.</div>
+              </div>
+            </div>
+            <div class="tool-menu">
+              <button class="tool-btn" id="headMore" type="button" aria-expanded="false" title="خيارات"><svg><use href="#i-more"/></svg></button>
+              <div class="menu-pop" id="headMenu">
+                <button type="button" id="menuRefresh"><svg><use href="#i-rotate"/></svg><span data-i18n="menu_refresh">تحديث البيانات</span></button>
+                <button type="button" id="menuAi"><svg><use href="#i-sparkles"/></svg><span data-i18n="head_ai">ملخص ذكي</span></button>
+                <button type="button" id="menuCopy"><svg><use href="#i-link"/></svg><span data-i18n="menu_copy">نسخ رابط التقرير</span></button>
+                <button type="button" id="menuClear" class="danger"><svg><use href="#i-x"/></svg><span data-i18n="menu_clear">مسح الفلاتر</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- ================= WORKSPACE ================= -->
+      <div class="workspace">
+
+        <!-- OVERVIEW -->
+        <section class="panel on" data-panel="overview" role="tabpanel" aria-label="نظرة عامة">
+          <div class="kpis">
+            <div class="kpi">
+              <div class="kpi-top"><span class="kpi-label" data-i18n="ov_total">إجمالي الأصول</span><span class="kpi-icon"><svg><use href="#i-box"/></svg></span></div>
+              <div class="kpi-value">1,248</div>
+              <div class="kpi-foot"><span class="up">+4.2%</span><span data-i18n="ov_vs_last">مقارنة بالشهر الماضي</span></div>
+              <div class="kpi-bar"><i style="width:100%"></i></div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-top"><span class="kpi-label" data-i18n="ov_active">الأصول النشطة</span><span class="kpi-icon"><svg><use href="#i-activity"/></svg></span></div>
+              <div class="kpi-value">1,103</div>
+              <div class="kpi-foot"><span class="up">88%</span><span data-i18n="ov_of_total">من الإجمالي</span></div>
+              <div class="kpi-bar"><i style="width:88%"></i></div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-top"><span class="kpi-label" data-i18n="ov_assigned">أصول بمسؤول</span><span class="kpi-icon"><svg><use href="#i-users"/></svg></span></div>
+              <div class="kpi-value">962</div>
+              <div class="kpi-foot"><span class="up">77%</span><span data-i18n="ov_coverage">نسبة التغطية</span></div>
+              <div class="kpi-bar"><i style="width:77%"></i></div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-top"><span class="kpi-label" data-i18n="ov_locations">المواقع</span><span class="kpi-icon"><svg><use href="#i-map"/></svg></span></div>
+              <div class="kpi-value">24</div>
+              <div class="kpi-foot"><span data-i18n="ov_sites_active">موقعاً نشطاً</span><span class="pill brand" data-i18n="ov_all_covered">مغطاة</span></div>
+              <div class="kpi-bar"><i style="width:100%"></i></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:9px">
+            <div class="card-head">
+              <div>
+                <div class="card-title" data-i18n="ov_flow">مسار إعداد التقرير</div>
+                <div class="card-sub" data-i18n="ov_flow_hint">أربع خطوات من الفلترة إلى ملف جاهز للطباعة.</div>
+              </div>
+              <span class="pill ok"><svg style="width:10px;height:10px"><use href="#i-check-circle"/></svg><span data-i18n="ov_ready">جاهز</span></span>
+            </div>
+            <div class="card-body">
+              <div class="flow">
+                <button class="step" type="button" data-goto="filters"><span class="step-n">1</span><div><b data-i18n="step_filters">اضبط الفلاتر</b><span data-i18n="step_filters_d">الموقع، التصنيف، الحالة والمسؤول</span></div><svg class="go"><use href="#i-arrow"/></svg></button>
+                <button class="step" type="button" data-goto="layout"><span class="step-n">2</span><div><b data-i18n="step_layout">رتّب الأعمدة</b><span data-i18n="step_layout_d">اسحب الحدود لتغيير العرض والارتفاع</span></div><svg class="go"><use href="#i-arrow"/></svg></button>
+                <button class="step" type="button" data-goto="preview"><span class="step-n">3</span><div><b data-i18n="step_preview">راجع المعاينة</b><span data-i18n="step_preview_d">نفس ما سيظهر في ملف الطباعة</span></div><svg class="go"><use href="#i-arrow"/></svg></button>
+                <button class="step" type="button" data-goto="export"><span class="step-n">4</span><div><b data-i18n="step_export">صدّر التقرير</b><span data-i18n="step_export_d">PDF أو Excel أو CSV</span></div><svg class="go"><use href="#i-arrow"/></svg></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ov-grid" style="margin-top:9px">
+            <div class="card">
+              <div class="card-head"><div class="card-title" data-i18n="ov_by_loc">التوزيع حسب الموقع</div><span class="eyebrow" data-i18n="ov_current_scope">النطاق الحالي</span></div>
+              <div class="card-body">
+                <div class="bar-row"><span class="bar-label">مستودع الرياض</span><span class="bar-track"><i style="width:82%"></i></span><span class="bar-val">482</span></div>
+                <div class="bar-row"><span class="bar-label">فرع جدة</span><span class="bar-track"><i style="width:56%"></i></span><span class="bar-val">331</span></div>
+                <div class="bar-row"><span class="bar-label">فرع الدمام</span><span class="bar-track"><i style="width:37%"></i></span><span class="bar-val">218</span></div>
+                <div class="bar-row"><span class="bar-label">مركز البيانات</span><span class="bar-track"><i style="width:24%"></i></span><span class="bar-val">142</span></div>
+                <div class="bar-row"><span class="bar-label">بدون موقع</span><span class="bar-track"><i style="width:13%"></i></span><span class="bar-val">75</span></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><div class="card-title" data-i18n="ov_info">معلومات التقرير</div></div>
+              <div class="card-body">
+                <div class="info-list">
+                  <div class="info-row"><span data-i18n="ov_source">المصدر</span><b id="ovSource">تقرير الأصول</b></div>
+                  <div class="info-row"><span data-i18n="ov_scope">نطاق المواقع</span><b id="ovScope">مستودع الرياض فقط</b></div>
+                  <div class="info-row"><span data-i18n="ov_grouping">التجميع</span><b id="ovGrouping">معطّل</b></div>
+                  <div class="info-row"><span data-i18n="ov_columns">الأعمدة</span><b id="ovColumns">7 أعمدة</b></div>
+                  <div class="info-row"><span data-i18n="ov_layout">التخطيط</span><b id="ovLayout">خط 9pt · صف 26pt</b></div>
+                  <div class="info-row"><span data-i18n="ov_perm">الصلاحية</span><b><span class="pill ok" data-i18n="ov_allowed">تصدير ومعاينة</span></b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- FILTERS -->
+        <section class="panel" data-panel="filters" role="tabpanel" aria-label="الفلترة">
+          <div class="active-line" id="activeLine"></div>
+
+          <div class="filters-grid">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title" data-i18n="filters_form">فلاتر التقرير</div>
+                  <div class="card-sub" data-i18n="filters_form_sub">كل ما تختاره هنا يُطبّق على المعاينة والملف المصدّر.</div>
+                </div>
+                <span class="pill brand" id="filtersCountPill">3</span>
+              </div>
+              <div class="card-body">
+                <div class="fields">
+                  <div class="field">
+                    <label for="fFrom"><svg style="width:11px;height:11px;color:var(--brand)"><use href="#i-map"/></svg><span data-i18n="f_from">من موقع</span></label>
+                    <select id="fFrom"></select>
+                    <div class="subhint" data-i18n="f_from_hint">اختيار موقع واحد يعني الموقع نفسه.</div>
+                  </div>
+                  <div class="field">
+                    <label for="fTo"><svg style="width:11px;height:11px;color:var(--ink-faint)"><use href="#i-map"/></svg><span data-i18n="f_to">إلى موقع</span><span class="hint" data-i18n="f_optional">اختياري</span></label>
+                    <select id="fTo"></select>
+                    <div class="subhint" data-i18n="f_to_hint">اتركه فارغاً ليعني «الموقع نفسه».</div>
+                  </div>
+                  <div class="field">
+                    <label for="fCategory"><span data-i18n="f_category">التصنيف</span></label>
+                    <select id="fCategory"></select>
+                  </div>
+                  <div class="field">
+                    <label for="fStatus"><span data-i18n="f_status">الحالة</span></label>
+                    <select id="fStatus"></select>
+                  </div>
+                  <div class="field">
+                    <label for="fEmployee"><span data-i18n="f_employee">المسؤول</span></label>
+                    <select id="fEmployee"></select>
+                  </div>
+                  <div class="field">
+                    <label for="fSearch"><span data-i18n="f_search">بحث</span></label>
+                    <input id="fSearch" type="search" data-i18n-ph="f_search_ph" placeholder="اسم الأصل، الكود…" autocomplete="off" />
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button class="btn primary" id="applyFilters" type="button"><svg><use href="#i-eye"/></svg><span data-i18n="f_apply">تطبيق وعرض المعاينة</span></button>
+                  <button class="btn ghost" id="resetFilters" type="button"><svg><use href="#i-rotate"/></svg><span data-i18n="f_reset">إعادة ضبط</span></button>
+                  <div class="form-note"><svg><use href="#i-info"/></svg><span data-i18n="f_update_note">تتحدّث المعاينة تلقائياً بعد تطبيق الفلاتر.</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title" data-i18n="loc_logic">سلوك المواقع</div>
+                  <div class="card-sub" data-i18n="loc_logic_hint">الموقع المحدد فقط، والمواقع الفرعية تُضاف عند تفعيل التجميع.</div>
+                </div>
+                <svg style="width:16px;height:16px;color:var(--brand)"><use href="#i-map"/></svg>
+              </div>
+              <div class="card-body">
+                <div class="logic-summary">
+                  <span class="ls-icon"><svg><use href="#i-map"/></svg></span>
+                  <div>
+                    <b id="locSummaryTitle">مستودع الرياض فقط</b>
+                    <span id="locSummaryText">لن تشمل المواقع الفرعية.</span>
+                  </div>
+                </div>
+                <div class="switch-row">
+                  <button class="switch" id="groupToggle" type="button" role="switch" aria-checked="false" aria-label="تجميع حسب الموقع"></button>
+                  <div class="switch-txt">
+                    <b data-i18n="f_group">تجميع حسب الموقع</b>
+                    <span id="groupHint" data-i18n="f_group_hint">عند التفعيل: يشمل الموقع وكل المواقع الفرعية حتى آخر أصل. لا يُفعّل تلقائياً.</span>
+                  </div>
+                </div>
+                <div class="tree-cap"><span data-i18n="loc_tree">شجرة المواقع</span><span id="treeCount">1 موقع</span></div>
+                <ul class="loc-tree" id="locTree"></ul>
+                <div class="legend">
+                  <span><i class="l1"></i><span data-i18n="loc_selected">الموقع المحدد</span></span>
+                  <span><i class="l2"></i><span data-i18n="loc_included">مشمول عند التجميع</span></span>
+                  <span><i class="l3"></i><span data-i18n="loc_excluded">غير مشمول</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LAYOUT -->
+        <section class="panel" data-panel="layout" role="tabpanel" aria-label="التخطيط">
+          <div class="layout-toolbar">
+            <div class="col-row" id="colChips"></div>
+            <div class="layout-controls">
+              <div class="ctrl"><label for="fontInput" data-i18n="layout_font">حجم الخط</label><input class="num" id="fontInput" type="number" min="6" max="18" step="1" value="9" dir="ltr" /><span class="unit">pt</span></div>
+              <div class="ctrl"><label for="rowHInput" data-i18n="layout_row">ارتفاع الصف</label><input class="num" id="rowHInput" type="number" min="18" max="56" step="1" value="26" dir="ltr" /><span class="unit">pt</span></div>
+              <div class="ctrl"><label data-i18n="layout_orient">الاتجاه</label>
+                <span class="seg">
+                  <button type="button" id="orientPortrait" class="on"><svg><use href="#i-file"/></svg><span data-i18n="layout_portrait">طولي</span></button>
+                  <button type="button" id="orientLandscape"><svg><use href="#i-panel"/></svg><span data-i18n="layout_landscape">عرضي</span></button>
+                </span>
+              </div>
+              <span class="save-state saved" id="saveState"><svg><use href="#i-check-circle"/></svg><span data-i18n="layout_saved">محفوظ في إعدادات الطباعة</span></span>
+              <div class="layout-actions">
+                <button class="btn sm" id="resetLayout" type="button"><svg><use href="#i-rotate"/></svg><span data-i18n="layout_reset">إعادة ضبط</span></button>
+                <button class="btn sm" id="layoutPreviewBtn" type="button"><svg><use href="#i-eye"/></svg><span data-i18n="layout_open_preview">فتح المعاينة</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="resize-hint"><svg><use href="#i-grip"/></svg><span><b data-i18n="layout_hint_b">اسحب حدود الأعمدة والصفوف داخل المعاينة مباشرة.</b> <span data-i18n="layout_hint_s">تُحفظ القيم تلقائياً في إعدادات الطباعة — بدون مقابض منفصلة أو سلايدر.</span></span></div>
+
+          <div class="paper-wrap">
+            <div class="paper" id="paper">
+              <div class="paper-brand">AssetX Enterprise Platform</div>
+              <div class="paper-title" id="paperTitle">تقرير الأصول</div>
+              <div class="paper-meta" id="paperMeta"></div>
+              <div class="paper-scroll" id="layoutTableWrap"></div>
+              <div class="paper-foot"><span data-i18n="layout_generated_by">أُنشئ بواسطة AssetX</span><span id="paperFoot">AssetX · <span data-i18n="layout_page">صفحة 1 من 1</span></span></div>
+              <div class="paper-sign"><span data-i18n="layout_sign">التوقيع: ____________</span><span data-i18n="layout_date">التاريخ: 2026/12/06</span></div>
+            </div>
+          </div>
+          <div class="pv-note"><svg><use href="#i-check-circle"/></svg><span data-i18n="layout_note">ارتفاع الصف وعرض الأعمدة يُحفظان مع ملف PDF، ويُستخدمان في المعاينة والتصدير معاً.</span></div>
+        </section>
+
+        <!-- PREVIEW -->
+        <section class="panel" data-panel="preview" role="tabpanel" aria-label="المعاينة">
+          <div class="pv-bar">
+            <div>
+              <div class="pv-title" data-i18n="pv_title">معاينة التقرير</div>
+              <div class="pv-sub" id="previewMeta">1,248 سجل · 3 فلاتر</div>
+            </div>
+            <span class="spacer"></span>
+            <span class="save-state saved" id="previewSaved"><svg><use href="#i-check-circle"/></svg><span data-i18n="pv_applied">إعدادات الطباعة مطبقة</span></span>
+            <button class="btn sm" id="refreshPreview" type="button"><svg><use href="#i-rotate"/></svg><span data-i18n="pv_refresh">تحديث</span></button>
+            <button class="btn sm" id="printPreview" type="button"><svg><use href="#i-printer"/></svg><span data-i18n="pv_print">طباعة</span></button>
+          </div>
+          <div class="pv-scroll" id="previewScroll">
+            <div id="previewTableWrap"></div>
+          </div>
+          <div class="scroll-tip"><svg><use href="#i-arrow"/></svg><span data-i18n="pv_scroll_tip">مرّر أفقياً لرؤية بقية الأعمدة — العناوين لا تُختصر. اسحب الحدود لتعديل العرض والارتفاع.</span></div>
+        </section>
+
+        <!-- Export lives in the header dropdown; print lives in Preview. -->
+
+      </div>
+
+      <details class="notes">
+        <summary><svg><use href="#i-arrow"/></svg><span data-i18n="notes_title">ملاحظات التنفيذ — ما يعرضه هذا النموذج</span></summary>
+        <div class="notes-body">
+          <div>
+            <h4 data-i18n="notes_scope">داخل النطاق</h4>
+            <ul>
+              <li data-i18n="notes_1">قائمة التقارير العلوية: صف مجموعات + قائمة منسدلة قابلة للبحث، بدل الشريط الجانبي.</li>
+              <li data-i18n="notes_2">التبويبات الخمس في رأس الصفحة بجوار عنوان التقرير، وحذف أزرار المعاينة/التخطيط/التصدير القديمة.</li>
+              <li data-i18n="notes_3">سطر واحد للفلاتر النشطة أعلى تبويب الفلترة بدل البطاقة المنفصلة.</li>
+              <li data-i18n="notes_4">سحب حدود الأعمدة والصفوف داخل المعاينة (col-resize / row-resize) مع تمرير أفقي وnowrap.</li>
+              <li data-i18n="notes_5">إدخال رقمي لارتفاع الصف وحجم الخط، ويُحدّث السحب القيم نفسها.</li>
+              <li data-i18n="notes_6">سلوك المواقع: «من» = الموقع نفسه؛ والتجميع وحده يضيف المواقع الفرعية ويؤثر على نطاق «من → إلى».</li>
+            </ul>
+          </div>
+          <div>
+            <h4 data-i18n="notes_impl">التنفيذ والتوافق</h4>
+            <ul>
+              <li data-i18n="notes_7">العروض تُحفظ كنسب مئوية في <b>columnWidths</b>، والارتفاع والخط بالنقاط — نفس حقول التخطيط الحالية.</li>
+              <li data-i18n="notes_8">لا حاجة إلى migration: <b>location_ids</b> و<b>include_sub_locations</b> موجودان، ويُضاف دعم النطاق في استعلام القراءة فقط.</li>
+              <li data-i18n="notes_9">التجميع لا يُفعّل تلقائياً عند اختيار موقع؛ يبقى بقرار المستخدم.</li>
+              <li data-i18n="notes_10">الواجهة ثنائية اللغة RTL/LTR، وجاهزة للموبايل، وشريط التبويبات لا يظهر في الطباعة.</li>
+              <li data-i18n="notes_11">نطاق خارج هذا النموذج: تعديل Figma، تغييرات قاعدة البيانات، أو أي كتابة على بيانات حقيقية.</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div class="proto-badge"><i></i><span data-i18n="proto_badge">نموذج أولي — لا يعدّل بيانات</span></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><svg><use href="#i-check-circle"/></svg><span id="toastText"></span></div>
+
+<script>
+/* ============================================================
+   AssetX — Reports workspace prototype (v2)
+   Pure client-side mockup. No real data, no API calls.
+   ============================================================ */
+
+const I18N = {
+  ar: {
+    nav_main:'الرئيسية', nav_dashboard:'لوحة التحكم', nav_assets:'الأصول', nav_movements:'الحركات',
+    nav_inventory:'الجرد', nav_locations:'المواقع', nav_reports:'التقارير', nav_system:'النظام',
+    nav_users:'المستخدمون', nav_settings:'الإعدادات', crumb_reports:'مركز التقارير', proto_tag:'نموذج أولي تفاعلي',
+    picker_kicker:'مركز التقارير', picker_title:'قائمة التقارير', picker_search:'ابحث عن تقرير…',
+    picker_choose:'اختر تقريراً', picker_all:'كل التقارير', picker_count:'{n} تقريراً · {g} مجموعات',
+    picker_menu_count:'{n} تقريراً', group_all:'الكل', group_ops:'التشغيلية', group_assets:'الأصول',
+    group_quality:'جودة البيانات', group_fav:'المفضلة', fav_empty:'لا توجد تقارير مفضلة بعد — اضغط النجمة بجانب أي تقرير.',
+    search_none:'لا يوجد تقرير مطابق.', reports_word:'تقرير', reports_word_plural:'تقارير',
+    head_eyebrow:'مركز التقارير', head_updated:'محدّث الآن', head_records:'{n} سجل', head_filters:'{n} فلاتر نشطة',
+    head_alldata:'كل البيانات', head_ai:'ملخص ذكي', menu_refresh:'تحديث البيانات', menu_copy:'نسخ رابط التقرير', menu_clear:'مسح الفلاتر',
+    tab_overview:'نظرة عامة', tab_filters:'الفلترة', tab_layout:'التخطيط', tab_preview:'المعاينة', tab_export:'التصدير',
+    ov_total:'إجمالي الأصول', ov_vs_last:'مقارنة بالشهر الماضي', ov_active:'الأصول النشطة', ov_of_total:'من الإجمالي',
+    ov_assigned:'أصول بمسؤول', ov_coverage:'نسبة التغطية', ov_locations:'المواقع', ov_sites_active:'موقعاً نشطاً', ov_all_covered:'مغطاة',
+    ov_flow:'مسار إعداد التقرير', ov_flow_hint:'أربع خطوات من الفلترة إلى ملف جاهز للطباعة.', ov_ready:'جاهز',
+    step_filters:'اضبط الفلاتر', step_filters_d:'الموقع، التصنيف، الحالة والمسؤول', step_layout:'رتّب الأعمدة',
+    step_layout_d:'اسحب الحدود لتغيير العرض والارتفاع', step_preview:'راجع المعاينة', step_preview_d:'نفس ما سيظهر في ملف الطباعة',
+    step_export:'صدّر التقرير', step_export_d:'PDF أو Excel أو CSV', ov_by_loc:'التوزيع حسب الموقع', ov_current_scope:'النطاق الحالي',
+    ov_info:'معلومات التقرير', ov_source:'المصدر', ov_scope:'نطاق المواقع', ov_grouping:'التجميع', ov_columns:'الأعمدة',
+    ov_layout:'التخطيط', ov_perm:'الصلاحية', ov_allowed:'تصدير ومعاينة', ov_group_on:'مفعّل', ov_group_off:'معطّل',
+    filters_form:'فلاتر التقرير', filters_form_sub:'كل ما تختاره هنا يُطبّق على المعاينة والملف المصدّر.',
+    f_from:'من موقع', f_from_hint:'اختيار موقع واحد يعني الموقع نفسه.', f_to:'إلى موقع', f_optional:'اختياري',
+    f_to_hint:'اتركه فارغاً ليعني «الموقع نفسه».', f_category:'التصنيف', f_status:'الحالة', f_employee:'المسؤول', f_search:'بحث',
+    f_search_ph:'اسم الأصل، الكود…', f_apply:'تطبيق وعرض المعاينة', f_reset:'إعادة ضبط', f_update_note:'تتحدّث المعاينة تلقائياً بعد تطبيق الفلاتر.',
+    f_group:'تجميع حسب الموقع', f_group_hint:'عند التفعيل: يشمل الموقع وكل المواقع الفرعية حتى آخر أصل. لا يُفعّل تلقائياً.',
+    loc_logic:'سلوك المواقع', loc_logic_hint:'الموقع المحدد فقط، والمواقع الفرعية تُضاف عند تفعيل التجميع — وينطبق ذلك على نطاق «من → إلى» أيضاً.', loc_tree:'شجرة المواقع',
+    loc_selected:'الموقع المحدد', loc_included:'مشمول عند التجميع', loc_excluded:'غير مشمول',
+    loc_none:'لم تحدد موقعاً — سيُعرض كل الموقع.', loc_exact:'{name} فقط', loc_subs:'{name} + {n} مواقع فرعية',
+    loc_range:'المواقع بين {a} و{b}', loc_range_subs:'المواقع بين {a} و{b} + كل المواقع الفرعية', loc_site:'{n} موقع', loc_sites:'{n} موقعاً',
+    loc_no_subs:'لن تشمل المواقع الفرعية.', loc_subs_hint:'يشمل {n} مواقع فرعية حتى آخر أصل.', loc_range_hint:'نطاق تسلسلي بين الموقعين.',
+    loc_range_subs_hint:'نطاق تسلسلي + كل المواقع الفرعية التابعة له.', loc_only:'فقط', loc_and:'و', loc_plus_subs:'+ {n} مواقع فرعية',
+    active_title:'الفلاتر النشطة', filters_none:'لا توجد فلاتر نشطة — يعرض التقرير كل البيانات.', filters_clear:'مسح الكل',
+    chip_from:'من موقع', chip_to:'إلى موقع', chip_group:'تجميع حسب الموقع', chip_category:'التصنيف', chip_status:'الحالة',
+    chip_employee:'المسؤول', chip_search:'بحث', chip_none:'بدون مسؤول',
+    layout_cols:'أسماء الأعمدة', layout_cols_count:'{n} أعمدة', layout_font:'حجم الخط', layout_row:'ارتفاع الصف', layout_orient:'الاتجاه',
+    layout_portrait:'طولي', layout_landscape:'عرضي', layout_saved:'محفوظ في إعدادات الطباعة', layout_saving:'جارٍ الحفظ…',
+    layout_reset:'إعادة ضبط', layout_open_preview:'فتح المعاينة', layout_hint_b:'اسحب حدود الأعمدة، واسحب أي صف لتغيير ارتفاع جميع الصفوف.',
+    layout_hint_s:'تُحفظ القيم تلقائياً في إعدادات الطباعة — بدون مقابض منفصلة أو سلايدر.',
+    layout_generated_by:'أُنشئ بواسطة AssetX', layout_page:'صفحة 1 من 1', layout_sign:'التوقيع: ____________', layout_date:'التاريخ: 2026/12/06',
+    layout_note:'ارتفاع الصف وعرض الأعمدة يُحفظان مع ملف PDF، ويُستخدمان في المعاينة والتصدير معاً.',
+    pv_title:'معاينة التقرير', pv_applied:'إعدادات الطباعة مطبقة', pv_refresh:'تحديث', pv_print:'طباعة',
+    pv_scroll_tip:'مرّر أفقياً لرؤية بقية الأعمدة — العناوين لا تُختصر. اسحب الحدود لتعديل العرض والارتفاع.',
+    pv_meta:'{n} سجل · {f} فلاتر · خط {s}pt', pv_assets:'{n} أصل', pv_band:'{name}', pv_rows:'عرض {n} صفوف',
+    ex_title:'تصدير التقرير', ex_sub:'اختر الصيغة، وسيُطبّق التخطيط المحفوظ تلقائياً.',
+    ex_pdf_d:'يحفظ الأعمدة والصفوف والاتجاه كما في المعاينة.', ex_xlsx_d:'أعمدة منفصلة وصفوف قابلة للفلترة.', ex_csv_d:'ملف خفيف للاستيراد في نظام آخر.',
+    ex_orientation:'اتجاه الصفحة', ex_btn:'تصدير الآن', ex_note:'سيُطبّق التخطيط المحفوظ تلقائياً على PDF. لا تُعدّل هذه الصفحة أي بيانات.',
+    ex_menu_title:'تصدير فوري — بالتخطيط المحفوظ',
+    ex_note_short:'يبدأ التنزيل مباشرة، ويُطبَّق التخطيط المحفوظ على PDF. الطباعة من تبويب المعاينة.',
+    ex_summary:'ملخص التصدير', ex_check:'جاهز', ex_report:'التقرير', ex_rows:'عدد السجلات', ex_filters:'الفلاتر النشطة',
+    ex_columns:'الأعمدة المختارة', ex_layout:'إعدادات التخطيط', ex_format:'صيغة الملف', ex_safe:'العملية للقراءة فقط — لا تعديل على البيانات أو إعدادات المستأجر.',
+    notes_title:'ملاحظات التنفيذ — ما يعرضه هذا النموذج', notes_scope:'داخل النطاق', notes_impl:'التنفيذ والتوافق',
+    notes_1:'قائمة التقارير العلوية: صف مجموعات + قائمة منسدلة قابلة للبحث، بدل الشريط الجانبي.',
+    notes_2:'التبويبات الأربعة في رأس الصفحة بجوار اسم التقرير، والتصدير قائمة منسدلة تُنزّل مباشرة، والطباعة في تبويب المعاينة.',
+    notes_3:'سطر واحد للفلاتر النشطة أعلى تبويب الفلترة بدل البطاقة المنفصلة.',
+    notes_4:'سحب حدود الأعمدة والصفوف داخل المعاينة (col-resize / row-resize) مع تمرير أفقي وnowrap.',
+    notes_5:'إدخال رقمي لارتفاع الصف وحجم الخط، ويُحدّث السحب القيم نفسها؛ ارتفاع الصف موحّد ويُحفظ للطباعة.',
+    notes_6:'سلوك المواقع: «من» = الموقع نفسه؛ والتجميع وحده يضيف المواقع الفرعية ويؤثر على نطاق «من → إلى».',
+    notes_7:'العروض تُحفظ كنسب مئوية في columnWidths، والارتفاع والخط بالنقاط — نفس حقول التخطيط الحالية.',
+    notes_8:'لا حاجة إلى migration: location_ids وinclude_sub_locations موجودان، ويُضاف دعم النطاق في استعلام القراءة فقط.',
+    notes_9:'التجميع لا يُفعّل تلقائياً عند اختيار موقع؛ يبقى بقرار المستخدم.',
+    notes_10:'الواجهة ثنائية اللغة RTL/LTR، وجاهزة للموبايل، وشريط التبويبات لا يظهر في الطباعة.',
+    notes_11:'نطاق خارج هذا النموذج: تعديل Figma، تغييرات قاعدة البيانات، أو أي كتابة على بيانات حقيقية.',
+    proto_badge:'نموذج أولي — لا يعدّل بيانات', toast_saved:'تم حفظ إعدادات التخطيط للطباعة', toast_reset:'تمت إعادة ضبط التخطيط',
+    toast_report:'تم اختيار {name}', toast_fav:'تم تحديث المفضلة', toast_cleared:'تم مسح الفلاتر', toast_applied:'تم تطبيق الفلاتر — المعاينة محدّثة',
+    toast_export:'بدأ تجهيز ملف {fmt}…', toast_export_done:'الملف جاهز (نموذج)', toast_copy:'تم نسخ رابط التقرير', toast_refresh:'تم تحديث البيانات',
+    toast_ai:'ملخص ذكي — نموذج للعرض فقط', toast_print:'تم إرسال التقرير إلى الطباعة', toast_pdf:'سيُصدَّر PDF بالتخطيط المحفوظ.',
+    toast_lang:'تم تغيير اللغة', toast_saved_layout:'سيُطبَّق التخطيط على التصدير.', toast_group_on:'التجميع مفعّل: الموقع + المواقع الفرعية',
+    toast_group_off:'التجميع معطّل: الموقع المحدد فقط', toast_column:'العمود: {name}', unit_pt:'pt',
+    status_active:'نشط', status_maintenance:'صيانة', status_retired:'خارج الخدمة', dash:'—'
+  },
+  en: {
+    nav_main:'MAIN', nav_dashboard:'Dashboard', nav_assets:'Assets', nav_movements:'Movements',
+    nav_inventory:'Inventory', nav_locations:'Locations', nav_reports:'Reports', nav_system:'SYSTEM',
+    nav_users:'Users', nav_settings:'Settings', crumb_reports:'Report Center', proto_tag:'Interactive prototype',
+    picker_kicker:'Report Center', picker_title:'Reports list', picker_search:'Search reports…',
+    picker_choose:'Choose a report', picker_all:'All reports', picker_count:'{n} reports · {g} groups',
+    picker_menu_count:'{n} reports', group_all:'All', group_ops:'Operations', group_assets:'Assets',
+    group_quality:'Data quality', group_fav:'Favorites', fav_empty:'No favorites yet — star any report to pin it here.',
+    search_none:'No matching report.', reports_word:'report', reports_word_plural:'reports',
+    head_eyebrow:'Report Center', head_updated:'Updated just now', head_records:'{n} records', head_filters:'{n} active filters',
+    head_alldata:'All data', head_ai:'AI summary', menu_refresh:'Refresh data', menu_copy:'Copy report link', menu_clear:'Clear filters',
+    tab_overview:'Overview', tab_filters:'Filters', tab_layout:'Layout', tab_preview:'Preview', tab_export:'Export',
+    ov_total:'Total assets', ov_vs_last:'vs. last month', ov_active:'Active assets', ov_of_total:'of total',
+    ov_assigned:'Assigned assets', ov_coverage:'Coverage', ov_locations:'Locations', ov_sites_active:'active sites', ov_all_covered:'covered',
+    ov_flow:'Report setup flow', ov_flow_hint:'Four steps from filters to a print-ready file.', ov_ready:'Ready',
+    step_filters:'Set filters', step_filters_d:'Location, category, status and custodian', step_layout:'Arrange columns',
+    step_layout_d:'Drag borders to change width and height', step_preview:'Review preview', step_preview_d:'Exactly what the printed file shows',
+    step_export:'Export report', step_export_d:'PDF, Excel or CSV', ov_by_loc:'Distribution by location', ov_current_scope:'Current scope',
+    ov_info:'Report details', ov_source:'Source', ov_scope:'Location scope', ov_grouping:'Grouping', ov_columns:'Columns',
+    ov_layout:'Layout', ov_perm:'Permission', ov_allowed:'Export & preview', ov_group_on:'On', ov_group_off:'Off',
+    filters_form:'Report filters', filters_form_sub:'Everything here applies to both the preview and the exported file.',
+    f_from:'From location', f_from_hint:'A single location means that location itself.', f_to:'To location', f_optional:'optional',
+    f_to_hint:'Leave empty to mean “the same location”.', f_category:'Category', f_status:'Status', f_employee:'Custodian', f_search:'Search',
+    f_search_ph:'Asset name, code…', f_apply:'Apply & preview', f_reset:'Reset', f_update_note:'The preview refreshes automatically after applying.',
+    f_group:'Group by location', f_group_hint:'When on: includes the location and every descendant down to the last asset. Never auto-enabled.',
+    loc_logic:'Location behavior', loc_logic_hint:'The selected location only; descendants are added only with grouping — the from → to range follows the same rule.', loc_tree:'Location tree',
+    loc_selected:'Selected', loc_included:'Included with grouping', loc_excluded:'Not included',
+    loc_none:'No location selected — all locations are shown.', loc_exact:'{name} only', loc_subs:'{name} + {n} sub-locations',
+    loc_range:'Locations between {a} and {b}', loc_range_subs:'Locations between {a} and {b} + all descendants', loc_site:'{n} location', loc_sites:'{n} locations',
+    loc_no_subs:'Sub-locations are not included.', loc_subs_hint:'Includes {n} sub-locations down to the last asset.', loc_range_hint:'Sequential range between both locations.',
+    loc_range_subs_hint:'Sequential range + all of their descendants.', loc_only:'only', loc_and:'and', loc_plus_subs:'+ {n} sub-locations',
+    active_title:'Active filters', filters_none:'No active filters — the report shows all data.', filters_clear:'Clear all',
+    chip_from:'From', chip_to:'To', chip_group:'Group by location', chip_category:'Category', chip_status:'Status',
+    chip_employee:'Custodian', chip_search:'Search', chip_none:'No custodian',
+    layout_cols:'Column names', layout_cols_count:'{n} columns', layout_font:'Font size', layout_row:'Row height', layout_orient:'Orientation',
+    layout_portrait:'Portrait', layout_landscape:'Landscape', layout_saved:'Saved to print settings', layout_saving:'Saving…',
+    layout_reset:'Reset', layout_open_preview:'Open preview', layout_hint_b:'Drag column borders; drag any row to change the height of all rows.',
+    layout_hint_s:'Values are saved automatically to print settings — no separate handles or sliders.',
+    layout_generated_by:'Generated by AssetX', layout_page:'Page 1 of 1', layout_sign:'Signature: ____________', layout_date:'Date: 2026/12/06',
+    layout_note:'Row height and column widths are saved with the PDF and used by both preview and export.',
+    pv_title:'Report preview', pv_applied:'Print settings applied', pv_refresh:'Refresh', pv_print:'Print',
+    pv_scroll_tip:'Scroll horizontally for the remaining columns — headers never truncate. Drag borders to resize width and height.',
+    pv_meta:'{n} records · {f} filters · {s}pt font', pv_assets:'{n} assets', pv_band:'{name}', pv_rows:'Showing {n} rows',
+    ex_title:'Export report', ex_sub:'Pick a format; the saved layout is applied automatically.',
+    ex_pdf_d:'Keeps columns, rows and orientation exactly as previewed.', ex_xlsx_d:'Separate columns and filterable rows.', ex_csv_d:'A light file for importing elsewhere.',
+    ex_orientation:'Page orientation', ex_btn:'Export now', ex_note:'The saved layout is applied to PDF automatically. This page never edits data.',
+    ex_menu_title:'Instant export — saved layout applied',
+    ex_note_short:'Downloads start right away; the saved layout is applied to PDF. Printing lives in the Preview tab.',
+    ex_summary:'Export summary', ex_check:'Ready', ex_report:'Report', ex_rows:'Records', ex_filters:'Active filters',
+    ex_columns:'Selected columns', ex_layout:'Layout settings', ex_format:'File format', ex_safe:'Read-only operation — no data or tenant setting is changed.',
+    notes_title:'Implementation notes — what this prototype shows', notes_scope:'In scope', notes_impl:'Implementation & compatibility',
+    notes_1:'Top reports list: a group row + searchable dropdown, replacing the side rail.',
+    notes_2:'The four tabs live in the page header next to the report title; Export is a dropdown that downloads immediately, and Print lives in Preview.',
+    notes_3:'One active-filters line above the filters tab instead of the separate card.',
+    notes_4:'Drag column and row borders inside the preview (col-resize / row-resize) with horizontal scroll and nowrap.',
+    notes_5:'Numeric inputs for row height and font size; dragging updates the same values. Row height is uniform and saved for print.',
+    notes_6:'Location behavior: “from” means the location itself; grouping alone adds descendants and affects the from → to range.',
+    notes_7:'Widths are saved as percentages in columnWidths; height and font in points — the existing layout fields.',
+    notes_8:'No migration needed: location_ids and include_sub_locations already exist; only the read query gains range support.',
+    notes_9:'Grouping is never auto-enabled when a location is chosen; it stays a user decision.',
+    notes_10:'Bilingual RTL/LTR, mobile-ready, and the tab bar is hidden when printing.',
+    notes_11:'Out of scope: Figma edits, database changes, or any write against real data.',
+    proto_badge:'Prototype — no data is modified', toast_saved:'Layout saved to print settings', toast_reset:'Layout reset',
+    toast_report:'Selected {name}', toast_fav:'Favorites updated', toast_cleared:'Filters cleared', toast_applied:'Filters applied — preview refreshed',
+    toast_export:'Preparing {fmt} file…', toast_export_done:'File ready (prototype)', toast_copy:'Report link copied', toast_refresh:'Data refreshed',
+    toast_ai:'AI summary — display-only prototype', toast_print:'Report sent to print', toast_pdf:'PDF will use the saved layout.',
+    toast_lang:'Language changed', toast_saved_layout:'Layout will be applied on export.', toast_group_on:'Grouping on: location + descendants',
+    toast_group_off:'Grouping off: selected location only', toast_column:'Column: {name}', unit_pt:'pt',
+    status_active:'Active', status_maintenance:'Maintenance', status_retired:'Retired', dash:'—'
+  }
+};
+
+const REPORTS = [
+  { id:'assets', group:'ops', icon:'table', count:1248, ar:'تقرير الأصول', en:'Assets report',
+    dar:'الأصول بكل الحقول والمواقع والمسؤولين', den:'All assets with fields, locations and custodians' },
+  { id:'movements', group:'ops', icon:'arrows', count:320, ar:'تقرير الحركات', en:'Movements report',
+    dar:'سجل انتقال الأصول بين المواقع', den:'Asset transfers between locations' },
+  { id:'inventory', group:'ops', icon:'clipboard', count:86, ar:'تقرير الجرد', en:'Inventory report',
+    dar:'نتائج الجرد والفروقات', den:'Count results and discrepancies' },
+  { id:'audit', group:'ops', icon:'shield', count:412, ar:'تقرير التدقيق', en:'Audit report',
+    dar:'سجل التغييرات والعمليات', den:'Change and activity log' },
+  { id:'dashboard', group:'ops', icon:'dashboard', count:9, ar:'الملخص التنفيذي', en:'Executive summary',
+    dar:'مؤشرات الأصول في صفحة واحدة', den:'Asset KPIs on a single page' },
+  { id:'asset-locations', group:'assets', icon:'map', count:24, ar:'تقرير المواقع', en:'Asset locations',
+    dar:'الأصول مجمّعة حسب الموقع', den:'Assets grouped by location' },
+  { id:'asset-types', group:'assets', icon:'tag', count:18, ar:'تقرير الأنواع', en:'Asset types',
+    dar:'الأصول مجمّعة حسب النوع', den:'Assets grouped by type' },
+  { id:'duplicates', group:'assets', icon:'copy', count:7, ar:'الأصول المكرّرة', en:'Duplicates',
+    dar:'الأصول المكرّرة المحتملة', den:'Potential duplicate assets' },
+  { id:'inventory-form', group:'assets', icon:'list', count:5, ar:'نموذج الجرد الميداني', en:'Field inventory form',
+    dar:'نموذج جرد قابل للطباعة والكتابة', den:'Printable, writable count sheet' },
+  { id:'dq-duplicate-ids', group:'quality', icon:'copy', count:12, ar:'معرّفات مكرّرة', en:'Duplicate IDs',
+    dar:'معرّفات أصول مشتركة بين سجلات', den:'Asset IDs shared by records' },
+  { id:'dq-missing-fields', group:'quality', icon:'fileq', count:48, ar:'حقول ناقصة', en:'Missing fields',
+    dar:'سجلات تنقصها بيانات أساسية', den:'Records missing required data' },
+  { id:'dq-naming', group:'quality', icon:'tag', count:31, ar:'تسمية غير متسقة', en:'Inconsistent naming',
+    dar:'أسماء لا تتبع نمط التسمية', den:'Names that break the naming pattern' },
+  { id:'dq-anomalies', group:'quality', icon:'alert', count:9, ar:'قيم شاذة', en:'Anomalies',
+    dar:'قيم أسعار أو كميات غير منطقية', den:'Illogical price or quantity values' },
+  { id:'dq-stale', group:'quality', icon:'hourglass', count:126, ar:'أصول راكدة', en:'Stale assets',
+    dar:'أصول لم تُشاهد منذ مدة', den:'Assets not seen for a while' },
+  { id:'dq-movements', group:'quality', icon:'arrows', count:22, ar:'حركات مشبوهة', en:'Suspicious movements',
+    dar:'حركات تحتاج مراجعة', den:'Movements that need review' }
+];
+
+const GROUPS = [
+  { id:'ops', key:'group_ops', ar:'التشغيلية', en:'Operations' },
+  { id:'assets', key:'group_assets', ar:'الأصول', en:'Assets' },
+  { id:'quality', key:'group_quality', ar:'جودة البيانات', en:'Data quality' }
+];
+
+const LOCS = [
+  { id:'main',    depth:0, parent:null,     ar:'المستودع الرئيسي', en:'Main warehouse' },
+  { id:'riyadh',  depth:1, parent:'main',   ar:'مستودع الرياض',    en:'Riyadh warehouse' },
+  { id:'r1',      depth:2, parent:'riyadh', ar:'الدور الأول',       en:'First floor' },
+  { id:'r2',      depth:2, parent:'riyadh', ar:'الدور الثاني',      en:'Second floor' },
+  { id:'r2a',     depth:3, parent:'r2',     ar:'الأرشيف',           en:'Archive' },
+  { id:'jeddah',  depth:1, parent:'main',   ar:'فرع جدة',           en:'Jeddah branch' },
+  { id:'j1',      depth:2, parent:'jeddah', ar:'قاعة الاجتماعات',   en:'Meeting room' },
+  { id:'dammam',  depth:1, parent:'main',   ar:'فرع الدمام',        en:'Dammam branch' },
+  { id:'dc',      depth:1, parent:'main',   ar:'مركز البيانات',     en:'Data center' }
+];
+
+const CATEGORIES = [
+  { id:'computers', ar:'أجهزة حاسوب', en:'Computers' },
+  { id:'printers',  ar:'طابعات وملحقات', en:'Printers & peripherals' },
+  { id:'furniture', ar:'أثاث مكتبي', en:'Office furniture' },
+  { id:'network',   ar:'خوادم وشبكات', en:'Servers & network' },
+  { id:'vehicles',  ar:'مركبات', en:'Vehicles' }
+];
+const STATUSES = [
+  { id:'active', ar:'نشط', en:'Active' },
+  { id:'maintenance', ar:'صيانة', en:'Maintenance' },
+  { id:'retired', ar:'خارج الخدمة', en:'Retired' }
+];
+const EMPLOYEES = [
+  { id:'ahmad', ar:'أحمد الحربي', en:'Ahmad Alharbi' },
+  { id:'sara', ar:'سارة العتيبي', en:'Sara Alotaibi' },
+  { id:'khaled', ar:'خالد القحطاني', en:'Khaled Alqahtani' },
+  { id:'noura', ar:'نورة الزهراني', en:'Noura Alzahrani' },
+  { id:'none', ar:'بدون مسؤول', en:'No custodian' }
+];
+
+const COLS = [
+  { ar:'الكود', en:'Code' },
+  { ar:'اسم الأصل', en:'Asset name' },
+  { ar:'التصنيف', en:'Category' },
+  { ar:'الحالة', en:'Status' },
+  { ar:'الموقع', en:'Location' },
+  { ar:'المسؤول', en:'Custodian' },
+  { ar:'القيمة', en:'Value' }
+];
+
+const ROWS = [
+  { code:'AST-10231', name:['حاسوب مكتبي Dell 7090','Dell 7090 desktop'], cat:['أجهزة حاسوب','Computers'], status:'active',
+    loc:['مستودع الرياض / الدور الثاني','Riyadh warehouse / Second floor'], emp:['أحمد الحربي','Ahmad Alharbi'], price:'4,500' },
+  { code:'AST-10232', name:['طابعة HP LaserJet','HP LaserJet printer'], cat:['طابعات وملحقات','Printers & peripherals'], status:'active',
+    loc:['مستودع الرياض / الدور الأول','Riyadh warehouse / First floor'], emp:['سارة العتيبي','Sara Alotaibi'], price:'1,250' },
+  { code:'AST-10233', name:['كرسي مكتبي','Office chair'], cat:['أثاث مكتبي','Office furniture'], status:'maintenance',
+    loc:['فرع جدة / الإدارة','Jeddah branch / Admin'], emp:['خالد القحطاني','Khaled Alqahtani'], price:'650' },
+  { code:'AST-10234', name:['خادم PowerEdge R750','PowerEdge R750 server'], cat:['خوادم وشبكات','Servers & network'], status:'active',
+    loc:['مركز البيانات / الرف A','Data center / Rack A'], emp:['نورة الزهراني','Noura Alzahrani'], price:'28,900' },
+  { code:'AST-10235', name:['شاشة Samsung 27','Samsung 27 monitor'], cat:['أجهزة حاسوب','Computers'], status:'active',
+    loc:['مستودع الرياض / الدور الثاني','Riyadh warehouse / Second floor'], emp:['', ''], price:'900' },
+  { code:'AST-10236', name:['سيارة تويوتا هايلكس','Toyota Hilux pickup'], cat:['مركبات','Vehicles'], status:'retired',
+    loc:['فرع الدمام / المواقف','Dammam branch / Parking'], emp:['فهد الشمري','Fahad Alshammari'], price:'96,000' },
+  { code:'AST-10237', name:['جهاز عرض Epson','Epson projector'], cat:['طابعات وملحقات','Printers & peripherals'], status:'active',
+    loc:['فرع جدة / قاعة الاجتماعات','Jeddah branch / Meeting room'], emp:['ريم السبيعي','Reem Alsubaie'], price:'2,300' },
+  { code:'AST-10238', name:['خزانة ملفات معدنية','Metal filing cabinet'], cat:['أثاث مكتبي','Office furniture'], status:'active',
+    loc:['مستودع الرياض / الأرشيف','Riyadh warehouse / Archive'], emp:['', ''], price:'780' }
+];
+
+const state = {
+  lang:'ar', tab:'overview', report:'assets', pickerOpen:false, pickerGroup:'all', pickQuery:'',
+  favorites:['assets','dq-stale'],
+  filters:{ from:'riyadh', to:'', group:false, category:'computers', status:'active', employee:'', q:'' },
+  orientation:'portrait',
+  widths:[13,24,14,12,18,12,7],
+  rowH:26, font:9,
+  format:'pdf'
+};
+
+const DEFAULT_WIDTHS = [13,24,14,12,18,12,7];
+let saveTimer = null;
+let toastTimer = null;
+
+function t(key, vars){
+  const dict = I18N[state.lang] || I18N.ar;
+  let s = dict[key] ?? I18N.ar[key] ?? key;
+  if (vars) Object.keys(vars).forEach(k => { s = s.replaceAll('{' + k + '}', String(vars[k])); });
+  return s;
+}
+function L(ar, en){ return state.lang === 'ar' ? ar : en; }
+function fmt(n){ return Number(n).toLocaleString('en-US'); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function currentReport(){ return REPORTS.find(r => r.id === state.report) || REPORTS[0]; }
+function reportName(r){ return state.lang === 'ar' ? r.ar : r.en; }
+function reportDesc(r){ return state.lang === 'ar' ? r.dar : r.den; }
+function locById(id){ return LOCS.find(l => l.id === id) || null; }
+function locName(id){ const l = locById(id); return l ? L(l.ar, l.en) : ''; }
+function statusInfo(key){
+  return { active:{ key:'status_active', cls:'' }, maintenance:{ key:'status_maintenance', cls:'maintenance' }, retired:{ key:'status_retired', cls:'retired' } }[key];
+}
+function descendantsOf(id){
+  const out = [];
+  const walk = (pid) => { LOCS.filter(l => l.parent === pid).forEach(l => { out.push(l); walk(l.id); }); };
+  walk(id);
+  return out;
+}
+function reportCounts(){ return { total: REPORTS.length, groups: GROUPS.length }; }
+</script>
+
+<script>
+/* ---------- static translation pass ---------- */
+function applyStatic(){
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-ph'))); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.setAttribute('title', t(el.getAttribute('data-i18n-title'))); });
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+  document.getElementById('langLabel').textContent = state.lang === 'ar' ? 'EN' : 'عربي';
+}
+
+/* ---------- header ---------- */
+function renderHead(){
+  const r = currentReport();
+  const chips = activeChips();
+  const title = document.getElementById('reportTitle');
+  title.textContent = reportName(r);
+  document.getElementById('headIcon').querySelector('use').setAttribute('href', '#i-' + r.icon);
+  document.getElementById('currentIcon').setAttribute('href', '#i-' + r.icon);
+  document.getElementById('headRecords').textContent = t('head_records', { n: fmt(r.count) });
+  document.getElementById('headFilters').textContent = chips.length ? t('head_filters', { n: chips.length }) : t('head_alldata');
+  document.getElementById('currentName').textContent = reportName(r);
+  document.getElementById('currentCount').textContent = t('head_records', { n: fmt(r.count) });
+  document.getElementById('pickCount').textContent = t('picker_count', { n: REPORTS.length, g: GROUPS.length });
+  document.getElementById('previewTabCount').textContent = fmt(r.count);
+
+  const badge = document.getElementById('filtersTabBadge');
+  badge.textContent = String(chips.length);
+  badge.style.display = chips.length ? '' : 'none';
+
+  const fav = state.favorites.includes(r.id);
+  const favBtn = document.getElementById('headFav');
+  favBtn.classList.toggle('on', fav);
+  favBtn.setAttribute('aria-pressed', String(fav));
+  favBtn.title = fav ? L('إزالة من المفضلة','Remove from favorites') : L('إضافة إلى المفضلة','Add to favorites');
+
+  document.getElementById('ovSource').textContent = reportName(r);
+  document.getElementById('ovScope').textContent = scopeShort();
+  document.getElementById('ovGrouping').textContent = state.filters.group ? t('ov_group_on') : t('ov_group_off');
+  document.getElementById('ovColumns').textContent = t('layout_cols_count', { n: COLS.length });
+  document.getElementById('ovLayout').textContent = state.font + 'pt · ' + state.rowH + 'pt';
+  document.getElementById('paperTitle').textContent = reportName(r);
+}
+
+/* ---------- picker ---------- */
+function renderGroupChips(){
+  const wrap = document.getElementById('groupRow');
+  const count = (g) => g === 'all' ? REPORTS.length : g === 'fav' ? state.favorites.length : REPORTS.filter(r => r.group === g).length;
+  const gchip = (id, label, star) => `<button class="gchip ${state.pickerGroup === id ? 'on' : ''}" type="button" data-group="${id}">${star ? '<svg class="star"><use href="#i-star"/></svg>' : ''}${esc(label)}<span class="g-n">${count(id)}</span></button>`;
+  wrap.innerHTML = `<span class="group-label">${esc(L('المجموعات','Groups'))}</span>` +
+    gchip('all', t('group_all')) +
+    GROUPS.map(g => gchip(g.id, t(g.key))).join('') +
+    gchip('fav', t('group_fav'), true);
+}
+
+function itemHTML(r){
+  const fav = state.favorites.includes(r.id);
+  return `<div class="pm-item ${state.report === r.id ? 'on' : ''}" role="button" tabindex="0" data-report="${r.id}">
+    <span class="pic"><svg><use href="#i-${r.icon}"/></svg></span>
+    <span class="ptxt"><span class="pname">${esc(reportName(r))}</span><span class="pdesc">${esc(reportDesc(r))}</span></span>
+    <span class="pcount">${fmt(r.count)}</span>
+    <button class="pm-star ${fav ? 'on' : ''}" type="button" data-fav="${r.id}" aria-label="${fav ? 'unfavorite' : 'favorite'}" title="${esc(L('المفضلة','Favorite'))}"><svg><use href="#i-star"/></svg></button>
+  </div>`;
+}
+
+function sectionHTML(title, list){
+  return `<div class="pm-group"><div class="pm-group-head"><span class="bar"></span>${esc(title)}<span class="n">${list.length} ${esc(t('reports_word_plural'))}</span></div><div class="pm-grid">${list.map(itemHTML).join('')}</div></div>`;
+}
+
+function renderPicker(){
+  renderGroupChips();
+  const q = state.pickQuery.trim().toLowerCase();
+  let pool = REPORTS.slice();
+  if (state.pickerGroup === 'fav') pool = pool.filter(r => state.favorites.includes(r.id));
+  else if (state.pickerGroup !== 'all') pool = pool.filter(r => r.group === state.pickerGroup);
+  if (q) pool = pool.filter(r => (r.ar + ' ' + r.en + ' ' + r.dar + ' ' + r.den).toLowerCase().includes(q));
+
+  let body = '';
+  if (state.pickerGroup === 'fav') {
+    body = pool.length ? sectionHTML(t('group_fav'), pool) : `<div class="pm-empty">${esc(t('fav_empty'))}</div>`;
+  } else {
+    const groups = state.pickerGroup === 'all' ? GROUPS : GROUPS.filter(g => g.id === state.pickerGroup);
+    body = groups.map(g => {
+      const list = pool.filter(r => r.group === g.id);
+      return list.length ? sectionHTML(t(g.key), list) : '';
+    }).join('');
+    if (!body) body = `<div class="pm-empty">${esc(t('search_none'))}</div>`;
+  }
+  document.getElementById('pmBody').innerHTML = body;
+  document.getElementById('pmCount').textContent = t('picker_menu_count', { n: pool.length });
+}
+
+function openPicker(group){
+  if (typeof group === 'string') state.pickerGroup = group;
+  state.pickerOpen = true;
+  const menu = document.getElementById('pickerMenu');
+  menu.classList.add('open');
+  document.getElementById('currentReport').setAttribute('aria-expanded', 'true');
+  renderPicker();
+}
+function closePicker(){
+  state.pickerOpen = false;
+  document.getElementById('pickerMenu').classList.remove('open');
+  document.getElementById('currentReport').setAttribute('aria-expanded', 'false');
+}
+
+function selectReport(id){
+  const r = REPORTS.find(x => x.id === id);
+  if (!r) return;
+  state.report = id;
+  closePicker();
+  renderHead();
+  renderPicker();
+  renderTables();
+  renderExport();
+  toast(t('toast_report', { name: reportName(r) }));
+}
+
+function toggleFav(id){
+  const i = state.favorites.indexOf(id);
+  if (i >= 0) state.favorites.splice(i, 1); else state.favorites.push(id);
+  renderPicker();
+  renderHead();
+  toast(t('toast_fav'));
+}
+
+/* ---------- filters ---------- */
+function activeChips(){
+  const f = state.filters;
+  const out = [];
+  if (f.from) out.push({ key:'from', label: t('chip_from') + ': ' + locName(f.from) });
+  if (f.to) out.push({ key:'to', label: t('chip_to') + ': ' + locName(f.to) });
+  if (f.group) out.push({ key:'group', label: t('chip_group') });
+  if (f.category) { const c = CATEGORIES.find(x => x.id === f.category); if (c) out.push({ key:'category', label: t('chip_category') + ': ' + L(c.ar, c.en) }); }
+  if (f.status) { const s = STATUSES.find(x => x.id === f.status); if (s) out.push({ key:'status', label: t('chip_status') + ': ' + L(s.ar, s.en) }); }
+  if (f.employee) { const e = EMPLOYEES.find(x => x.id === f.employee); if (e) out.push({ key:'employee', label: t('chip_employee') + ': ' + (e.id === 'none' ? t('chip_none') : L(e.ar, e.en)) }); }
+  if (f.q.trim()) out.push({ key:'q', label: t('chip_search') + ': ' + f.q.trim() });
+  return out;
+}
+
+function renderActiveLine(){
+  const el = document.getElementById('activeLine');
+  const chips = activeChips();
+  const title = `<span class="al-title"><svg><use href="#i-filter"/></svg>${esc(t('active_title'))}</span>`;
+  if (!chips.length) {
+    el.innerHTML = title + `<span class="al-none">${esc(t('filters_none'))}</span>`;
+    return;
+  }
+  el.innerHTML = title + chips.map(c =>
+    `<span class="chip">${esc(c.label)}<button class="x" type="button" data-clear="${c.key}" aria-label="remove"><svg><use href="#i-x"/></svg></button></span>`
+  ).join('') + `<span class="al-spacer"></span><button class="al-clear" type="button" id="clearChips"><svg><use href="#i-x"/></svg>${esc(t('filters_clear'))}</button>`;
+  document.getElementById('filtersCountPill').textContent = String(chips.length);
+}
+
+function rangeIds(){
+  const f = state.filters;
+  const fromId = f.from || f.to;
+  if (!fromId) return [];
+  const i0 = LOCS.findIndex(l => l.id === fromId);
+  const i1 = (f.to && f.from) ? LOCS.findIndex(l => l.id === f.to) : i0;
+  if (i0 < 0) return [];
+  const a = Math.min(i0, i1), b = Math.max(i0, i1);
+  return LOCS.slice(a, b + 1).map(l => l.id);
+}
+
+function scopeShort(){
+  const f = state.filters;
+  const fromId = f.from || f.to;
+  if (!fromId) return t('head_alldata');
+  const from = locName(fromId);
+  if (f.to && f.from && f.to !== f.from) {
+    return from + ' → ' + locName(f.to) + (f.group ? ' + ' + L('المواقع الفرعية','descendants') : '');
+  }
+  if (f.group) {
+    const n = descendantsOf(fromId).length;
+    return from + ' + ' + t('loc_plus_subs', { n });
+  }
+  return t('loc_exact', { name: from });
+}
+
+function renderLocation(){
+  const f = state.filters;
+  const fromId = f.from || f.to;
+  const range = rangeIds();
+  const subIds = [];
+  range.forEach(id => descendantsOf(id).forEach(l => subIds.push(l.id)));
+  const included = f.group ? [...new Set(range.concat(subIds))] : range;
+
+  let title, text;
+  if (!fromId) {
+    title = t('loc_none'); text = '';
+  } else if (f.to && f.from && f.to !== f.from) {
+    title = t('loc_range', { a: locName(f.from), b: locName(f.to) });
+    text = f.group ? t('loc_range_subs_hint') : t('loc_range_hint');
+  } else if (f.group) {
+    const n = descendantsOf(fromId).length;
+    title = n ? t('loc_subs', { name: locName(fromId), n }) : t('loc_exact', { name: locName(fromId) });
+    text = n ? t('loc_subs_hint', { n }) : t('loc_no_subs');
+  } else {
+    title = t('loc_exact', { name: locName(fromId) });
+    text = t('loc_no_subs');
+  }
+  document.getElementById('locSummaryTitle').textContent = title;
+  document.getElementById('locSummaryText').textContent = text;
+  document.getElementById('treeCount').textContent = t('loc_sites', { n: included.length });
+  document.getElementById('filtersCountPill').textContent = String(activeChips().length);
+
+  const toggle = document.getElementById('groupToggle');
+  toggle.classList.toggle('on', f.group);
+  toggle.setAttribute('aria-checked', String(f.group));
+
+  const tree = document.getElementById('locTree');
+  tree.innerHTML = LOCS.map(l => {
+    let cls = '';
+    if (l.id === fromId || (f.to && f.from && l.id === f.to)) cls = 'sel';
+    else if (subIds.includes(l.id)) cls = f.group ? 'inc' : 'desc';
+    else if (range.includes(l.id)) cls = 'range';
+    let tag = '';
+    if (cls === 'sel') tag = `<span class="ln-tag">${esc(L('محدد','Selected'))}</span>`;
+    else if (cls === 'inc') tag = `<span class="ln-tag">${esc(L('مشمول','Included'))}</span>`;
+    return `<li class="loc-node ${cls}" style="padding-inline-start:${4 + l.depth * 13}px"><span class="ln-dot"></span><span class="ln-name">${esc(L(l.ar, l.en))}</span>${tag}</li>`;
+  }).join('');
+}
+
+function renderSelects(){
+  const f = state.filters;
+  const opt = (value, label, sel) => `<option value="${esc(value)}" ${sel ? 'selected' : ''}>${esc(label)}</option>`;
+  const indent = (l) => (l.depth ? '\u00A0\u00A0'.repeat(l.depth) + '↳ ' : '') + L(l.ar, l.en);
+
+  const from = document.getElementById('fFrom');
+  from.innerHTML = opt('', L('كل المواقع','All locations'), !f.from) + LOCS.map(l => opt(l.id, indent(l), f.from === l.id)).join('');
+  const to = document.getElementById('fTo');
+  to.innerHTML = opt('', L('نفس الموقع (بدون نطاق)','Same location (no range)'), !f.to) + LOCS.map(l => opt(l.id, indent(l), f.to === l.id)).join('');
+
+  const cat = document.getElementById('fCategory');
+  cat.innerHTML = opt('', L('كل التصنيفات','All categories'), !f.category) + CATEGORIES.map(c => opt(c.id, L(c.ar, c.en), f.category === c.id)).join('');
+  const st = document.getElementById('fStatus');
+  st.innerHTML = opt('', L('كل الحالات','All statuses'), !f.status) + STATUSES.map(s => opt(s.id, L(s.ar, s.en), f.status === s.id)).join('');
+  const emp = document.getElementById('fEmployee');
+  emp.innerHTML = opt('', L('كل المسؤولين','All custodians'), !f.employee) + EMPLOYEES.map(e => opt(e.id, L(e.ar, e.en), f.employee === e.id)).join('');
+  document.getElementById('fSearch').value = f.q;
+}
+
+/* ---------- layout / tables ---------- */
+function renderColumnChips(){
+  const wrap = document.getElementById('colChips');
+  wrap.innerHTML = `<span class="col-cap">${esc(t('layout_cols'))}</span><span class="pill brand" style="font-size:8px;padding:1px 6px;flex:0 0 auto">${esc(t('layout_cols_count', { n: COLS.length }))}</span>` +
+    COLS.map((c, i) => `<button class="colchip" type="button" data-chip="${i}">${esc(L(c.ar, c.en))}</button>`).join('');
+  document.getElementById('layoutTabCount').textContent = String(COLS.length);
+}
+
+function rowHTML(r, idx){
+  const st = statusInfo(r.status);
+  const emp = r.emp[state.lang === 'ar' ? 0 : 1];
+  const handle = `<span class="rh" data-row="${idx}" title="${esc(L('اسحب لتغيير ارتفاع الصف','Drag to resize row'))}"></span>`;
+  return `<tr>
+    <td>${esc(r.code)}${handle}</td>
+    <td title="${esc(r.name[state.lang === 'ar' ? 0 : 1])}">${esc(r.name[state.lang === 'ar' ? 0 : 1])}${handle}</td>
+    <td>${esc(r.cat[state.lang === 'ar' ? 0 : 1])}${handle}</td>
+    <td><span class="cell-status ${st.cls}"><span class="d"></span>${esc(t(st.key))}</span>${handle}</td>
+    <td title="${esc(r.loc[state.lang === 'ar' ? 0 : 1])}">${esc(r.loc[state.lang === 'ar' ? 0 : 1])}${handle}</td>
+    <td>${esc(emp || t('dash'))}${handle}</td>
+    <td class="num-cell">${esc(r.price)}${handle}</td>
+  </tr>`;
+}
+
+function tableHTML(rows, id){
+  const f = state.filters;
+  const bandName = (f.from || f.to) ? locName(f.from || f.to) : t('head_alldata');
+  const band = f.group
+    ? `<tr class="band"><td colspan="${COLS.length}"><span class="band-dot"></span>${esc(bandName)}<span class="band-count">${esc(t('pv_assets', { n: rows.length }))}</span></td></tr>`
+    : '';
+  const cols = state.widths.map(w => `<col style="width:${w}%">`).join('');
+  const head = COLS.map((c, i) => `<th data-col="${i}" title="${esc(L('اسحب الحد لتغيير عرض العمود','Drag the border to resize the column'))}"><span class="th-t">${esc(L(c.ar, c.en))}</span>${i < COLS.length - 1 ? `<span class="ch" data-col="${i}"></span>` : ''}</th>`).join('');
+  return `<table class="pv" id="${id}"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead><tbody>${band}${rows.map((r, i) => rowHTML(r, i)).join('')}</tbody></table>`;
+}
+
+function renderTables(){
+  document.getElementById('layoutTableWrap').innerHTML = tableHTML(ROWS.slice(0, 6), 'layoutTable');
+  document.getElementById('previewTableWrap').innerHTML = tableHTML(ROWS, 'previewTable');
+  applyLayout();
+  renderPaperMeta();
+}
+
+function renderPaperMeta(){
+  const f = state.filters;
+  const fromId = f.from || f.to;
+  let scope = fromId ? locName(fromId) : t('head_alldata');
+  if (f.to && f.from && f.to !== f.from) scope = locName(f.from) + ' → ' + locName(f.to);
+  if (f.group) scope += ' + ' + L('المواقع الفرعية','descendants');
+  document.getElementById('paperMeta').innerHTML =
+    `<span>${esc(t('head_records', { n: fmt(currentReport().count) }))}</span><span class="d">·</span>` +
+    `<span>${esc(scope)}</span><span class="d">·</span><span>2026/12/06</span>`;
+}
+
+function applyLayout(){
+  document.documentElement.style.setProperty('--pvfont', (state.font * 4 / 3).toFixed(2) + 'px');
+  document.documentElement.style.setProperty('--rowh', (state.rowH * 4 / 3).toFixed(2) + 'px');
+  document.querySelectorAll('table.pv').forEach(tb => {
+    const cols = tb.querySelectorAll('colgroup col');
+    state.widths.forEach((w, i) => { if (cols[i]) cols[i].style.width = w + '%'; });
+  });
+  const fontInput = document.getElementById('fontInput');
+  const rowInput = document.getElementById('rowHInput');
+  if (document.activeElement !== fontInput) fontInput.value = state.font;
+  if (document.activeElement !== rowInput) rowInput.value = state.rowH;
+
+  document.getElementById('paper').classList.toggle('landscape', state.orientation === 'landscape');
+  document.getElementById('orientPortrait').classList.toggle('on', state.orientation === 'portrait');
+  document.getElementById('orientLandscape').classList.toggle('on', state.orientation === 'landscape');
+  document.getElementById('ovLayout').textContent = state.font + 'pt · ' + state.rowH + 'pt';
+
+  renderPreviewMeta();
+}
+
+function renderPreviewMeta(){
+  const r = currentReport();
+  document.getElementById('previewMeta').textContent = t('pv_meta', { n: fmt(r.count), f: activeChips().length, s: state.font });
+}
+
+function markSaving(){
+  ['saveState','previewSaved'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('saved');
+    el.classList.add('saving');
+    const span = el.querySelector('span');
+    if (span) span.textContent = t('layout_saving');
+  });
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    ['saveState','previewSaved'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('saving');
+      el.classList.add('saved');
+      const span = el.querySelector('span');
+      if (span) span.textContent = id === 'saveState' ? t('layout_saved') : t('pv_applied');
+    });
+  }, 700);
+}
+
+/* ---------- export menu ---------- */
+function renderExport(){
+  const btn = document.getElementById('exportBtn');
+  if (btn) btn.setAttribute('aria-expanded', String(document.getElementById('exportMenu').classList.contains('open')));
+}
+function closeExportMenu(){
+  document.getElementById('exportMenu').classList.remove('open');
+  document.getElementById('exportBtn').setAttribute('aria-expanded', 'false');
+}
+
+/* ---------- tabs / toast / all ---------- */
+function switchTab(tab){
+  state.tab = tab;
+  document.querySelectorAll('.tab[data-tab]').forEach(btn => {
+    const on = btn.dataset.tab === tab;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-selected', String(on));
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.dataset.panel === tab));
+}
+
+function toast(msg){
+  const el = document.getElementById('toast');
+  document.getElementById('toastText').textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+function renderAll(){
+  applyStatic();
+  renderHead();
+  renderSelects();
+  renderActiveLine();
+  renderLocation();
+  renderPicker();
+  renderColumnChips();
+  renderTables();
+  renderExport();
+  applyLayout();
+}
+</script>
+
+<style>
+  .pm-item{cursor:pointer}
+  .pm-item:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+  .hidden-sm{display:inline}
+  @media(max-width:760px){.hidden-sm{display:none}}
+  .toast.hide{opacity:0}
+  .dragging-col .rh,.dragging-row .ch{pointer-events:none}
+</style>
+<script>
+/* ============================================================
+   Events
+   ============================================================ */
+const $ = (sel, root) => (root || document).querySelector(sel);
+const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+/* ---------- language ---------- */
+$('#langBtn').addEventListener('click', () => {
+  state.lang = state.lang === 'ar' ? 'en' : 'ar';
+  renderAll();
+  closePicker();
+  $('#headMenu').classList.remove('open');
+  toast(t('toast_lang'));
+});
+
+/* ---------- tabs ---------- */
+$$('.tab[data-tab]').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+$$('[data-goto]').forEach(btn => btn.addEventListener('click', () => {
+  switchTab(btn.dataset.goto);
+  $('.workspace').scrollIntoView({ behavior:'smooth', block:'start' });
+}));
+
+/* ---------- report picker ---------- */
+$('#currentReport').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (state.pickerOpen) closePicker(); else openPicker();
+});
+$('#groupRow').addEventListener('click', (e) => {
+  const chip = e.target.closest('.gchip');
+  if (!chip) return;
+  openPicker(chip.dataset.group);
+});
+$('#pickSearch').addEventListener('input', (e) => {
+  state.pickQuery = e.target.value;
+  if (!state.pickerOpen) openPicker();
+  else renderPicker();
+});
+$('#pickSearch').addEventListener('focus', () => { if (!state.pickerOpen) openPicker(); });
+$('#pmBody').addEventListener('click', (e) => {
+  const star = e.target.closest('.pm-star');
+  if (star) { e.stopPropagation(); toggleFav(star.dataset.fav); return; }
+  const item = e.target.closest('.pm-item');
+  if (item) selectReport(item.dataset.report);
+});
+$('#pmBody').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const item = e.target.closest('.pm-item');
+  if (item) { e.preventDefault(); selectReport(item.dataset.report); }
+});
+
+/* ---------- header ---------- */
+$('#headFav').addEventListener('click', () => toggleFav(state.report));
+$('#menuAi').addEventListener('click', () => { $('#headMenu').classList.remove('open'); toast(t('toast_ai')); });
+$('#headMore').addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeExportMenu();
+  const menu = $('#headMenu');
+  menu.classList.toggle('open');
+  $('#headMore').setAttribute('aria-expanded', String(menu.classList.contains('open')));
+});
+$('#menuRefresh').addEventListener('click', () => { $('#headMenu').classList.remove('open'); toast(t('toast_refresh')); });
+$('#menuCopy').addEventListener('click', async () => {
+  $('#headMenu').classList.remove('open');
+  try { await navigator.clipboard.writeText(location.href); } catch (_) {}
+  toast(t('toast_copy'));
+});
+$('#menuClear').addEventListener('click', () => { $('#headMenu').classList.remove('open'); clearFilters(); });
+
+/* header export dropdown: pick a format and it downloads immediately */
+$('#exportBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const menu = $('#exportMenu');
+  const willOpen = !menu.classList.contains('open');
+  $('#headMenu').classList.remove('open');
+  $('#headMore').setAttribute('aria-expanded', 'false');
+  menu.classList.toggle('open', willOpen);
+  $('#exportBtn').setAttribute('aria-expanded', String(willOpen));
+});
+$('#exportMenu').addEventListener('click', (e) => {
+  const item = e.target.closest('[data-export]');
+  if (!item) return;
+  state.format = item.dataset.export;
+  closeExportMenu();
+  const fmt = state.format === 'pdf' ? 'PDF' : state.format === 'xlsx' ? 'Excel' : 'CSV';
+  toast(t('toast_export', { fmt }));
+  setTimeout(() => toast(t('toast_export_done')), 900);
+});
+
+/* close popovers on outside click / escape */
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.picker')) closePicker();
+  if (!e.target.closest('.tool-menu')) {
+    $('#headMenu').classList.remove('open');
+    $('#headMore').setAttribute('aria-expanded', 'false');
+  }
+  if (!e.target.closest('#exportMenu') && !e.target.closest('#exportBtn')) closeExportMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closePicker();
+    closeExportMenu();
+    $('#headMenu').classList.remove('open');
+    $('#headMore').setAttribute('aria-expanded', 'false');
+  }
+});
+
+/* ---------- filters ---------- */
+function renderAfterFilterChange(withTables){
+  renderHead();
+  renderActiveLine();
+  renderLocation();
+  if (withTables !== false) renderTables();
+  renderPreviewMeta();
+  renderExport();
+}
+
+function readFilterSelects(){
+  const f = state.filters;
+  f.from = $('#fFrom').value;
+  f.to = $('#fTo').value;
+  f.category = $('#fCategory').value;
+  f.status = $('#fStatus').value;
+  f.employee = $('#fEmployee').value;
+  f.q = $('#fSearch').value;
+}
+
+['#fFrom','#fTo'].forEach(sel => $(sel).addEventListener('change', () => {
+  readFilterSelects();
+  renderAfterFilterChange(true);
+}));
+['#fCategory','#fStatus','#fEmployee'].forEach(sel => $(sel).addEventListener('change', () => {
+  readFilterSelects();
+  renderAfterFilterChange(true);
+}));
+$('#fSearch').addEventListener('input', () => {
+  state.filters.q = $('#fSearch').value;
+  renderAfterFilterChange(false);
+});
+
+$('#groupToggle').addEventListener('click', () => {
+  state.filters.group = !state.filters.group;
+  renderAfterFilterChange(true);
+  toast(state.filters.group ? t('toast_group_on') : t('toast_group_off'));
+});
+
+$('#activeLine').addEventListener('click', (e) => {
+  if (e.target.closest('#clearChips')) { clearFilters(); return; }
+  const x = e.target.closest('[data-clear]');
+  if (!x) return;
+  clearFilter(x.dataset.clear);
+});
+
+$('#applyFilters').addEventListener('click', () => {
+  readFilterSelects();
+  renderAfterFilterChange(true);
+  switchTab('preview');
+  $('.workspace').scrollIntoView({ behavior:'smooth', block:'start' });
+  toast(t('toast_applied'));
+});
+$('#resetFilters').addEventListener('click', () => clearFilters());
+
+function clearFilter(key){
+  const f = state.filters;
+  if (key === 'from') f.from = '';
+  else if (key === 'to') f.to = '';
+  else if (key === 'group') f.group = false;
+  else if (key === 'category') f.category = '';
+  else if (key === 'status') f.status = '';
+  else if (key === 'employee') f.employee = '';
+  else if (key === 'q') f.q = '';
+  renderSelects();
+  renderAfterFilterChange(true);
+}
+function clearFilters(){
+  state.filters = { from:'', to:'', group:false, category:'', status:'', employee:'', q:'' };
+  renderSelects();
+  renderAfterFilterChange(true);
+  toast(t('toast_cleared'));
+}
+
+/* ---------- layout controls ---------- */
+function clamp(v, min, max){ return Math.min(max, Math.max(min, v)); }
+
+$('#fontInput').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  if (Number.isFinite(v)) {
+    state.font = clamp(v, 6, 18);
+    applyLayout();
+    markSaving();
+  }
+});
+$('#fontInput').addEventListener('change', (e) => {
+  const v = clamp(parseFloat(e.target.value) || 9, 6, 18);
+  state.font = v;
+  e.target.value = v;
+  applyLayout();
+  markSaving();
+});
+$('#rowHInput').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  if (Number.isFinite(v)) {
+    state.rowH = Math.round(clamp(v, 18, 56));
+    applyLayout();
+    markSaving();
+  }
+});
+$('#rowHInput').addEventListener('change', (e) => {
+  const v = Math.round(clamp(parseFloat(e.target.value) || 26, 18, 56));
+  state.rowH = v;
+  e.target.value = v;
+  applyLayout();
+  markSaving();
+});
+
+function setOrientation(o){
+  state.orientation = o;
+  applyLayout();
+  markSaving();
+}
+$('#orientPortrait').addEventListener('click', () => setOrientation('portrait'));
+$('#orientLandscape').addEventListener('click', () => setOrientation('landscape'));
+
+$('#resetLayout').addEventListener('click', () => {
+  state.widths = DEFAULT_WIDTHS.slice();
+  state.rowH = 26;
+  state.font = 9;
+  state.orientation = 'portrait';
+  applyLayout();
+  markSaving();
+  renderColumnChips();
+  toast(t('toast_reset'));
+});
+
+$('#layoutPreviewBtn').addEventListener('click', () => switchTab('preview'));
+$('#colChips').addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-chip]');
+  if (!chip) return;
+  const i = Number(chip.dataset.chip);
+  $$('.colchip').forEach(c => c.classList.remove('on'));
+  chip.classList.add('on');
+  const th = $(`#layoutTable th[data-col="${i}"]`);
+  if (th) {
+    $$('#layoutTable th.flash').forEach(x => x.classList.remove('flash'));
+    th.classList.add('flash');
+    th.scrollIntoView({ behavior:'smooth', block:'nearest', inline:'center' });
+    setTimeout(() => th.classList.remove('flash'), 1300);
+  }
+  toast(t('toast_column', { name: L(COLS[i].ar, COLS[i].en) }));
+});
+
+/* ---------- preview ---------- */
+$('#refreshPreview').addEventListener('click', () => toast(t('toast_refresh')));
+$('#printPreview').addEventListener('click', () => toast(t('toast_print')));
+
+/* ---------- export menu now lives in the header (see header events) ---------- */
+
+/* ---------- drag resize (columns + rows) ---------- */
+let drag = null;
+
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== undefined && e.button !== 0) return;
+  const ch = e.target.closest('.ch');
+  if (ch) {
+    const table = ch.closest('table');
+    const i = Number(ch.dataset.col);
+    if (!table || !Number.isFinite(i) || i >= state.widths.length - 1) return;
+    e.preventDefault();
+    drag = {
+      type:'col', i, startX:e.clientX,
+      w0:state.widths[i], w1:state.widths[i + 1],
+      tableW:Math.max(table.getBoundingClientRect().width, 1)
+    };
+    ch.classList.add('active');
+    document.body.classList.add('dragging-col');
+    return;
+  }
+  const rh = e.target.closest('.rh');
+  if (rh) {
+    e.preventDefault();
+    drag = { type:'row', startY:e.clientY, h0:state.rowH };
+    document.body.classList.add('dragging-row');
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (drag.type === 'col') {
+    const dir = document.documentElement.dir === 'rtl' ? -1 : 1;
+    const deltaPct = ((e.clientX - drag.startX) * dir / drag.tableW) * 100;
+    const sum = drag.w0 + drag.w1;
+    const w0 = clamp(drag.w0 + deltaPct, 5, sum - 5);
+    state.widths[drag.i] = Math.round(w0 * 10) / 10;
+    state.widths[drag.i + 1] = Math.round((sum - w0) * 10) / 10;
+    applyLayout();
+    markSaving();
+  } else {
+    const dy = e.clientY - drag.startY;
+    state.rowH = Math.round(clamp(drag.h0 + dy * 0.75, 18, 56));
+    applyLayout();
+    markSaving();
+  }
+});
+
+function endDrag(){
+  if (!drag) return;
+  drag = null;
+  document.body.classList.remove('dragging-col', 'dragging-row');
+  $$('.ch.active').forEach(ch => ch.classList.remove('active'));
+}
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+window.addEventListener('blur', endDrag);
+
+/* ---------- sidebar links (demo only) ---------- */
+$$('.side a').forEach(a => a.addEventListener('click', (e) => e.preventDefault()));
+
+/* ---------- init ---------- */
+renderAll();
+</script>
+</body>
+</html>

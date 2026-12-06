@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AssetX — تصور تعديلات مراجعة Figma للتقارير</title>
+<style>
+  :root{
+    --bg:#efe9dd;
+    --surface:#fbf7ef;
+    --raised:#f6f1e8;
+    --muted:#f2ece1;
+    --ink:#1f2421;
+    --ink-muted:#5c5e54;
+    --ink-faint:#6e6e64;
+    --line:#e2d9c8;
+    --line-soft:#ece5d7;
+    --brand:#965e20;
+    --brand-hover:#7c4d18;
+    --brand-soft:#f0e3d0;
+    --gold:#b8862f;
+    --sidebar:#26231f;
+    --sidebar-ink:#f6f1e8;
+    --sidebar-muted:#b0aa9e;
+    --sidebar-line:#3e3a34;
+    --success:#1f7a54;
+    --success-soft:#e4efe8;
+    --warning:#b37412;
+    --warning-soft:#fbf0dc;
+    --danger:#b23b3b;
+    --danger-soft:#f8e7e4;
+    --info:#2b6cb0;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(31,36,33,.05),0 10px 28px rgba(31,36,33,.06);
+    --font:"Segoe UI",Tahoma,"Noto Kufi Arabic","IBM Plex Sans Arabic",Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:var(--font);font-size:14px;line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input,select{font-family:inherit}
+  ::selection{background:rgba(150,94,32,.18)}
+  :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 18px 64px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+
+  /* ---------- hero ---------- */
+  .hero{
+    position:relative;overflow:hidden;color:#f8f3e8;border-radius:18px;padding:30px 30px 26px;
+    background:linear-gradient(135deg,#20261f 0%,#2c3329 55%,#3a3226 100%);
+  }
+  .hero::after{
+    content:"";position:absolute;inset-inline-start:-80px;top:-80px;width:280px;height:280px;border-radius:50%;
+    background:radial-gradient(circle,rgba(184,134,47,.28),transparent 68%);
+  }
+  .hero::before{
+    content:"";position:absolute;inset-inline-end:-60px;bottom:-110px;width:260px;height:260px;border-radius:50%;
+    border:1px solid rgba(246,241,232,.14);
+  }
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.08em;font-weight:700;color:#d8c9ad;text-transform:uppercase}
+  .kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px rgba(184,134,47,.18)}
+  .hero h1{margin:10px 0 8px;font-size:30px;line-height:1.3;letter-spacing:-.01em;color:#fffaf0}
+  .hero p{margin:0;max-width:780px;color:#cfd6cb;font-size:13.5px}
+  .hero .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+  .hero .meta span{
+    font-size:11.5px;padding:4px 11px;border-radius:999px;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#e9e3d7;
+  }
+  .hero .meta code{font-family:var(--mono);direction:ltr;font-size:10.5px;color:#e6c98f}
+
+  /* ---------- generic sections ---------- */
+  section.block{margin-top:22px}
+  .block-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 2px 10px}
+  .block-head h2{margin:0;font-size:18px;letter-spacing:-.01em}
+  .block-head p{margin:0;color:var(--ink-faint);font-size:12px}
+  .hint{color:var(--ink-faint);font-size:12px}
+
+  /* ---------- summary ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .stat{padding:14px 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+  .stat .k{font-size:20px;font-weight:800;color:var(--brand);line-height:1.2}
+  .stat .t{font-size:12px;font-weight:700;margin-top:2px}
+  .stat .d{font-size:11px;color:var(--ink-faint);margin-top:2px}
+
+  /* ---------- compare ---------- */
+  .compare{padding:16px 18px}
+  .compare h3{margin:0 0 10px;font-size:14px}
+  .tabline{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:5px 0}
+  .tabline .lbl{font-size:11px;font-weight:700;color:var(--ink-faint);min-width:48px}
+  .tabpill{padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--raised);font-size:12px;color:var(--ink-muted)}
+  .tabpill.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .tabpill.moved{border-style:dashed;border-color:var(--gold);color:var(--ink);background:#fbf3e3}
+  .arrow{color:var(--ink-faint);font-size:12px;padding:0 2px}
+
+  /* ---------- mockup window ---------- */
+  .mock{padding:0;overflow:hidden}
+  .winbar{display:flex;align-items:center;gap:8px;background:#e9e2d4;border-bottom:1px solid var(--line);padding:8px 12px}
+  .dots{display:flex;gap:5px}
+  .dots i{width:9px;height:9px;border-radius:50%;background:#c8bda9;display:block}
+  .url{flex:1;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:3px 10px;font-size:10.5px;color:var(--ink-faint);direction:ltr;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono)}
+  .win-actions{display:flex;gap:4px}
+  .win-actions i{width:18px;height:14px;border-radius:3px;background:#d9cfbd;display:block}
+
+  .app{display:grid;grid-template-columns:196px minmax(0,1fr);min-height:640px;background:#faf6ed}
+  .side{background:var(--sidebar);color:var(--sidebar-ink);padding:15px 11px;display:flex;flex-direction:column;gap:2px;min-width:0}
+  .brand{display:flex;align-items:center;gap:9px;padding:2px 5px 14px}
+  .brand-mark{width:34px;height:34px;border-radius:10px;flex:0 0 34px;display:grid;place-items:center;background:var(--brand);color:#fff;font-weight:800;font-size:13px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+  .brand-name{font-size:12.5px;font-weight:800;line-height:1.3;color:#fffaf0}
+  .brand-sub{font-size:9.5px;color:var(--sidebar-muted);letter-spacing:.05em}
+  .side .grp{font-size:9px;letter-spacing:.08em;color:rgba(246,241,232,.4);font-weight:700;margin:12px 8px 4px}
+  .side a{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;font-size:11.5px;font-weight:600;color:var(--sidebar-muted);text-decoration:none}
+  .side a.active{background:rgba(255,255,255,.08);color:#fff;box-shadow:inset 3px 0 0 var(--gold)}
+  .side a .ic{width:14px;height:14px;border-radius:4px;background:rgba(255,255,255,.13);flex:0 0 14px}
+  .side a.active .ic{background:var(--gold)}
+  .side .foot{margin-top:auto;padding:10px 8px 2px;border-top:1px solid var(--sidebar-line);font-size:10px;color:var(--sidebar-muted);display:flex;justify-content:space-between}
+
+  .main{padding:14px 16px 18px;min-width:0}
+  .crumbs{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--ink-faint)}
+  .crumbs .path{display:flex;align-items:center;gap:5px}
+  .status{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:var(--success);background:var(--success-soft);border:1px solid #cfe2d6;border-radius:999px;padding:2px 8px}
+  .status::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--success)}
+
+  .apphead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:8px;flex-wrap:wrap}
+  .titlewrap h3{margin:0;font-size:21px;letter-spacing:-.01em;color:var(--ink);display:flex;align-items:center;gap:7px}
+  .titlewrap .sub{margin:2px 0 0;font-size:10.5px;color:var(--ink-faint)}
+  .actions{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+  .btn{border:1px solid var(--line);background:var(--surface);color:var(--ink-muted);border-radius:8px;padding:5px 10px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .btn:hover{background:var(--raised)}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn.primary:hover{background:var(--brand-hover)}
+  .btn.ghost{border-color:transparent;background:transparent}
+  .btn.sm{padding:3px 8px;font-size:10px}
+
+  .tabs{display:flex;gap:2px;margin-top:10px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{
+    border:0;background:transparent;padding:8px 9px;font-size:11px;font-weight:700;color:var(--ink-faint);
+    border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;
+  }
+  .tabs button:hover{color:var(--brand)}
+  .tabs button.on{color:var(--brand);border-bottom-color:var(--brand)}
+  .tabs .cnt{font-size:9px;background:var(--muted);color:var(--ink-muted);border-radius:999px;padding:1px 5px;font-weight:700}
+  .tabs button.on .cnt{background:var(--brand-soft);color:var(--brand)}
+  .tabs .pin{margin-inline-start:1px}
+
+  .activebar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:9px 0 10px;padding:6px 9px;border:1px solid #e6d4ba;background:#faf1e3;border-radius:10px;font-size:10.5px;color:var(--ink-muted)}
+  .activebar .lbl{font-weight:800;color:var(--ink);display:inline-flex;align-items:center;gap:5px}
+  .chip{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #e6d4ba;border-radius:999px;padding:1px 7px;font-size:10px;color:var(--ink-muted)}
+  .chip b{color:var(--ink);font-weight:700}
+  .chip .x{border:0;background:transparent;color:var(--ink-faint);cursor:pointer;font-size:11px;line-height:1;padding:0 1px}
+  .chip .x:hover{color:var(--danger)}
+  .link{border:0;background:transparent;color:var(--brand);font-size:10px;font-weight:800;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+  .emptyf{color:var(--ink-faint);font-size:10.5px}
+
+  .panel{display:none}
+  .panel.on{display:block}
+  .pcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+  .pcard h4{margin:0;font-size:12px;color:var(--ink)}
+  .pcard .desc{margin:2px 0 0;font-size:10px;color:var(--ink-faint)}
+  .cardhead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:9px}
+
+  .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .field{min-width:0}
+  .field label{display:flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;color:var(--ink-muted);margin-bottom:3px}
+  .field select,.field input{width:100%;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font-size:10.5px;padding:5px 7px;height:28px}
+  .field .fh{font-size:9px;color:var(--ink-faint);margin-top:2px;line-height:1.4}
+
+  .callout{margin-top:9px;border:1px dashed #d9bf96;background:#fcf5e8;border-radius:9px;padding:8px 10px;font-size:10px;color:var(--ink-muted);display:flex;gap:7px;align-items:flex-start}
+  .callout .pin{flex:0 0 auto;margin-top:1px}
+
+  .switchrow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-top:9px;border-top:1px solid var(--line-soft);padding-top:9px}
+  .switchrow .txt{font-size:10.5px;font-weight:700;color:var(--ink)}
+  .switchrow .txt small{display:block;font-weight:400;color:var(--ink-faint);font-size:9.5px;margin-top:1px}
+  .sw{position:relative;width:34px;height:19px;flex:0 0 34px;margin-top:2px}
+  .sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+  .sw span{position:absolute;inset:0;background:#d7cfc0;border-radius:999px;transition:.15s}
+  .sw span::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:15px;height:15px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+  .sw input:checked + span{background:var(--brand)}
+  .sw input:checked + span::after{transform:translateX(-15px)}
+
+  .filters-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,.8fr);gap:9px;align-items:start}
+  .explain ul{margin:6px 0 0;padding:0 16px 0 0;font-size:10px;color:var(--ink-muted)}
+  .explain li{margin:4px 0}
+  .explain b{color:var(--ink)}
+
+  .layout-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:9px;align-items:start}
+  .rowline{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid var(--line-soft);font-size:10.5px}
+  .rowline:last-child{border-bottom:0}
+  .rowline > .k{font-weight:700;color:var(--ink);display:inline-flex;align-items:center;gap:5px}
+  .seg{display:inline-flex;background:var(--muted);border:1px solid var(--line);border-radius:8px;padding:2px}
+  .seg button{border:0;background:transparent;color:var(--ink-muted);font-size:10px;font-weight:700;padding:3px 10px;border-radius:6px;cursor:pointer}
+  .seg button.on{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .numinline{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .numinline label{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;color:var(--ink-muted);background:var(--raised);border:1px solid var(--line);border-radius:7px;padding:2px 5px}
+  .numinline input{width:42px;height:22px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink);text-align:center;font-size:10.5px;font-weight:700;direction:ltr}
+  .numinline .u{font-size:9px;color:var(--ink-faint)}
+  .widthbar{display:flex;height:26px;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#fff;margin-top:5px}
+  .widthbar i{display:flex;align-items:center;justify-content:center;border-inline-end:1px solid var(--line);font-style:normal;font-size:8.5px;color:var(--ink-faint);min-width:0;overflow:hidden;white-space:nowrap}
+  .widthbar i:last-child{border-inline-end:0}
+  .removed{margin-top:8px;border:1px dashed #d8b9b3;background:var(--danger-soft);border-radius:8px;padding:7px 9px;font-size:9.5px;color:#8a3a2e;display:flex;gap:6px;align-items:flex-start}
+
+  .livebadge{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;color:var(--success);background:var(--success-soft);border:1px solid #cfe2d6;border-radius:999px;padding:1px 7px}
+  .livebadge::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--success);animation:pulse 1.6s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .paper{background:#fff;border:1px solid #d9d0be;border-radius:5px;padding:10px 9px;box-shadow:0 6px 18px rgba(31,36,33,.07);margin:0 auto;max-width:280px;transition:max-width .2s}
+  .paper.landscape{max-width:100%}
+  .paper .ph{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e7dfcf;padding-bottom:4px;margin-bottom:5px}
+  .paper .ph b{font-size:9px;letter-spacing:.04em;color:#54452f}
+  .paper .ph small{font-size:7.5px;color:#8a7a5f}
+  .paper table{width:100%;border-collapse:collapse;font-size:var(--pv-fs,9px)}
+  .paper th{background:#f6f0e3;color:#5c4a31;font-weight:700;font-size:calc(var(--pv-fs,9px) * .92);padding:2px 3px;border:1px solid #e5dccb;text-align:start}
+  .paper td{padding:0 3px;border:1px solid #eee7d8;color:#4a4438;height:var(--pv-rowh,18px);vertical-align:middle;font-size:var(--pv-fs,9px)}
+  .paper .pf{display:flex;justify-content:space-between;font-size:7px;color:#9a8b73;margin-top:4px;border-top:1px solid #eee7d8;padding-top:3px}
+
+  .preview-note{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border:1px solid #eadbc2;background:#fbf3e3;border-radius:9px;padding:6px 9px;margin-bottom:8px;font-size:10px;color:var(--ink-muted)}
+  .preview-card .pcard{padding:10px}
+
+  .toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .toolbar .searched{flex:1;min-width:160px;height:26px;border:1px solid var(--line);border-radius:7px;background:#fff;display:flex;align-items:center;padding:0 8px;font-size:10px;color:var(--ink-faint)}
+  .mini{font-size:9.5px;color:var(--ink-faint)}
+
+  .pin{
+    display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:50%;
+    background:var(--brand);color:#fff;font-size:9.5px;font-weight:800;line-height:1;
+    box-shadow:0 0 0 3px rgba(150,94,32,.13);vertical-align:middle;cursor:help;
+  }
+  .pin.gold{background:var(--gold);box-shadow:0 0 0 3px rgba(184,134,47,.16)}
+  .pin.red{background:var(--danger);box-shadow:0 0 0 3px rgba(178,59,59,.13)}
+
+  .legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+  .legend div{display:flex;align-items:flex-start;gap:6px;font-size:10px;color:var(--ink-muted);background:var(--raised);border:1px solid var(--line-soft);border-radius:8px;padding:5px 7px}
+
+  /* ---------- plan ---------- */
+  .phases{display:grid;gap:9px}
+  .phase{display:grid;grid-template-columns:44px minmax(0,1fr);gap:11px;padding:14px 15px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+  .phase .num{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--brand);color:#fff;font-weight:800;font-size:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+  .phase.done .num{background:var(--success)}
+  .phase h3{margin:0;font-size:13px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .phase .day{font-size:10px;font-weight:700;color:var(--brand);background:var(--brand-soft);border-radius:999px;padding:1px 8px}
+  .phase ul{margin:6px 0 0;padding:0 16px 0 0;font-size:11.5px;color:var(--ink-muted)}
+  .phase li{margin:3px 0}
+  .phase .acc{margin-top:8px;background:var(--success-soft);border:1px solid #cfe2d6;border-radius:8px;padding:6px 9px;font-size:10.5px;color:#245c42}
+  .phase .acc b{color:#17402f}
+  .phase .files{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .file{font-family:var(--mono);direction:ltr;font-size:9.5px;background:var(--raised);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--ink-muted)}
+
+  /* ---------- mapping table ---------- */
+  .tablewrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+  table.map{width:100%;border-collapse:collapse;font-size:11px;min-width:680px}
+  table.map th{background:var(--raised);color:var(--ink);font-size:10px;text-align:start;padding:8px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+  table.map td{padding:7px 9px;border-bottom:1px solid var(--line-soft);vertical-align:top;color:var(--ink-muted)}
+  table.map tr:last-child td{border-bottom:0}
+  table.map td.n{font-weight:800;color:var(--brand);text-align:center;white-space:nowrap}
+  .tag{display:inline-block;font-size:9px;font-weight:800;border-radius:999px;padding:1px 7px;white-space:nowrap}
+  .tag.ok{color:#1c5c40;background:var(--success-soft);border:1px solid #cfe2d6}
+  .tag.warn{color:#7a4d0c;background:var(--warning-soft);border:1px solid #edd9b5}
+  .tag.bad{color:#8a2f26;background:var(--danger-soft);border:1px solid #e8c6c1}
+
+  /* ---------- notes ---------- */
+  .notes{padding:15px 17px}
+  .notes ul{margin:6px 0 0;padding:0 18px 0 0;font-size:11.5px;color:var(--ink-muted)}
+  .notes li{margin:5px 0}
+  .notes b{color:var(--ink)}
+  .out{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .out span{font-size:10px;background:var(--danger-soft);border:1px solid #e8c6c1;color:#8a2f26;border-radius:999px;padding:2px 8px}
+
+  footer{margin-top:24px;padding-top:12px;border-top:1px solid var(--line);color:var(--ink-faint);font-size:10.5px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+  @media (max-width:980px){
+    .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .legend{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .filters-grid,.layout-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:860px){
+    .app{grid-template-columns:1fr}
+    .side{display:none}
+    .main{padding:12px}
+    .hero{padding:24px 20px}
+    .hero h1{font-size:24px}
+    .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media (max-width:760px){
+    .tablewrap{overflow:visible;border:0;background:transparent;border-radius:0}
+    table.map{min-width:0;border-collapse:separate;border-spacing:0 7px}
+    table.map thead{display:none}
+    table.map tbody, table.map tr, table.map td{display:block;width:100%}
+    table.map tr{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+    table.map td{border:0;padding:3px 0;display:flex;gap:8px;align-items:flex-start}
+    table.map td::before{content:attr(data-label);font-size:9px;font-weight:800;color:var(--ink-faint);min-width:52px;flex:0 0 52px;padding-top:1px}
+    table.map td.n{justify-content:flex-start;text-align:start}
+  }
+  @media (max-width:540px){
+    .wrap{padding:12px 10px 50px}
+    .hero{border-radius:14px;padding:20px 16px}
+    .hero h1{font-size:21px}
+    .stats{grid-template-columns:1fr 1fr}
+    .fields{grid-template-columns:1fr}
+    .legend{grid-template-columns:1fr}
+    .tabs button{padding:7px 7px;font-size:10px}
+    .phase{grid-template-columns:34px minmax(0,1fr);gap:8px;padding:12px}
+    .phase .num{width:30px;height:30px;border-radius:9px;font-size:12px}
+    .apphead{gap:8px}
+    .actions .btn{font-size:9.5px;padding:4px 8px}
+    .preview-note{font-size:9.5px}
+  }
+  @media print{
+    body{background:#fff}
+    .wrap{max-width:none;padding:0}
+    .hero{color:#000;background:#fff;border:1px solid #ccc}
+    .hero p,.hero .meta span{color:#333}
+    .mock .winbar{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= HERO ================= -->
+  <header class="hero">
+    <div class="kicker"><span class="dot"></span> مراجعة تصميم · Figma</div>
+    <h1>تصور تعديلات مساحة التقارير</h1>
+    <p>
+      تحويل التعليقات التسعة على ملف <b>AssetX - Reports</b> إلى خطة تنفيذ وواجهة مقترحة.
+      هذا تصور بصري وتخطيطي فقط — <b>لم يتم تعديل أي كود في التطبيق</b>.
+    </p>
+    <div class="meta">
+      <span>ملف: <code>Rkku3XHGt0FlUggHDJib1k</code></span>
+      <span>9 تعليقات</span>
+      <span>4 لقطات شاشة</span>
+      <span>3 أسهم</span>
+      <span>5 تبويبات</span>
+      <span>التقدير: 5.5–7 أيام عمل</span>
+    </div>
+  </header>
+
+  <!-- ================= SUMMARY ================= -->
+  <section class="block" aria-label="ملخص التغييرات">
+    <div class="stats">
+      <div class="stat"><div class="k">5</div><div class="t">تبويبات مُعاد ترتيبها</div><div class="d">التخطيط قبل المعاينة</div></div>
+      <div class="stat"><div class="k">سطر</div><div class="t">الفلاتر النشطة</div><div class="d">بدل البطاقة الجانبية</div></div>
+      <div class="stat"><div class="k">16 / 12</div><div class="t">ارتفاع الصف وحجم الخط</div><div class="d">إدخال رقمي مباشر</div></div>
+      <div class="stat"><div class="k">فوري</div><div class="t">تحديث المعاينة</div><div class="d">مع كل تغيير في الخيارات</div></div>
+    </div>
+  </section>
+
+  <!-- ================= COMPARE ================= -->
+  <section class="block">
+    <div class="block-head">
+      <h2>ترتيب التبويبات: قبل / بعد</h2>
+      <p>تعليق 3 + تعليق 5</p>
+    </div>
+    <div class="card compare">
+      <div class="tabline">
+        <span class="lbl">الآن</span>
+        <span class="tabpill">نظرة عامة</span>
+        <span class="tabpill">الفلترة</span>
+        <span class="tabpill">المعاينة</span>
+        <span class="tabpill">التخطيط</span>
+        <span class="tabpill">التصدير</span>
+      </div>
+      <div class="tabline">
+        <span class="lbl">المقترح</span>
+        <span class="tabpill">نظرة عامة</span>
+        <span class="tabpill">الفلترة</span>
+        <span class="tabpill moved">التخطيط</span>
+        <span class="tabpill on">المعاينة</span>
+        <span class="tabpill">التصدير</span>
+        <span class="arrow">←</span>
+        <span class="hint">التخطيط يسبق المعاينة، والمعاينة تبقى تبويبًا مستقلًا وتتحدث تلقائيًا.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MOCKUP ================= -->
+  <section class="block">
+    <div class="block-head">
+      <h2>التصور التفاعلي</h2>
+      <p>جرّب التبويبات، وغيّر ارتفاع الصف وحجم الخط، وشاهد المعاينة</p>
+    </div>
+
+    <div class="card mock">
+      <div class="winbar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="url">localhost:3000/reports#report=assets&amp;tab=layout</div>
+        <div class="win-actions"><i></i><i></i><i></i></div>
+      </div>
+
+      <div class="app">
+        <aside class="side" aria-label="القائمة الجانبية">
+          <div class="brand">
+            <div class="brand-mark">AX</div>
+            <div>
+              <div class="brand-name">AssetX</div>
+              <div class="brand-sub">DREAM LAND PARK</div>
+            </div>
+          </div>
+          <div class="grp">التقارير والبيانات</div>
+          <a href="#" onclick="return false"><span class="ic"></span> الرئيسية</a>
+          <a href="#" class="active" onclick="return false"><span class="ic"></span> التقارير</a>
+          <a href="#" onclick="return false"><span class="ic"></span> المواقع</a>
+          <a href="#" onclick="return false"><span class="ic"></span> الأصول</a>
+          <a href="#" onclick="return false"><span class="ic"></span> الموظفون</a>
+          <a href="#" onclick="return false"><span class="ic"></span> الإعدادات</a>
+          <div class="foot"><span>AssetX Local</span><span>v2</span></div>
+        </aside>
+
+        <div class="main">
+          <div class="crumbs">
+            <div class="path"><span>الرئيسية</span><span>‹</span><span>التقارير</span></div>
+            <span class="status">جاهز للمراجعة</span>
+          </div>
+
+          <div class="apphead">
+            <div class="titlewrap">
+              <h3>سجل الأصول <span class="pin gold" title="تعليق 4 و6: عناصر تُنقل إلى جوار عنوان التقرير">4·6</span></h3>
+              <p class="sub">سجلات الأصول النهائية · 1,968 سجلًا · 17 عمودًا · محدَّث 07:50 ص</p>
+            </div>
+            <div class="actions">
+              <button class="btn ghost">مسودة</button>
+              <button class="btn">تخطيط الطباعة</button>
+              <button class="btn">تصدير</button>
+              <button class="btn primary">معاينة</button>
+            </div>
+          </div>
+
+          <nav class="tabs" id="tabs" role="tablist" aria-label="تبويبات مساحة التقارير">
+            <button role="tab" data-tab="overview">نظرة عامة</button>
+            <button role="tab" data-tab="filters">الفلترة <span class="cnt">3</span></button>
+            <button role="tab" data-tab="layout" class="on">التخطيط <span class="cnt">8</span> <span class="pin" title="تعليق 3 و5: التخطيط قبل المعاينة، والتبويبات تحت العنوان">3·5</span></button>
+            <button role="tab" data-tab="preview">المعاينة <span class="cnt">1,968</span></button>
+            <button role="tab" data-tab="export">التصدير <span class="cnt">CSV</span></button>
+          </nav>
+
+          <!-- single-line active filters (comment 2) -->
+          <div class="activebar" id="activebar">
+            <span class="lbl"><span class="pin" title="تعليق 2: استبدال بطاقة الفلاتر النشطة بسطر واحد">2</span> الفلاتر النشطة:</span>
+            <span class="chip" data-chip="loc"><b>الموقع:</b> <span id="locChip">المخزن الرئيسي → نفسه</span> <button class="x" aria-label="إزالة فلتر الموقع">×</button></span>
+            <span class="chip" data-chip="status"><b>الحالة:</b> نشط <button class="x" aria-label="إزالة فلتر الحالة">×</button></span>
+            <span class="chip" data-chip="group"><b>التجميع:</b> حسب الموقع <button class="x" aria-label="إزالة فلتر التجميع">×</button></span>
+            <button class="link" id="clearChips">مسح الكل</button>
+            <span class="emptyf" id="chipsEmpty" style="display:none">لا توجد فلاتر نشطة — يتم عرض كل السجلات.</span>
+          </div>
+
+          <!-- ============ OVERVIEW ============ -->
+          <section class="panel" data-panel="overview" role="tabpanel">
+            <div class="pcard">
+              <div class="cardhead"><div><h4>نظرة عامة على التقرير</h4><p class="desc">ملخص سريع قبل الفلترة والتخطيط.</p></div></div>
+              <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+                <div class="stat"><div class="k">1,968</div><div class="t">إجمالي الأصول</div><div class="d">كل المواقع</div></div>
+                <div class="stat"><div class="k">17</div><div class="t">عمودًا متاحًا</div><div class="d">8 مختارة</div></div>
+                <div class="stat"><div class="k">3</div><div class="t">فلاتر نشطة</div><div class="d">موقع + حالة + تجميع</div></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ FILTERS ============ -->
+          <section class="panel" data-panel="filters" role="tabpanel">
+            <div class="filters-grid">
+              <div class="pcard">
+                <div class="cardhead">
+                  <div><h4>فلتر التقرير</h4><p class="desc">اختر النطاق ثم شاهد النتيجة في المعاينة.</p></div>
+                  <span class="cnt" style="font-size:9px;background:var(--brand-soft);color:var(--brand);border-radius:999px;padding:1px 7px;font-weight:800">3</span>
+                </div>
+
+                <div class="fields">
+                  <div class="field">
+                    <label>من موقع</label>
+                    <select id="fromLoc">
+                      <option>المخزن الرئيسي</option>
+                      <option>فرع الشمال</option>
+                      <option>فرع الجنوب</option>
+                    </select>
+                    <div class="fh">نقطة بداية النطاق.</div>
+                  </div>
+                  <div class="field">
+                    <label>إلى موقع</label>
+                    <select id="toLoc">
+                      <option value="">— نفس الموقع —</option>
+                      <option>المخزن الرئيسي</option>
+                      <option>فرع الشمال</option>
+                    </select>
+                    <div class="fh" id="toHint">اتركه فارغًا ليُفهم أنه من الموقع المختار إلى نفسه.</div>
+                  </div>
+                  <div class="field">
+                    <label>حالة الأصل</label>
+                    <select><option>الكل</option><option selected>نشط</option><option>مستبعد</option></select>
+                    <div class="fh">تصفية حسب الحالة.</div>
+                  </div>
+                  <div class="field">
+                    <label>نوع الأصل</label>
+                    <select><option>الكل</option><option>معدات</option><option>مركبات</option></select>
+                  </div>
+                  <div class="field">
+                    <label>الموقع (مفرد)</label>
+                    <select><option>الكل</option><option>المخزن الرئيسي</option></select>
+                  </div>
+                  <div class="field">
+                    <label>الموظف</label>
+                    <select><option>الكل</option><option>بدون موظف</option></select>
+                  </div>
+                </div>
+
+                <div class="callout">
+                  <span class="pin" title="تعليق 1: منطق من/إلى وتجميع المواقع">1</span>
+                  <div>
+                    <b>سلوك الموقع المقترح:</b> إذا اختُير «من موقع» وبقي «إلى موقع» فارغًا،
+                    يُعتبر النطاق من الموقع المختار إلى نفسه. وعند تفعيل «تجميع حسب الموقع»
+                    يشمل الموقع المختار <b>وكل المواقع الفرعية</b> حتى آخر أصل تحته.
+                  </div>
+                </div>
+
+                <div class="switchrow">
+                  <div class="txt">
+                    تجميع حسب الموقع
+                    <small>يشمل الموقع وكل ما تحته من مواقع فرعية. <span id="groupState" style="color:var(--success);font-weight:800">مفعّل</span></small>
+                  </div>
+                  <label class="sw" aria-label="تجميع حسب الموقع">
+                    <input type="checkbox" id="groupToggle" checked>
+                    <span></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="pcard explain">
+                <h4>كيف يعمل الفلتر؟</h4>
+                <ul>
+                  <li><b>من موقع فقط:</b> النتيجة داخل الموقع نفسه.</li>
+                  <li><b>تجميع مفعّل:</b> الموقع + المواقع الفرعية + الأصول التابعة لها.</li>
+                  <li><b>تجميع معطّل:</b> الأصول المسجلة على الموقع مباشرة فقط.</li>
+                  <li>سطر الفلاتر النشطة أعلاه يعرض كل ما هو مطبّق، ويمكن إزالة أي فلتر منفردًا.</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ LAYOUT ============ -->
+          <section class="panel on" data-panel="layout" role="tabpanel">
+            <div class="layout-grid">
+              <div class="pcard">
+                <div class="cardhead">
+                  <div><h4>إعدادات الصفحة</h4><p class="desc">كل تغيير هنا ينعكس على المعاينة مباشرة.</p></div>
+                </div>
+
+                <div class="rowline">
+                  <span class="k">اتجاه الصفحة</span>
+                  <div class="seg" id="orient">
+                    <button data-orient="portrait" class="on">طولي</button>
+                    <button data-orient="landscape">عرضي</button>
+                  </div>
+                  <span class="numinline">
+                    <span class="pin" title="تعليق 7: مربعات رقمية بدل المؤشرات">7</span>
+                    <label>ارتفاع الصف <input id="rowH" type="number" min="8" max="60" value="16"> <span class="u">pt</span></label>
+                    <label>حجم الخط <input id="fontS" type="number" min="6" max="24" value="12"> <span class="u">pt</span></label>
+                  </span>
+                </div>
+
+                <div class="rowline">
+                  <span class="k">حجم الورق</span>
+                  <span style="display:flex;gap:5px;align-items:center">
+                    <select style="border:1px solid var(--line);border-radius:7px;background:#fff;font-size:10px;padding:3px 6px"><option>A4</option><option>A3</option><option>Letter</option></select>
+                    <span class="mini">الهوامش: عادية</span>
+                  </span>
+                </div>
+
+                <div class="rowline" style="display:block">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <span class="k">عرض الأعمدة</span>
+                    <span class="mini">اسحب الفواصل أو استخدم النِسَب</span>
+                  </div>
+                  <div class="widthbar" aria-hidden="true">
+                    <i style="width:18%">اسم الأصل</i><i style="width:12%">الكود</i><i style="width:12%">الفئة</i><i style="width:8%">الكمية</i><i style="width:14%">الشراء</i><i style="width:10%">الحالة</i><i style="width:16%">الموقع</i><i style="width:10%">المستلم</i>
+                  </div>
+                </div>
+
+                <div class="removed">
+                  <span class="pin red" title="تعليق 9: إلغاء عنصر من image 2 — بانتظار تحديده بدقة">9</span>
+                  <div>عنصر مقترح <b>الإلغاء/النقل</b> من تبويب التخطيط (حسب تعليق 9 على image 2) — بانتظار تأكيد العنصر المقصود قبل التنفيذ.</div>
+                </div>
+              </div>
+
+              <div class="pcard preview-card">
+                <div class="cardhead">
+                  <div><h4>معاينة حية</h4><p class="desc">تتحدث تلقائيًا مع الاتجاه والارتفاع والخط.</p></div>
+                  <span class="livebadge">تلقائي</span>
+                </div>
+
+                <div class="preview-note">
+                  <span><span class="pin" title="تعليق 8: عنصر يجب أن يظهر أعلى معاينة الورقة">8</span> شريط معلومات فوق الورقة: A4 · طولي · 16pt · 12pt · 8 أعمدة</span>
+                  <span class="mini">صفحة 1 / 1</span>
+                </div>
+
+                <div class="paper" id="paper">
+                  <div class="ph"><b>ASSETX · سجل الأصول</b><small>1,968 سجلًا</small></div>
+                  <table id="pvTable">
+                    <thead><tr><th>#</th><th>اسم الأصل</th><th>الموقع</th><th>الحالة</th></tr></thead>
+                    <tbody>
+                      <tr><td>1</td><td>معدات إنتاج</td><td>المخزن الرئيسي</td><td>نشط</td></tr>
+                      <tr><td>2</td><td>مركبة خدمة</td><td>فرع الشمال</td><td>نشط</td></tr>
+                      <tr><td>3</td><td>أجهزة حاسوب</td><td>فرع الجنوب</td><td>نشط</td></tr>
+                      <tr><td>4</td><td>معدات سلامة</td><td>المخزن الرئيسي</td><td>نشط</td></tr>
+                    </tbody>
+                  </table>
+                  <div class="pf"><span>تخطيط: افتراضي</span><span>AssetX Reports</span></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ PREVIEW ============ -->
+          <section class="panel" data-panel="preview" role="tabpanel">
+            <div class="pcard">
+              <div class="cardhead">
+                <div><h4>معاينة الورقة</h4><p class="desc">نفس المعاينة تظهر هنا وفي تبويب التخطيط.</p></div>
+                <span class="livebadge">محدثة</span>
+              </div>
+              <div class="toolbar">
+                <span class="mini"><span class="pin gold" title="تعليق 4: نقل عنصر إلى أسفل تحت عنوان التقرير لإتاحة مساحة للمعاينة">4</span> مساحة أكبر للمعاينة بعد نقل العناصر تحت العنوان</span>
+                <span style="flex:1"></span>
+                <span class="searched">بحث داخل المعاينة…</span>
+                <button class="btn sm">تحديث</button>
+              </div>
+              <div class="paper" style="max-width:340px">
+                <div class="ph"><b>ASSETX · سجل الأصول</b><small>معاينة A4</small></div>
+                <table>
+                  <thead><tr><th>#</th><th>اسم الأصل</th><th>الموقع</th><th>الحالة</th></tr></thead>
+                  <tbody>
+                    <tr><td>1</td><td>معدات إنتاج</td><td>المخزن الرئيسي</td><td>نشط</td></tr>
+                    <tr><td>2</td><td>مركبة خدمة</td><td>فرع الشمال</td><td>نشط</td></tr>
+                    <tr><td>3</td><td>أجهزة حاسوب</td><td>فرع الجنوب</td><td>نشط</td></tr>
+                    <tr><td>4</td><td>معدات سلامة</td><td>المخزن الرئيسي</td><td>نشط</td></tr>
+                    <tr><td>5</td><td>أثاث مكتبي</td><td>فرع الشمال</td><td>نشط</td></tr>
+                  </tbody>
+                </table>
+                <div class="pf"><span>صفحة 1 / 1</span><span>AssetX Reports</span></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ EXPORT ============ -->
+          <section class="panel" data-panel="export" role="tabpanel">
+            <div class="pcard">
+              <div class="cardhead"><div><h4>التصدير</h4><p class="desc">نفس الفلاتر والتخطيط المطبّقان على المعاينة.</p></div></div>
+              <div class="fields" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+                <div class="field"><label>الصيغة</label><select><option>CSV</option><option>PDF</option><option>Excel</option></select></div>
+                <div class="field"><label>النطاق</label><select><option>كل النتائج (1,968)</option><option>الصفحة الحالية</option></select></div>
+                <div class="field"><label>الأعمدة</label><select><option>8 أعمدة مختارة</option><option>كل الأعمدة (17)</option></select></div>
+              </div>
+              <div style="margin-top:9px"><button class="btn primary">تنزيل الملف</button></div>
+            </div>
+          </section>
+
+          <div class="legend" aria-label="دليل الملاحظات">
+            <div><span class="pin">1</span> منطق «من/إلى موقع» + تجميع المواقع الفرعية.</div>
+            <div><span class="pin">2</span> سطر واحد للفلاتر النشطة بدل البطاقة.</div>
+            <div><span class="pin">3</span> التخطيط قبل المعاينة + تحديث تلقائي.</div>
+            <div><span class="pin gold">4·6</span> نقل عناصر إلى جوار/تحت عنوان التقرير.</div>
+            <div><span class="pin">5</span> التبويبات الخمس تُنقل تحت عنوان التقرير.</div>
+            <div><span class="pin">7</span> إدخال رقمي لارتفاع الصف وحجم الخط.</div>
+            <div><span class="pin">8</span> شريط/عنصر أعلى معاينة الورقة.</div>
+            <div><span class="pin red">9</span> إلغاء عنصر من image 2 — بانتظار التأكيد.</div>
+            <div><span class="pin gold">A4</span> المعاينة تعكس الاتجاه والحجم فورًا.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="hint" style="margin:8px 2px 0">هذا التصور تفاعلي للعرض فقط، وليس نسخة من التطبيق ولا تعديلًا على الكود.</p>
+  </section>
+
+  <!-- ================= PLAN ================= -->
+  <section class="block">
+    <div class="block-head">
+      <h2>الخطة التنفيذية</h2>
+      <p>5 مراحل · 5.5–7 أيام عمل</p>
+    </div>
+
+    <div class="phases">
+      <article class="phase">
+        <div class="num">0</div>
+        <div>
+          <h3>تثبيت النطاق <span class="day">0.5 يوم</span></h3>
+          <ul>
+            <li>مراجعة التعليقات 4 و5 و6 و8 و9 مع صاحب الملف لتحديد العناصر المقصودة بدقة (الأسهم).</li>
+            <li>تأكيد أن «التبويبات الخمس» = نظرة عامة، الفلترة، التخطيط، المعاينة، التصدير.</li>
+            <li>تحديد العنصر المطلوب إلغاؤه في image 2 (تعليق 9).</li>
+          </ul>
+          <div class="acc"><b>معيار القبول:</b> قائمة عناصر مؤكدة + لقطة مرجعية لكل تعليق، دون أي التباس.</div>
+        </div>
+      </article>
+
+      <article class="phase">
+        <div class="num">1</div>
+        <div>
+          <h3>بنية المعلومات والتبويبات <span class="day">1–1.5 يوم</span></h3>
+          <ul>
+            <li>إعادة ترتيب <span class="file">workspaceTabs</span> إلى: نظرة عامة ← الفلترة ← التخطيط ← المعاينة ← التصدير.</li>
+            <li>نقل شريط التبويبات ليكون تحت عنوان التقرير، ونقل عناصر الرأس إلى جوار العنوان (تعليقات 4، 5، 6).</li>
+            <li>توحيد روابط <span class="file">?tab=</span> مع الترتيب الجديد وعدم كسر الروابط القديمة.</li>
+          </ul>
+          <div class="files"><span class="file">web/src/app/(dashboard)/reports/page.tsx</span></div>
+          <div class="acc"><b>معيار القبول:</b> تبويبات بالترتيب الجديد، تعمل على الموبايل، والروابط المباشرة تفتح التبويب الصحيح.</div>
+        </div>
+      </article>
+
+      <article class="phase">
+        <div class="num">2</div>
+        <div>
+          <h3>سلوك الفلاتر <span class="day">1.5–2 يوم</span></h3>
+          <ul>
+            <li>عند تعيين «من موقع» وترك «إلى موقع» فارغًا: يُطبّق النطاق على الموقع نفسه.</li>
+            <li>عند تفعيل «تجميع حسب الموقع»: يشمل الموقع المختار وكل المواقع الفرعية حتى آخر أصل.</li>
+            <li>استبدال بطاقة «الفلاتر النشطة» بسطر واحد فوق تبويب الفلترة، مع إزالة كل فلتر منفردًا.</li>
+            <li>إبقاء التوافق مع الفلاتر الحالية (تغيير إضافي فقط، بلا كسر للسلوك القائم).</li>
+          </ul>
+          <div class="files"><span class="file">page.tsx</span><span class="file">reports API / query builder</span></div>
+          <div class="acc"><b>معيار القبول:</b> اختيار «من» فقط يعطي نتائج الموقع نفسه؛ التجميع يشمل الشجرة الفرعية؛ السطر يعرض كل الفلاتر المطبقة.</div>
+        </div>
+      </article>
+
+      <article class="phase">
+        <div class="num">3</div>
+        <div>
+          <h3>التخطيط والمعاينة <span class="day">1.5–2 يوم</span></h3>
+          <ul>
+            <li>استبدال مؤشرات ارتفاع الصف وحجم الخط بمربعات رقمية بجوار «اتجاه الصفحة»، مع حدود واضحة للقيم.</li>
+            <li>إظهار العنصر المطلوب أعلى معاينة الورقة (تعليق 8).</li>
+            <li>تحديث المعاينة تلقائيًا عند تغيير الاتجاه/الارتفاع/الخط/عرض الأعمدة/الفلترة، مع debounce وإلغاء الطلب السابق.</li>
+            <li>معالجة العنصر المحدد في image 2 (إلغاء/نقل) بعد تأكيده.</li>
+          </ul>
+          <div class="files"><span class="file">page.tsx</span><span class="file">ReportsWorkspace</span></div>
+          <div class="acc"><b>معيار القبول:</b> تغيير أي إعداد ينعكس على المعاينة دون زر تحديث؛ القيم تُحفظ مع التخطيط؛ لا طلبات مكررة.</div>
+        </div>
+      </article>
+
+      <article class="phase done">
+        <div class="num">4</div>
+        <div>
+          <h3>ضمان الجودة والتسليم <span class="day">1 يوم</span></h3>
+          <ul>
+            <li>لقطات قبل/بعد لكل تعليق من التعليقات التسعة.</li>
+            <li>اختبار RTL/LTR، الموبايل، الطباعة/PDF، وصلاحيات العرض مقابل التعديل.</li>
+            <li>تحديث ملاحظات الإصدار أو الوثائق إن لزم.</li>
+          </ul>
+          <div class="acc"><b>معيار القبول:</b> كل تعليق له إثبات بصري، ولا توجد انحرافات في RTL أو الطباعة.</div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================= MAPPING ================= -->
+  <section class="block">
+    <div class="block-head">
+      <h2>خريطة التعليقات التسعة</h2>
+      <p>ربط كل تعليق بالمرحلة وحالة الوضوح</p>
+    </div>
+    <div class="tablewrap">
+      <table class="map">
+        <thead>
+          <tr><th>#</th><th>الموضع</th><th>التغيير المطلوب</th><th>المرحلة</th><th>الوضوح</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="n">1</td><td>image 4 · <span class="file">8:19</span></td><td>من/إلى موقع: فارغ = نفس الموقع؛ والتجميع يشمل المواقع الفرعية حتى آخر أصل.</td><td>2</td><td><span class="tag ok">واضح</span></td></tr>
+          <tr><td class="n">2</td><td>image 4 · <span class="file">8:19</span></td><td>استبدال بطاقة الفلاتر النشطة بسطر واحد فوق تبويب الفلترة.</td><td>2</td><td><span class="tag ok">واضح</span></td></tr>
+          <tr><td class="n">3</td><td>image 1 · <span class="file">8:3</span></td><td>التخطيط قبل المعاينة، وتحديث المعاينة تلقائيًا مع كل تغيير.</td><td>1 + 3</td><td><span class="tag ok">واضح</span></td></tr>
+          <tr><td class="n">4</td><td>image 3 · <span class="file">8:9</span></td><td>نقل عنصر إلى أسفل تحت عنوان التقرير لإتاحة مساحة للمعاينة.</td><td>1</td><td><span class="tag warn">يحتاج تأكيد السهم</span></td></tr>
+          <tr><td class="n">5</td><td>image 3 · <span class="file">8:9</span></td><td>استبدال شريط التبويبات الحالي بالتبويبات الخمس ونقلها إلى الموضع المحدد.</td><td>1</td><td><span class="tag warn">تأكيد الموضع</span></td></tr>
+          <tr><td class="n">6</td><td>image 3 · <span class="file">8:9</span></td><td>نقل عنصر بجوار عنوان التقرير كما حُدد أعلاه.</td><td>1</td><td><span class="tag warn">يحتاج تأكيد السهم</span></td></tr>
+          <tr><td class="n">7</td><td>Arrow 1 · <span class="file">8:11</span></td><td>مربعات رقمية صغيرة بجوار اتجاه الصفحة لارتفاع الصف وحجم الخط (16 / 12).</td><td>3</td><td><span class="tag ok">واضح</span></td></tr>
+          <tr><td class="n">8</td><td>image 3 · <span class="file">8:9</span></td><td>إظهار عنصر أعلى معاينة الورقة (محدد بالسهم).</td><td>3</td><td><span class="tag warn">يحتاج تأكيد السهم</span></td></tr>
+          <tr><td class="n">9</td><td>image 2 · <span class="file">8:6</span></td><td>إلغاء عنصر من تبويب عرض الأعمدة/المعاينة.</td><td>3</td><td><span class="tag bad">غامض</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= NOTES ================= -->
+  <section class="block">
+    <div class="card notes">
+      <h3 style="margin:0;font-size:14px">الافتراضات والمخاطر</h3>
+      <ul>
+        <li><b>التبويبات الخمس</b> هي: نظرة عامة، الفلترة، التخطيط، المعاينة، التصدير — بناءً على الكود الحالي ولقطات الملف.</li>
+        <li><b>التعليقات 4 و6 و8</b> تشير إلى عناصر عبر الأسهم؛ لن تُنفّذ إلا بعد تثبيت العنصر المقصود.</li>
+        <li><b>التعليق 9</b> غامض: قد يعني إلغاء مؤشرات عرض الأعمدة أو المعاينة المجاورة أو عنصرًا آخر — يحتاج تأكيدًا.</li>
+        <li><b>توسيع المواقع</b> قد يمس استعلام الـ API؛ يجب أن يكون إضافيًا ومتوافقًا مع الفلاتر الحالية، وبلا أي migration أو تغيير بيانات.</li>
+        <li><b>التحديث التلقائي</b> يحتاج debounce (300–500ms) وإلغاء الطلبات القديمة لتجنب الضغط على الـ API.</li>
+        <li>لا تغيير في قاعدة البيانات، ولا نشر إنتاجي، ولا تعديل على ملف Figma ضمن هذه الخطة.</li>
+      </ul>
+      <div class="out">
+        <span>خارج النطاق: DB migrations</span>
+        <span>خارج النطاق: نشر إنتاجي</span>
+        <span>خارج النطاق: تعديل Figma</span>
+        <span>خارج النطاق: تغيير بيانات</span>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>AssetX — تصور تعديلات مراجعة التقارير · ملف HTML مستقل للعرض</span>
+    <span>لا يوجد تعديل على كود التطبيق · جاهز للتنفيذ عند الموافقة</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  // ---- tabs ----
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('#tabs button'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
+  function showTab(id){
+    tabs.forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-tab') === id); });
+    panels.forEach(function(p){ p.classList.toggle('on', p.getAttribute('data-panel') === id); });
+  }
+  tabs.forEach(function(b){
+    b.addEventListener('click', function(){ showTab(b.getAttribute('data-tab')); });
+  });
+
+  // ---- live preview: row height + font size ----
+  var rowH = document.getElementById('rowH');
+  var fontS = document.getElementById('fontS');
+  function clamp(v, min, max){ v = parseInt(v, 10); if (isNaN(v)) return min; return Math.min(max, Math.max(min, v)); }
+  function applyPreview(){
+    var rh = clamp(rowH.value, 8, 60);
+    var fs = clamp(fontS.value, 6, 24);
+    rowH.value = rh; fontS.value = fs;
+    document.querySelectorAll('#pvTable, .panel[data-panel="preview"] table').forEach(function(t){
+      t.style.setProperty('--pv-rowh', rh + 'px');
+      t.style.setProperty('--pv-fs', fs + 'px');
+    });
+    var note = document.querySelector('.preview-note .mini');
+    if (note) note.textContent = 'صفحة 1 / 1';
+  }
+  if (rowH && fontS){
+    rowH.addEventListener('input', applyPreview);
+    fontS.addEventListener('input', applyPreview);
+    applyPreview();
+  }
+
+  // ---- orientation ----
+  var orient = document.getElementById('orient');
+  var paper = document.getElementById('paper');
+  if (orient && paper){
+    Array.prototype.forEach.call(orient.querySelectorAll('button'), function(btn){
+      btn.addEventListener('click', function(){
+        Array.prototype.forEach.call(orient.querySelectorAll('button'), function(b){ b.classList.remove('on'); });
+        btn.classList.add('on');
+        paper.classList.toggle('landscape', btn.getAttribute('data-orient') === 'landscape');
+      });
+    });
+  }
+
+  // ---- group toggle ----
+  var groupToggle = document.getElementById('groupToggle');
+  var groupState = document.getElementById('groupState');
+  if (groupToggle && groupState){
+    groupToggle.addEventListener('change', function(){
+      groupState.textContent = groupToggle.checked ? 'مفعّل' : 'معطّل';
+      groupState.style.color = groupToggle.checked ? 'var(--success)' : 'var(--ink-faint)';
+    });
+  }
+
+  // ---- location from/to ----
+  var fromLoc = document.getElementById('fromLoc');
+  var toLoc = document.getElementById('toLoc');
+  var toHint = document.getElementById('toHint');
+  var locChip = document.getElementById('locChip');
+  function syncLocation(){
+    if (!fromLoc || !toLoc) return;
+    var from = fromLoc.value;
+    var to = toLoc.value;
+    var target = to ? to : 'نفسه';
+    if (locChip) locChip.textContent = from + ' → ' + target;
+    if (toHint) {
+      toHint.textContent = to
+        ? 'نطاق من «' + from + '» إلى «' + to + '».'
+        : 'اتركه فارغًا ليُفهم أنه من الموقع المختار إلى نفسه.';
+    }
+  }
+  if (fromLoc && toLoc){
+    fromLoc.addEventListener('change', syncLocation);
+    toLoc.addEventListener('change', syncLocation);
+    syncLocation();
+  }
+
+  // ---- chips ----
+  var activebar = document.getElementById('activebar');
+  var chipsEmpty = document.getElementById('chipsEmpty');
+  function updateEmpty(){
+    if (!activebar || !chipsEmpty) return;
+    var any = activebar.querySelector('.chip');
+    chipsEmpty.style.display = any ? 'none' : 'inline';
+    var clear = document.getElementById('clearChips');
+    if (clear) clear.style.display = any ? '' : 'none';
+  }
+  if (activebar){
+    activebar.addEventListener('click', function(e){
+      var x = e.target.closest ? e.target.closest('.x') : null;
+      if (!x) return;
+      var chip = x.closest('.chip');
+      if (chip) chip.remove();
+      updateEmpty();
+    });
+    var clear = document.getElementById('clearChips');
+    if (clear){
+      clear.addEventListener('click', function(){
+        activebar.querySelectorAll('.chip').forEach(function(c){ c.remove(); });
+        updateEmpty();
+      });
+    }
+  }
+  updateEmpty();
+
+  // ---- responsive map labels ----
+  var mapTable = document.querySelector('table.map');
+  if (mapTable){
+    var heads = Array.prototype.map.call(mapTable.querySelectorAll('thead th'), function(th){ return th.textContent.trim(); });
+    Array.prototype.forEach.call(mapTable.querySelectorAll('tbody tr'), function(tr){
+      Array.prototype.forEach.call(tr.children, function(td, i){ td.setAttribute('data-label', heads[i] || ''); });
+    });
+  }
+})();
+</script>
+</body>
+</html>

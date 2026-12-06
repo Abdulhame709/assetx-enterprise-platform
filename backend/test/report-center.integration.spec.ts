@@ -62,12 +62,26 @@ describe('Report center — integration', () => {
       expect(sub).toEqual(['RC Alpha']);
     });
 
-    it('prints an inclusive location range with both endpoints’ descendants', async () => {
-      const range = (await preview('assets', { location_from_id: mainA, location_to_id: mainB })).map((r) => r.name);
-      expect(range).toEqual(expect.arrayContaining(['RC Zeta', 'RC Alpha', 'RC Mid', 'RC Dup One', 'RC Dup Two']));
-      const subRange = (await preview('assets', { location_from_id: subA1, location_to_id: mainB })).map((r) => r.name);
+    it('a single location endpoint means that location itself; grouping adds descendants', async () => {
+      const exact = (await preview('assets', { location_from_id: mainA })).map((r) => r.name);
+      expect(exact).toEqual(['RC Zeta']);
+      const grouped = (await preview('assets', { location_from_id: mainA, include_sub_locations: true })).map((r) => r.name);
+      expect(grouped).toEqual(expect.arrayContaining(['RC Zeta', 'RC Alpha']));
+      expect(grouped).not.toContain('RC Mid');
+    });
+
+    it('prints an inclusive range and adds descendants only when grouping is on', async () => {
+      const grouped = (await preview('assets', { location_from_id: mainA, location_to_id: mainB, include_sub_locations: true })).map((r) => r.name);
+      expect(grouped).toEqual(expect.arrayContaining(['RC Zeta', 'RC Alpha', 'RC Mid', 'RC Dup One', 'RC Dup Two']));
+      const subRange = (await preview('assets', { location_from_id: subA1, location_to_id: mainB, include_sub_locations: true })).map((r) => r.name);
       expect(subRange).toEqual(expect.arrayContaining(['RC Alpha', 'RC Mid', 'RC Dup One', 'RC Dup Two']));
       expect(subRange).not.toContain('RC Zeta');
+
+      // Without grouping the range keeps the endpoints and the locations between
+      // them, but not the descendants of an endpoint.
+      const exact = (await preview('assets', { location_from_id: mainA, location_to_id: mainB })).map((r) => r.name);
+      expect(exact).toEqual(expect.arrayContaining(['RC Zeta', 'RC Mid', 'RC Dup One', 'RC Dup Two']));
+      expect(exact).not.toContain('RC Alpha');
     });
 
     it('appends blank numbered rows after the assets when asked', async () => {
@@ -194,6 +208,30 @@ describe('Report center — integration', () => {
       expect(await titleFor({ sort_by: 'name' })).toBe(base);
     });
 
+    it('a single location endpoint is titled as that location, not a range', async () => {
+      const base = await titleFor({});
+      expect(await titleFor({ location_from_id: mainA })).toBe(`${base} حسب الموقع: RC Main A`);
+      expect(await titleFor({ location_to_id: mainA })).toBe(`${base} حسب الموقع: RC Main A`);
+      expect(await titleFor({ location_from_id: mainA, location_to_id: mainA, include_sub_locations: true }))
+        .toBe(`${base} حسب الموقع: RC Main A`);
+      expect(await titleFor({ location_from_id: mainA, location_to_id: mainB }))
+        .toBe(`${base} حسب الموقع: RC Main A ← RC Main B`);
+
+      const single = await meta.build({
+        tenantId: h.tenantA, userName: 'u', resource: 'assets', lang: 'ar',
+        filters: { location_from_id: mainA, location_to_id: mainA, include_sub_locations: true },
+      });
+      expect(single.filtersText).toContain('RC Main A');
+      expect(single.filtersText).toContain('شاملة الفروع');
+      const range = await meta.build({
+        tenantId: h.tenantA, userName: 'u', resource: 'assets', lang: 'ar',
+        filters: { location_from_id: mainA, location_to_id: mainB, include_sub_locations: true },
+      });
+      expect(range.filtersText).toContain('RC Main A');
+      expect(range.filtersText).toContain('RC Main B');
+      expect(range.filtersText).toContain('شاملة الفروع');
+    });
+
     it('title lists the dimensions when several filters are combined', async () => {
       expect(await titleFor({ category_id: typeB, status_id: h.refA.status })).toBe('تقرير الأصول حسب النوع والحالة');
       expect(await titleFor({ category_id: typeB }, 'en')).toMatch(/by asset type: RC Type B$/);
@@ -211,6 +249,17 @@ describe('Report center — integration', () => {
       expect(keys(ctrl.withFilterColumns(base, undefined, { location_id: mainA }))).toEqual(['name']);
       const withLoc: ExportColumn[] = [...base, { key: 'location_name', label: 'x', order: 2 }];
       expect(keys(ctrl.withFilterColumns(withLoc, undefined, { employee_id: emp }))).toEqual(['name', 'location_name', 'employee_name']);
+    });
+
+    it('export accepts include_sub_locations with a location range', () => {
+      const ctrl = new ExportController(h.exportService, meta, h.dataQuality) as unknown as {
+        parseFilters(resource: string, q: Row): Row;
+      };
+      expect(ctrl.parseFilters('assets', { location_from_id: mainA, location_to_id: mainB, include_sub_locations: 'true' }))
+        .toMatchObject({ location_from_id: mainA, location_to_id: mainB, include_sub_locations: true });
+      expect(ctrl.parseFilters('assets', { location_from_id: mainA, include_sub_locations: '0' }))
+        .toMatchObject({ location_from_id: mainA, include_sub_locations: false });
+      expect(() => ctrl.parseFilters('assets', { location_from_id: mainA, include_sub_locations: 'nope' })).toThrow();
     });
 
     it('form: keeps the requested orientation for the renderer, no totals, formMode', async () => {
