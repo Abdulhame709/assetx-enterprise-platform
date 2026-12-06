@@ -58,7 +58,7 @@ const DESIGNER_RESOURCES: AnyReportResource[] = ['assets', 'movements', 'invento
 const PREVIEW_RESOURCES: ReportCenterResource[] = ['assets', 'asset-locations', 'asset-types', 'duplicates', 'inventory-form', ...DATA_QUALITY_RESOURCES];
 
 /** The four working modes of the report workspace (export is a header dropdown). */
-type WorkspaceTab = 'overview' | 'filters' | 'preview' | 'layout';
+type WorkspaceTab = 'overview' | 'filters' | 'preview' | 'layout' | 'columns';
 
 /** Icon shown next to each report in the workspace list. */
 const REPORT_ICONS: Record<AnyReportResource, LucideIcon> = {
@@ -1030,7 +1030,7 @@ function ReportPicker({ items, selected, counts, favorites, onSelect, onToggleFa
   };
 
   return (
-    <section ref={rootRef} className="print-hide relative z-40" aria-label={t('module.reportsPickerTitle')}>
+    <section ref={rootRef} className="print-hide relative z-20" aria-label={t('module.reportsPickerTitle')}>
       <div className="rounded-2xl border border-line bg-surface p-3 shadow-card">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -1226,7 +1226,7 @@ export default function ReportsPage() {
     // Old links used tab=export; the Export page is now a download dropdown.
     const tab: WorkspaceTab | null = rawTab === 'export'
       ? 'preview'
-      : rawTab === 'overview' || rawTab === 'filters' || rawTab === 'preview' || rawTab === 'layout' ? rawTab : null;
+      : rawTab === 'overview' || rawTab === 'filters' || rawTab === 'preview' || rawTab === 'layout' || rawTab === 'columns' ? rawTab : null;
     return { report: params.get('report'), tab, exportMenu: rawTab === 'export' };
   });
   const [deepLinkReady, setDeepLinkReady] = useState(false);
@@ -1828,6 +1828,18 @@ export default function ReportsPage() {
       ),
     },
     {
+      id: 'columns',
+      label: (
+        <span className="inline-flex items-center gap-2">
+          <Columns3 className="h-4 w-4" aria-hidden="true" />
+          {t('module.reportsTabColumns')}
+          {designerResource && selectedColumns.length > 0 && (
+            <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{selectedColumns.length}</span>
+          )}
+        </span>
+      ),
+    },
+    {
       id: 'preview',
       label: (
         <span className="inline-flex items-center gap-2">
@@ -1894,15 +1906,6 @@ export default function ReportsPage() {
         </Card>
       ) : (
         <>
-          <ReportPicker
-            items={availableResources}
-            selected={resource}
-            counts={reportCounts}
-            favorites={favorites}
-            onSelect={selectReport}
-            onToggleFavorite={toggleFavorite}
-          />
-
           <header ref={headerRef} className="print-hide sticky -top-4 z-30 -mx-4 -mt-2 mb-3 border-b border-line/70 bg-surface-raised/85 px-4 pb-2.5 pt-0 backdrop-blur-md md:-top-5 md:-mx-5 md:-mt-2 md:px-5 lg:-top-6 lg:-mx-6 lg:-mt-2 lg:px-6 xl:-top-8 xl:-mx-8 xl:-mt-2 xl:px-8">
             <div className="rounded-b-2xl border-x border-b border-line bg-surface p-3 shadow-card md:p-3.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -1991,6 +1994,17 @@ export default function ReportsPage() {
               </div>
             </div>
           </header>
+
+          <div className="print-hide mb-3">
+            <ReportPicker
+              items={availableResources}
+              selected={resource}
+              counts={reportCounts}
+              favorites={favorites}
+              onSelect={selectReport}
+              onToggleFavorite={toggleFavorite}
+            />
+          </div>
 
           <section className="report-print-only rounded-xl border border-brand/30 bg-surface p-5" aria-hidden="true">
             <div className="border-b-2 border-brand pb-3 text-center">
@@ -2430,10 +2444,17 @@ export default function ReportsPage() {
                                   </Select>
                                 </Field>
                               )}
-                              <div className="rounded-lg border border-line bg-surface-muted/30 px-3 py-2 text-sm text-ink-muted">
-                                <p className="font-medium text-ink">{t('module.reportsSelectedColumns')}: {selectedColumns.length}</p>
-                                <p className="mt-1 text-xs">{t('module.reportsColumnsHint')}</p>
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('columns')}
+                                className="flex items-center gap-2 rounded-lg border border-line bg-surface-muted/30 px-3 py-2 text-start text-sm text-ink-muted transition-colors hover:border-brand/30 hover:bg-brand-soft/30"
+                              >
+                                <Columns3 className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                                <span className="min-w-0">
+                                  <span className="block font-medium text-ink">{t('module.reportsSelectedColumns')}: {selectedColumns.length}</span>
+                                  <span className="mt-0.5 block text-xs">{t('module.reportsColumnsHint')}</span>
+                                </span>
+                              </button>
                               <div className="flex flex-wrap items-center gap-2 md:col-span-2">
                                 <Button variant="secondary" size="sm" onClick={saveLayout} title={t('module.reportsSaveLayout')} aria-label={t('module.reportsSaveLayout')}><Save className="h-4 w-4" aria-hidden="true" />{t('module.reportsSaveLayout')}</Button>
                                 <Button variant="ghost" size="sm" onClick={restoreLayout} title={t('module.reportsLoadLayout')} aria-label={t('module.reportsLoadLayout')}><FolderOpen className="h-4 w-4" aria-hidden="true" />{t('module.reportsLoadLayout')}</Button>
@@ -2467,7 +2488,7 @@ export default function ReportsPage() {
                                   <p className="rounded-lg border border-dashed border-line bg-surface px-3 py-2 text-xs text-ink-muted">{t('module.reportsLiveHint')}</p>
                                 )}
 
-                                <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+                                <div className="grid gap-3 xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] xl:items-start">
                                   <div className="space-y-3">
                                     <div>
                                       <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsOrientation')}</p>
@@ -2488,6 +2509,11 @@ export default function ReportsPage() {
                                           title={`${t('module.reportsLiveFontSize')} — ${t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}`}
                                           onChange={(value) => setLayout((current) => ({ ...current, fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) }))}
                                         />
+                                        <Button variant="secondary" size="sm" onClick={() => setActiveTab('columns')} title={t('module.reportsManageColumns')} aria-label={t('module.reportsManageColumns')}>
+                                          <Columns3 className="h-4 w-4" aria-hidden="true" />
+                                          {t('module.reportsTabColumns')}
+                                          <span className="rounded-full bg-surface-muted px-1.5 text-[10px] font-semibold tabular-nums text-ink-muted">{selectedColumns.length}</span>
+                                        </Button>
                                       </div>
                                     </div>
 
@@ -2530,81 +2556,25 @@ export default function ReportsPage() {
                           </CardBody>
                         </Card>
 
-                        <details open className="rounded-2xl border border-line bg-surface shadow-card">
-                          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
-                            <span className="flex items-center gap-2 text-sm font-semibold text-ink"><Columns3 className="h-4 w-4 text-brand" aria-hidden="true" />{t('module.reportsSectionColumns')}</span>
-                            <span className="text-xs font-medium text-ink-muted">{selectedColumns.length}</span>
-                          </summary>
-                          <div className="grid gap-4 border-t border-line p-4 xl:grid-cols-2">
-                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-sm font-semibold text-ink">{t('module.reportsAvailableColumns')}</p>
-                                <div className="flex items-center gap-1">
-                                  <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns(columnCatalog.map((option, index) => ({ key: option.key, label: t(option.labelKey), order: index + 1 }))); }}>{t('module.reportsSelectAllColumns')}</Button>
-                                  <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns([]); }}>{t('module.reportsClearColumns')}</Button>
-                                  <span className="text-xs text-ink-muted">{columnCatalog.length}</span>
-                                </div>
-                              </div>
-                              <div className="relative mb-2">
-                                <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
-                                <input
-                                  value={columnQuery}
-                                  onChange={(event) => setColumnQuery(event.target.value)}
-                                  placeholder={t('module.reportsColumnSearch')}
-                                  aria-label={t('module.reportsColumnSearch')}
-                                  className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-                                />
-                                {columnQuery && (
-                                  <button type="button" onClick={() => setColumnQuery('')} aria-label={t('common.close')} className="absolute end-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-ink-faint hover:bg-surface-muted hover:text-ink">
-                                    <X className="h-3 w-3" aria-hidden="true" />
-                                  </button>
-                                )}
-                              </div>
-                              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-                                {filteredColumnCatalog.map((option) => {
-                                  const isSelected = selectedColumns.some((column) => column.key === option.key);
-                                  return (
-                                    <button
-                                      key={option.key}
-                                      type="button"
-                                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm transition-colors ${isSelected ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line bg-surface hover:bg-surface-muted'}`}
-                                      onClick={() => toggleColumn(option)}
-                                      aria-pressed={isSelected}
-                                    >
-                                      {isSelected ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Columns3 className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />}
-                                      <span className="truncate">{t(option.labelKey)}</span>
-                                    </button>
-                                  );
-                                })}
-                                {filteredColumnCatalog.length === 0 && (
-                                  <p className="col-span-full rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsColumnSearchEmpty')}</p>
-                                )}
+                        <Card className="border-brand/20">
+                          <CardBody className="flex flex-wrap items-center gap-2.5">
+                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Columns3 className="h-4 w-4" aria-hidden="true" /></span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-ink">{t('module.reportsSelectedColumns')}: {selectedColumns.length}</p>
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {selectedColumns.slice(0, 10).map((column) => (
+                                  <span key={column.key} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{column.label}</span>
+                                ))}
+                                {selectedColumns.length > 10 && <span className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] font-semibold text-ink-muted">+{selectedColumns.length - 10}</span>}
+                                {selectedColumns.length === 0 && <span className="text-[11px] text-ink-faint">{t('module.reportsNoColumns')}</span>}
                               </div>
                             </div>
-
-                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
-                              <div className="mb-2 flex items-center justify-between gap-2">
-                                <p className="text-sm font-semibold text-ink">{t('module.reportsColumnOrder')}</p>
-                                <span className="text-xs text-ink-muted">{t('module.reportsColumnOrderHint')}</span>
-                              </div>
-                              {selectedColumns.length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-line px-3 py-5 text-center text-sm text-ink-muted">{t('module.reportsNoColumns')}</p>
-                              ) : (
-                                <div className="space-y-1">
-                                  {selectedColumns.map((column, index) => (
-                                    <div key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
-                                      <span className="w-6 text-center text-xs font-semibold text-ink-muted">{index + 1}</span>
-                                      <span className="min-w-0 flex-1 truncate text-sm text-ink">{column.label}</span>
-                                      <Button variant="ghost" size="sm" disabled={index === 0} title={t('module.reportsMoveColumnUp')} aria-label={t('module.reportsMoveColumnUp')} onClick={() => moveColumn(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                                      <Button variant="ghost" size="sm" disabled={index === selectedColumns.length - 1} title={t('module.reportsMoveColumnDown')} aria-label={t('module.reportsMoveColumnDown')} onClick={() => moveColumn(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                                      <Button variant="ghost" size="sm" title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')} onClick={() => toggleColumn({ ...column, labelKey: '' })}><X className="h-3.5 w-3.5 text-danger" /></Button>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </details>
+                            <Button variant="secondary" size="sm" onClick={() => setActiveTab('columns')}>
+                              <Columns3 className="h-4 w-4" aria-hidden="true" />
+                              {t('module.reportsManageColumns')}
+                            </Button>
+                          </CardBody>
+                        </Card>
 
                         <details className="rounded-2xl border border-line bg-surface shadow-card">
                           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
@@ -2707,6 +2677,106 @@ export default function ReportsPage() {
                           </div>
                         </details>
                       </div>
+                    )
+                  )}
+
+                  {activeTab === 'columns' && (
+                    !designerResource ? (
+                      <Card>
+                        <CardBody className="py-12 text-center">
+                          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted"><Columns3 className="h-6 w-6" aria-hidden="true" /></span>
+                          <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">{t('module.reportsFixedLayout')}</p>
+                          <Button className="mt-4" variant="secondary" onClick={() => setExportMenuOpen(true)}><Download className="h-4 w-4" aria-hidden="true" />{t('module.reportsTabExport')}</Button>
+                        </CardBody>
+                      </Card>
+                    ) : (
+                      <Card>
+                        <CardHeader
+                          title={t('module.reportsSectionColumns')}
+                          subtitle={t('module.reportsTabColumnsDesc')}
+                          actions={<span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-brand">{selectedColumns.length}</span>}
+                        />
+                        <CardBody>
+                          <div className="grid gap-4 xl:grid-cols-2">
+                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-ink">{t('module.reportsAvailableColumns')}</p>
+                                <div className="flex items-center gap-1">
+                                  <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns(columnCatalog.map((option, index) => ({ key: option.key, label: t(option.labelKey), order: index + 1 }))); }}>{t('module.reportsSelectAllColumns')}</Button>
+                                  <Button variant="ghost" size="sm" onClick={() => { setProfile(''); setSelectedColumns([]); }}>{t('module.reportsClearColumns')}</Button>
+                                  <span className="text-xs text-ink-muted">{columnCatalog.length}</span>
+                                </div>
+                              </div>
+                              <div className="relative mb-2">
+                                <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
+                                <input
+                                  value={columnQuery}
+                                  onChange={(event) => setColumnQuery(event.target.value)}
+                                  placeholder={t('module.reportsColumnSearch')}
+                                  aria-label={t('module.reportsColumnSearch')}
+                                  className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                                />
+                                {columnQuery && (
+                                  <button type="button" onClick={() => setColumnQuery('')} aria-label={t('common.close')} className="absolute end-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-ink-faint hover:bg-surface-muted hover:text-ink">
+                                    <X className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                                {filteredColumnCatalog.map((option) => {
+                                  const isSelected = selectedColumns.some((column) => column.key === option.key);
+                                  return (
+                                    <button
+                                      key={option.key}
+                                      type="button"
+                                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm transition-colors ${isSelected ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line bg-surface hover:bg-surface-muted'}`}
+                                      onClick={() => toggleColumn(option)}
+                                      aria-pressed={isSelected}
+                                    >
+                                      {isSelected ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Columns3 className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />}
+                                      <span className="truncate">{t(option.labelKey)}</span>
+                                    </button>
+                                  );
+                                })}
+                                {filteredColumnCatalog.length === 0 && (
+                                  <p className="col-span-full rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">{t('module.reportsColumnSearchEmpty')}</p>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-line bg-surface-muted/20 p-3">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-ink">{t('module.reportsColumnOrder')}</p>
+                                <span className="text-xs text-ink-muted">{t('module.reportsColumnOrderHint')}</span>
+                              </div>
+                              {selectedColumns.length === 0 ? (
+                                <p className="rounded-lg border border-dashed border-line px-3 py-5 text-center text-sm text-ink-muted">{t('module.reportsNoColumns')}</p>
+                              ) : (
+                                <div className="space-y-1">
+                                  {selectedColumns.map((column, index) => (
+                                    <div key={column.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
+                                      <span className="w-6 text-center text-xs font-semibold text-ink-muted">{index + 1}</span>
+                                      <span className="min-w-0 flex-1 truncate text-sm text-ink">{column.label}</span>
+                                      <Button variant="ghost" size="sm" disabled={index === 0} title={t('module.reportsMoveColumnUp')} aria-label={t('module.reportsMoveColumnUp')} onClick={() => moveColumn(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                                      <Button variant="ghost" size="sm" disabled={index === selectedColumns.length - 1} title={t('module.reportsMoveColumnDown')} aria-label={t('module.reportsMoveColumnDown')} onClick={() => moveColumn(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                                      <Button variant="ghost" size="sm" title={t('module.reportsRemoveColumn')} aria-label={t('module.reportsRemoveColumn')} onClick={() => toggleColumn({ ...column, labelKey: '' })}><X className="h-3.5 w-3.5 text-danger" /></Button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                            <Button variant="primary" size="sm" onClick={() => setActiveTab('preview')}>
+                              <FileSearch className="h-4 w-4" aria-hidden="true" /> {t('module.reportsTabPreview')}
+                            </Button>
+                            <Button variant="secondary" size="sm" onClick={() => setActiveTab('layout')}>
+                              <Columns3 className="h-4 w-4" aria-hidden="true" /> {t('module.reportsTabLayout')}
+                            </Button>
+                            <p className="text-xs text-ink-faint">{t('module.reportsColumnsHint')}</p>
+                          </div>
+                        </CardBody>
+                      </Card>
                     )
                   )}
                 </div>
