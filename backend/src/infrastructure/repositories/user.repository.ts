@@ -221,6 +221,39 @@ export class UserRepository {
     }
   }
 
+  /** Replace the permissions granted by one role (the permission matrix editor). */
+  async replaceTenantRolePermissions(roleId: string, tenantId: string, permissionKeys: string[]): Promise<void> {
+    const role = await this.db.queryAsTenant<{ id: string }>(tenantId,
+      `SELECT id FROM roles WHERE id = $1 AND tenant_id = $2 AND is_active = true LIMIT 1`,
+      [roleId, tenantId],
+    );
+    if (!role.rows[0]) throw new Error('ROLE_NOT_FOUND');
+
+    const keys = [...new Set(permissionKeys)];
+    if (keys.length > 0) {
+      const { rows } = await this.db.queryAsTenant<{ module_name: string }>(tenantId,
+        `SELECT DISTINCT module_name FROM permissions
+         WHERE tenant_id = $1 AND is_active = true AND module_name = ANY($2::text[])`,
+        [tenantId, keys],
+      );
+      if (rows.length !== keys.length) throw new Error('PERMISSION_NOT_FOUND');
+    }
+
+    await this.db.queryAsTenant(tenantId,
+      `DELETE FROM role_permissions WHERE tenant_id = $1 AND role_id = $2`,
+      [tenantId, roleId],
+    );
+    if (keys.length > 0) {
+      await this.db.queryAsTenant(tenantId,
+        `INSERT INTO role_permissions (tenant_id, role_id, permission_id)
+         SELECT $1, $2, p.id FROM permissions p
+         WHERE p.tenant_id = $1 AND p.is_active = true AND p.module_name = ANY($3::text[])
+         ON CONFLICT (role_id, permission_id) DO NOTHING`,
+        [tenantId, roleId, keys],
+      );
+    }
+  }
+
   async findPermissions(userId: string): Promise<Permission[]> {
     const { rows } = await this.db.query<Permission>(
       `SELECT p.id, p.tenant_id, p.module_name, p.can_view, p.can_add, p.can_edit, p.can_delete, p.can_print

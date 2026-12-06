@@ -24,8 +24,10 @@ import {
   listAdminPermissions,
   listAdminRoles,
   listAdminUsers,
+  replaceAdminRolePermissions,
   replaceAdminUserPermissions,
   replaceAdminUserRoles,
+  setAdminUserPassword,
   updateAdminUserStatus,
 } from '@/features/admin/api';
 import { groupPermissionKeys, permissionLabel, permissionModuleLabelKey } from '@/lib/auth/permission-labels';
@@ -74,6 +76,11 @@ export default function AdministrationPage() {
   const [newRoleIds, setNewRoleIds] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [matrixSaving, setMatrixSaving] = useState(false);
+  const [passwordUser, setPasswordUser] = useState<AdminUser | null>(null);
+  const [adminNewPassword, setAdminNewPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!canManageUsers && !canManageRoles) {
@@ -175,6 +182,60 @@ export default function AdministrationPage() {
       toast.error(t('module.adminPermissionsSaveFailed'), humanError(err, t('common.genericError'), locale));
     } finally {
       setSavingPermissionsFor(null);
+    }
+  };
+
+  /** Matrix checkboxes update one role's grants immediately; the permission version forces other sessions to refresh. */
+  const toggleMatrixPermission = async (roleId: string, key: string, granted: boolean) => {
+    if (!canManageRoles || matrixSaving) return;
+    const role = permissionMatrix.roles.find((item) => item.id === roleId);
+    if (!role) return;
+    const nextPermissions = granted
+      ? [...role.permissions, key]
+      : role.permissions.filter((item) => item !== key);
+    const previous = permissionMatrix;
+    setMatrixSaving(true);
+    setPermissionMatrix((current) => ({
+      ...current,
+      roles: current.roles.map((item) => item.id === roleId
+        ? { ...item, permissions: granted ? [...new Set([...item.permissions, key])] : item.permissions.filter((value) => value !== key) }
+        : item),
+    }));
+    try {
+      const next = await replaceAdminRolePermissions(roleId, nextPermissions);
+      setPermissionMatrix(next);
+      toast.success(t('module.adminMatrixSaved'), label(role.name));
+    } catch (err) {
+      setPermissionMatrix(previous);
+      toast.error(t('module.adminMatrixSaveFailed'), humanError(err, t('common.genericError'), locale));
+    } finally {
+      setMatrixSaving(false);
+    }
+  };
+
+  const openPassword = (user: AdminUser) => {
+    setPasswordUser(user);
+    setAdminNewPassword('');
+    setPasswordError(null);
+  };
+
+  const submitPassword = async () => {
+    if (!passwordUser) return;
+    if (adminNewPassword.length < 10 || !/\p{L}/u.test(adminNewPassword) || !/\d/.test(adminNewPassword)) {
+      setPasswordError(t('module.adminPasswordHint'));
+      return;
+    }
+    setPasswordSaving(true);
+    setPasswordError(null);
+    try {
+      await setAdminUserPassword(passwordUser.id, adminNewPassword);
+      toast.success(t('module.adminPasswordSaved'), passwordUser.username);
+      setPasswordUser(null);
+      setAdminNewPassword('');
+    } catch (err) {
+      setPasswordError(humanError(err, t('module.adminPasswordSaveFailed'), locale));
+    } finally {
+      setPasswordSaving(false);
     }
   };
 
@@ -297,6 +358,7 @@ export default function AdministrationPage() {
                             <div className="flex shrink-0 flex-wrap gap-2">
                               {canManageRoles && <Button variant="ghost" size="sm" onClick={() => editingUserId === user.id ? setEditingUserId(null) : beginRoleEdit(user)}><Edit3 className="h-3.5 w-3.5" aria-hidden="true" />{editingUserId === user.id ? t('common.cancel') : t('module.adminEditRoles')}</Button>}
                               {canManageRoles && <Button variant="ghost" size="sm" onClick={() => editingPermissionsFor === user.id ? setEditingPermissionsFor(null) : beginPermissionEdit(user)}><KeyRound className="h-3.5 w-3.5" aria-hidden="true" />{t('module.adminEditPermissions')}</Button>}
+                              <Button variant="ghost" size="sm" onClick={() => openPassword(user)}><KeyRound className="h-3.5 w-3.5" aria-hidden="true" />{t('module.adminChangePassword')}</Button>
                               <Button variant={user.is_active ? 'secondary' : 'primary'} size="sm" loading={updatingStatusFor === user.id} onClick={() => void toggleUserStatus(user)}>{user.is_active ? t('module.adminDeactivate') : t('module.adminActivate')}</Button>
                             </div>
                           </div>
@@ -424,14 +486,14 @@ export default function AdministrationPage() {
                               <th scope="row" className="px-3 py-1.5 text-start font-normal text-ink" title={key}>{permissionText(key)}</th>
                               {permissionMatrix.roles.map((role) => (
                                 <td key={role.id} className="px-2 py-1.5 text-center">
-                                  {role.permissions.includes(key) ? (
-                                    <>
-                                      <Check className="mx-auto h-3.5 w-3.5 text-brand" aria-hidden="true" />
-                                      <span className="sr-only">{t('module.adminMatrixGranted')}</span>
-                                    </>
-                                  ) : (
-                                    <span className="text-ink-faint" aria-hidden="true">—</span>
-                                  )}
+                                  <Checkbox
+                                    checked={role.permissions.includes(key)}
+                                    disabled={matrixSaving}
+                                    onChange={(event) => void toggleMatrixPermission(role.id, key, event.target.checked)}
+                                    aria-label={`${label(role.name)} — ${permissionText(key)}`}
+                                    title={role.permissions.includes(key) ? t('module.adminMatrixGranted') : t('module.adminMatrixNotGranted')}
+                                    className="mx-auto"
+                                  />
                                 </td>
                               ))}
                             </tr>
@@ -490,6 +552,40 @@ export default function AdministrationPage() {
             </div>
           )}
           {createError && <p role="alert" className="text-sm text-danger">{createError}</p>}
+          <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+        </form>
+      </Modal>
+      <Modal
+        open={passwordUser !== null}
+        onClose={() => { if (!passwordSaving) setPasswordUser(null); }}
+        title={t('module.adminChangePasswordTitle')}
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setPasswordUser(null)} disabled={passwordSaving}>{t('common.cancel')}</Button>
+            <Button variant="primary" size="sm" loading={passwordSaving} onClick={() => void submitPassword()}>{t('common.save')}</Button>
+          </>
+        }
+      >
+        <form className="space-y-3" autoComplete="off" onSubmit={(event) => { event.preventDefault(); void submitPassword(); }}>
+          <p className="text-sm text-ink-muted">
+            {t('module.adminChangePasswordDesc')} <bdi className="font-medium text-ink">@{passwordUser?.username}</bdi>
+          </p>
+          <Field label={t('module.adminNewPassword')} hint={t('module.adminPasswordHint')}>
+            <div className="flex gap-2">
+              <Input
+                type="text"
+                value={adminNewPassword}
+                onChange={(event) => setAdminNewPassword(event.target.value)}
+                aria-label={t('module.adminNewPassword')}
+                dir="ltr"
+                autoComplete="new-password"
+                maxLength={128}
+                className="flex-1"
+              />
+              <Button type="button" variant="secondary" size="sm" onClick={() => setAdminNewPassword(generatePassword())}><Wand2 className="h-3.5 w-3.5" aria-hidden="true" />{t('module.adminGeneratePassword')}</Button>
+            </div>
+          </Field>
+          {passwordError && <p role="alert" className="text-sm text-danger">{passwordError}</p>}
           <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
         </form>
       </Modal>

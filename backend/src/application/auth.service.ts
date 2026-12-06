@@ -63,7 +63,7 @@ export class AuthService {
           AND created_at > now() - ($2::int * interval '1 minute')
           AND created_at > COALESCE(
                 (SELECT max(created_at) FROM audit_events
-                  WHERE user_id = $1 AND action_type IN ('AUTH_LOGIN_SUCCESS', 'AUTH_PASSWORD_RESET')),
+                  WHERE user_id = $1 AND action_type IN ('AUTH_LOGIN_SUCCESS', 'AUTH_PASSWORD_RESET', 'AUTH_PASSWORD_CHANGED')),
                 '-infinity'::timestamptz)`,
       [userId, LOGIN_LOCKOUT_MINUTES],
     );
@@ -286,6 +286,81 @@ export class AuthService {
       entityId: user.id,
     }).catch(() => undefined);
     return { accessToken: newAccessToken, refreshToken: newRefreshToken };
+  }
+
+  /**
+   * Change the signed-in user's own password after checking the current one.
+   * The caller keeps the session it used; every other session for the user is
+   * revoked so a stolen refresh token cannot outlive the password change.
+   */
+  async changeOwnPassword(
+    userId: string,
+    tenantId: string,
+    currentPassword: string,
+    newPassword: string,
+    currentSessionId?: string,
+  ): Promise<void> {
+    const user = await this.users.findByIdInTenant(userId, tenantId);
+    if (!user || !user.is_active) throw new Error('USER_NOT_FOUND');
+    const valid = await this.hasher.verify(currentPassword, user.password_hash);
+    if (!valid) throw new Error('INVALID_CURRENT_PASSWORD');
+    validatePassword(newPassword, user.username);
+    if (await this.hasher.verify(newPassword, user.password_hash)) throw new Error('PASSWORD_UNCHANGED');
+
+    const passwordHash = await this.hasher.hash(newPassword);
+    await this.db.queryAsTenant(tenantId,
+      `UPDATE users SET password_hash = $3, updated_at = now()
+       WHERE id = $1 AND tenant_id = $2`,
+      [user.id, tenantId, passwordHash],
+    );
+    if (currentSessionId) {
+      await this.db.queryAsTenant(tenantId,
+        `UPDATE auth_sessions SET revoked_at = now()
+         WHERE user_id = $1 AND tenant_id = $2 AND revoked_at IS NULL AND id <> $3`,
+        [user.id, tenantId, currentSessionId],
+      );
+    } else {
+      await this.db.queryAsTenant(tenantId,
+        `UPDATE auth_sessions SET revoked_at = now()
+         WHERE user_id = $1 AND tenant_id = $2 AND revoked_at IS NULL`,
+        [user.id, tenantId],
+      );
+    }
+    await this.audit.log({
+      tenant_id: tenantId,
+      userId: user.id,
+      action: AUDIT_EVENTS.AUTH_PASSWORD_CHANGED,
+      entity: 'auth',
+      entityId: user.id,
+      metadata: { username: user.username, self_service: true },
+    }).catch(() => undefined);
+  }
+
+  /** Administrator password reset; every session of the target user is revoked. */
+  async setPasswordByAdmin(userId: string, tenantId: string, newPassword: string): Promise<void> {
+    const user = await this.users.findByIdInTenant(userId, tenantId);
+    if (!user) throw new Error('USER_NOT_FOUND');
+    validatePassword(newPassword, user.username);
+
+    const passwordHash = await this.hasher.hash(newPassword);
+    await this.db.queryAsTenant(tenantId,
+      `UPDATE users SET password_hash = $3, updated_at = now()
+       WHERE id = $1 AND tenant_id = $2`,
+      [user.id, tenantId, passwordHash],
+    );
+    await this.db.queryAsTenant(tenantId,
+      `UPDATE auth_sessions SET revoked_at = now()
+       WHERE user_id = $1 AND tenant_id = $2 AND revoked_at IS NULL`,
+      [user.id, tenantId],
+    );
+    await this.audit.log({
+      tenant_id: tenantId,
+      userId: user.id,
+      action: AUDIT_EVENTS.AUTH_PASSWORD_RESET,
+      entity: 'auth',
+      entityId: user.id,
+      metadata: { username: user.username, by: 'admin' },
+    }).catch(() => undefined);
   }
 
   /**

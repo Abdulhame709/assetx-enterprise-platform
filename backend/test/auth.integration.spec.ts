@@ -84,6 +84,28 @@ describe('AuthService — integration (real PostgreSQL)', () => {
     await expect(h.auth.refresh(login.refreshToken)).rejects.toThrow('SESSION_REVOKED');
   });
 
+  it('changeOwnPassword — verifies the current password and rejects the same password', async () => {
+    const created = await h.auth.register({ tenantId: h.tenantA, username: 'pw_self', password: 'StrongPass123' });
+    await expect(
+      h.auth.changeOwnPassword(created.user.id, h.tenantA, 'WrongPass123', 'NewStrongPass456'),
+    ).rejects.toThrow('INVALID_CURRENT_PASSWORD');
+    await expect(
+      h.auth.changeOwnPassword(created.user.id, h.tenantA, 'StrongPass123', 'StrongPass123'),
+    ).rejects.toThrow('PASSWORD_UNCHANGED');
+
+    await h.auth.changeOwnPassword(created.user.id, h.tenantA, 'StrongPass123', 'NewStrongPass456');
+    await expect(h.auth.login({ username: 'pw_self', password: 'StrongPass123' })).rejects.toThrow('INVALID_CREDENTIALS');
+    await expect(h.auth.login({ username: 'pw_self', password: 'NewStrongPass456' })).resolves.toBeDefined();
+  });
+
+  it('setPasswordByAdmin — updates the target password and enforces the policy', async () => {
+    const created = await h.auth.register({ tenantId: h.tenantA, username: 'pw_admin', password: 'StrongPass123' });
+    await expect(h.auth.setPasswordByAdmin(created.user.id, h.tenantA, 'short')).rejects.toThrow('PASSWORD_TOO_WEAK');
+    await h.auth.setPasswordByAdmin(created.user.id, h.tenantA, 'AdminSetPass456');
+    await expect(h.auth.login({ username: 'pw_admin', password: 'StrongPass123' })).rejects.toThrow('INVALID_CREDENTIALS');
+    await expect(h.auth.login({ username: 'pw_admin', password: 'AdminSetPass456' })).resolves.toBeDefined();
+  });
+
   it('completePasswordReset — requires a valid one-time token', async () => {
     await expect(
       h.auth.completePasswordReset('not-a-valid-reset-token', 'NewStrongPass456'),

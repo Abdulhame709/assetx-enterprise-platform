@@ -435,15 +435,15 @@ function WorkspaceKpi({ label, value, meta, icon: Icon, tone, compact = false }:
   );
 }
 
-/** Direct numeric control for the print layout (the preview borders are the primary editor). */
-function NumberControl({ label, value, min, max, unit, disabled, hint, onChange }: {
+/** Compact numeric field that sits beside the page orientation (same height as its buttons). */
+function InlineNumberField({ label, value, min, max, unit, disabled, title, onChange }: {
   label: string;
   value: number;
   min: number;
   max: number;
   unit?: string;
   disabled?: boolean;
-  hint?: string;
+  title?: string;
   onChange: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
@@ -458,34 +458,31 @@ function NumberControl({ label, value, min, max, unit, disabled, hint, onChange 
     if (next !== value) onChange(next);
   };
   return (
-    <div className="rounded-xl border border-line bg-surface p-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-ink">{label}</p>
-        <span className="rounded-full border border-brand/25 bg-brand-soft px-2 py-0.5 text-[10px] font-semibold tabular-nums text-brand">{min}–{max}{unit ? ` ${unit}` : ''}</span>
-      </div>
-      <div className="mt-2 flex items-center gap-2">
-        <input
-          type="number"
-          min={min}
-          max={max}
-          step={1}
-          value={shown}
-          disabled={disabled}
-          dir="ltr"
-          aria-label={label}
-          onChange={(event) => setDraft(event.target.value)}
-          onFocus={() => { setEditing(true); setDraft(String(value)); }}
-          onBlur={() => { setEditing(false); commit(); }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') { event.preventDefault(); commit(); event.currentTarget.blur(); }
-            if (event.key === 'Escape') { setDraft(String(value)); setEditing(false); event.currentTarget.blur(); }
-          }}
-          className="h-9 w-24 rounded-lg border border-line bg-surface px-2 text-sm font-semibold text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60"
-        />
-        {unit && <span className="text-xs font-medium text-ink-muted">{unit}</span>}
-      </div>
-      {hint && <p className="mt-1 text-[10px] text-ink-faint">{hint}</p>}
-    </div>
+    <label
+      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 text-xs text-ink-muted"
+      title={title}
+    >
+      <span className="whitespace-nowrap text-[10px] font-semibold">{label}</span>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        value={shown}
+        disabled={disabled}
+        dir="ltr"
+        aria-label={label}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={() => { setEditing(true); setDraft(String(value)); }}
+        onBlur={() => { setEditing(false); commit(); }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') { event.preventDefault(); commit(); event.currentTarget.blur(); }
+          if (event.key === 'Escape') { setDraft(String(value)); setEditing(false); event.currentTarget.blur(); }
+        }}
+        className="h-6 w-9 rounded border border-line bg-surface px-1 text-center text-xs font-semibold text-ink tabular-nums focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60"
+      />
+      {unit && <span className="text-[10px] font-medium">{unit}</span>}
+    </label>
   );
 }
 
@@ -703,6 +700,21 @@ function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutCh
     setDraggingRow(false);
   };
 
+  /** Same handle is offered on the header and group bands so every visible row can be resized. */
+  const rowHandle = canResize ? (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={t('module.reportsLiveRowDrag')}
+      title={t('module.reportsLiveRowDrag')}
+      className={cn('absolute inset-x-0 -bottom-1 z-10 h-2 cursor-row-resize touch-none transition-colors', draggingRow ? 'bg-brand/35' : 'hover:bg-brand/25')}
+      onPointerDown={startRowDrag}
+      onPointerMove={moveRowDrag}
+      onPointerUp={endRowDrag}
+      onPointerCancel={endRowDrag}
+    />
+  ) : null;
+
   if (rows.length === 0) return <p className="rounded-lg bg-surface-muted/50 px-3 py-4 text-sm text-ink-muted">{t('rc.empty')}</p>;
   return (
     <>
@@ -721,10 +733,11 @@ function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutCh
             ))}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-surface-muted text-ink-muted shadow-[inset_0_-1px_0_rgb(0_0_0/0.1)]">
-            <tr>
+            <tr style={{ height: rowHeightPx }}>
               {data.columns.map((column, index) => (
                 <th key={column.key} scope="col" className={cn('relative whitespace-nowrap px-3 py-2 font-semibold', numericColumns.has(column.key) ? 'text-end' : 'text-start')} title={column.label}>
                   {column.label}
+                  {rowHandle}
                   {canResize && index < data.columns.length - 1 && (
                     <button
                       type="button"
@@ -747,8 +760,9 @@ function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutCh
           <tbody>
             {rows.map((row, index) => isBandRow(row) ? (
               <tr key={index} className={row.__level === 0 ? 'bg-brand/10' : 'bg-surface-muted/60'}>
-                <td colSpan={Math.max(data.columns.length, 1)} className="py-1.5 pe-3 font-semibold text-ink" style={{ height: rowHeightPx, paddingInlineStart: `${0.75 + row.__level * 1.25}rem` }}>
+                <td colSpan={Math.max(data.columns.length, 1)} className="relative py-1.5 pe-3 font-semibold text-ink" style={{ height: rowHeightPx, paddingInlineStart: `${0.75 + row.__level * 1.25}rem` }}>
                   {row.__group === '' ? '-' : row.__group} <span className="font-normal text-ink-muted">({row.__count})</span>
+                  {rowHandle}
                 </td>
               </tr>
             ) : (
@@ -760,19 +774,7 @@ function PreviewTable({ data, orientation, layout, density, rowQuery, onLayoutCh
                     numeric={numericColumns.has(column.key)}
                     rowHeight={rowHeightPx}
                     compact={compact}
-                    handle={canResize ? (
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-label={t('module.reportsLiveRowDrag')}
-                        title={t('module.reportsLiveRowDrag')}
-                        className={cn('absolute inset-x-0 -bottom-1 z-10 h-2 cursor-row-resize touch-none transition-colors', draggingRow ? 'bg-brand/35' : 'hover:bg-brand/25')}
-                        onPointerDown={startRowDrag}
-                        onPointerMove={moveRowDrag}
-                        onPointerUp={endRowDrag}
-                        onPointerCancel={endRowDrag}
-                      />
-                    ) : undefined}
+                    handle={rowHandle ?? undefined}
                   />
                 ))}
               </tr>
@@ -1210,7 +1212,6 @@ export default function ReportsPage() {
   const [previewDensity, setPreviewDensity] = useState<'comfortable' | 'compact'>('comfortable');
   const [previewQuery, setPreviewQuery] = useState('');
   const [columnQuery, setColumnQuery] = useState('');
-  const [layoutColumnQuery, setLayoutColumnQuery] = useState('');
   const [favorites, setFavorites] = useState<AnyReportResource[]>([]);
   const [favoritesReady, setFavoritesReady] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
@@ -1234,9 +1235,6 @@ export default function ReportsPage() {
   /** The live layout being edited inside this screen, before it is saved. */
   const [layout, setLayout] = useState<ReportLayout>(DEFAULT_LAYOUT);
   const [layoutSaving, setLayoutSaving] = useState(false);
-  const [draggingDivider, setDraggingDivider] = useState<number | null>(null);
-  const widthBarRef = useRef<HTMLDivElement>(null);
-  const widthDragRef = useRef<{ index: number; startX: number; left: number; right: number } | null>(null);
   const [locations, setLocations] = useState<SelectOption[]>([]);
   const [categories, setCategories] = useState<SelectOption[]>([]);
   const [statuses, setStatuses] = useState<SelectOption[]>([]);
@@ -1438,67 +1436,6 @@ export default function ReportsPage() {
       : selectedColumns.map((column) => ({ key: column.key, label: column.label }))),
     [preview, selectedColumns],
   );
-  const layoutPercents = useMemo(
-    () => computeLayoutPercents(layoutColumns.map((column) => column.key), layout.widths),
-    [layoutColumns, layout.widths],
-  );
-  const visibleLayoutColumns = useMemo(() => {
-    const query = layoutColumnQuery.trim().toLocaleLowerCase();
-    if (!query) return layoutColumns;
-    return layoutColumns.filter((column) => column.label.toLocaleLowerCase().includes(query));
-  }, [layoutColumns, layoutColumnQuery]);
-
-  const setColumnWidth = (key: string, text: string) => {
-    const digits = text.replace(/[^0-9]/g, '').slice(0, 2);
-    setLayout((current) => {
-      const widths = { ...current.widths };
-      if (digits === '') delete widths[key];
-      else widths[key] = Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, Number(digits)));
-      return { ...current, widths };
-    });
-  };
-
-  const startWidthDrag = (index: number, event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (!canEditDesigner || index < 0 || index >= layoutColumns.length - 1) return;
-    const bar = widthBarRef.current;
-    if (!bar) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    widthDragRef.current = {
-      index, startX: event.clientX, left: layoutPercents[index] ?? 0, right: layoutPercents[index + 1] ?? 0,
-    };
-    setDraggingDivider(index);
-  };
-
-  /** Dragging a divider widens one column and narrows its neighbour, keeping their total. */
-  const moveWidthDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const drag = widthDragRef.current;
-    const bar = widthBarRef.current;
-    if (!drag || !bar) return;
-    const box = bar.getBoundingClientRect();
-    if (box.width <= 0) return;
-    const direction = locale === 'ar' ? -1 : 1;
-    const delta = ((event.clientX - drag.startX) / box.width) * 100 * direction;
-    const total = drag.left + drag.right;
-    const keys = layoutColumns.map((column) => column.key);
-    const leftKey = keys[drag.index];
-    const rightKey = keys[drag.index + 1];
-    if (!leftKey || !rightKey) return;
-    let left = Math.min(Math.max(drag.left + delta, MIN_COLUMN_WIDTH), total - MIN_COLUMN_WIDTH);
-    if (left > MAX_COLUMN_WIDTH) left = MAX_COLUMN_WIDTH;
-    if (total - left > MAX_COLUMN_WIDTH) left = total - MAX_COLUMN_WIDTH;
-    const widthLeft = Math.round(left * 10) / 10;
-    const widthRight = Math.round((total - widthLeft) * 10) / 10;
-    setLayout((current) => ({ ...current, widths: { ...current.widths, [leftKey]: widthLeft, [rightKey]: widthRight } }));
-  };
-
-  const endWidthDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    widthDragRef.current = null;
-    setDraggingDivider(null);
-  };
-
   /** Persist the live layout for everyone in this tenant (not just this browser). */
   const saveServerLayout = async () => {
     if (!designerResource || !canEditDesigner || !designer) return;
@@ -2419,12 +2356,14 @@ export default function ReportsPage() {
                           <div className="flex flex-wrap gap-1.5">
                             {filterChips.length === 0 ? <span className="text-[11px] text-ink-faint">{t('module.reportsHeaderAllData')}</span> : filterChips.map((chip) => <span key={chip} className="rounded-full border border-line bg-surface-muted/50 px-2 py-0.5 text-[10px] text-ink-muted">{chip}</span>)}
                           </div>
-                          <Button variant="ghost" size="sm" onClick={() => void viewReport()} loading={preview.status === 'loading'}>
-                            <RefreshCw className="h-4 w-4" aria-hidden="true" /> {t('module.reportsPreviewRefresh')}
-                          </Button>
-                          <Button variant="secondary" size="sm" onClick={() => void printServerPdf()} disabled={!selectedResource}>
-                            <Printer className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportPrint')}
-                          </Button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button variant="secondary" size="sm" onClick={() => void viewReport(false)} loading={preview.status === 'loading'}>
+                              <Eye className="h-4 w-4" aria-hidden="true" /> {t('module.reportsApplyPreview')}
+                            </Button>
+                            <Button variant="secondary" size="sm" onClick={() => void printServerPdf()} disabled={!selectedResource}>
+                              <Printer className="h-4 w-4" aria-hidden="true" /> {t('module.reportsExportPrint')}
+                            </Button>
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-muted/30 p-2">
                           <div className="relative min-w-[12rem] flex-1">
@@ -2532,147 +2471,48 @@ export default function ReportsPage() {
                                   <div className="space-y-3">
                                     <div>
                                       <p className="mb-2 text-xs font-semibold text-ink">{t('module.reportsOrientation')}</p>
-                                      <SegmentedControl
-                                        ariaLabel={t('module.reportsOrientation')}
-                                        value={orientation}
-                                        onChange={setOrientation}
-                                        options={REPORT_ORIENTATIONS.map((item) => ({ value: item, label: t(`module.reportsOrientation.${item}`) }))}
-                                      />
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <SegmentedControl
+                                          ariaLabel={t('module.reportsOrientation')}
+                                          value={orientation}
+                                          onChange={setOrientation}
+                                          options={REPORT_ORIENTATIONS.map((item) => ({ value: item, label: t(`module.reportsOrientation.${item}`) }))}
+                                        />
+                                        <InlineNumberField
+                                          label={t('module.reportsLiveFontSizeShort')}
+                                          value={layout.fontSize}
+                                          min={MIN_FONT_SIZE}
+                                          max={MAX_FONT_SIZE}
+                                          unit="pt"
+                                          disabled={!canEditDesigner}
+                                          title={`${t('module.reportsLiveFontSize')} — ${t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}`}
+                                          onChange={(value) => setLayout((current) => ({ ...current, fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) }))}
+                                        />
+                                      </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1">
-                                      <NumberControl
-                                        label={t('module.reportsLiveRowHeight')}
-                                        value={layout.rowHeight}
-                                        min={MIN_ROW_HEIGHT_POINTS}
-                                        max={MAX_ROW_HEIGHT_POINTS}
-                                        unit="pt"
-                                        disabled={!canEditDesigner}
-                                        hint={t('module.reportsLiveRowHeightHint').replace('{min}', String(MIN_ROW_HEIGHT_POINTS)).replace('{max}', String(MAX_ROW_HEIGHT_POINTS))}
-                                        onChange={(value) => setLayout((current) => ({ ...current, rowHeight: Math.min(MAX_ROW_HEIGHT_POINTS, Math.max(MIN_ROW_HEIGHT_POINTS, Math.round(value))) }))}
-                                      />
-                                      <NumberControl
-                                        label={t('module.reportsLiveFontSize')}
-                                        value={layout.fontSize}
-                                        min={MIN_FONT_SIZE}
-                                        max={MAX_FONT_SIZE}
-                                        unit="pt"
-                                        disabled={!canEditDesigner}
-                                        hint={t('module.reportsLiveFontSizeHint').replace('{min}', String(MIN_FONT_SIZE)).replace('{max}', String(MAX_FONT_SIZE))}
-                                        onChange={(value) => setLayout((current) => ({ ...current, fontSize: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) }))}
-                                      />
-                                    </div>
-
-                                    <div>
+                                    <div className="rounded-xl border border-line bg-surface-muted/25 p-3">
                                       <div className="flex flex-wrap items-center justify-between gap-2">
                                         <p className="text-xs font-semibold text-ink">{t('module.reportsLiveWidths')}</p>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          <span className="text-[11px] text-ink-muted">{t('module.reportsLiveWidthsHint')}</span>
-                                          {canEditDesigner && (
-                                            <>
-                                              <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>{t('module.reportsLiveWidthReset')}</Button>
-                                              <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                disabled={layoutColumns.length === 0}
-                                                onClick={() => setLayout((current) => ({
-                                                  ...current,
-                                                  widths: Object.fromEntries(layoutColumns.map((column) => [column.key, Math.round((100 / layoutColumns.length) * 10) / 10])),
-                                                }))}
-                                              >
-                                                {t('module.reportsLiveWidthEqual')}
-                                              </Button>
-                                              <Button variant="ghost" size="sm" onClick={() => setLayout(DEFAULT_LAYOUT)}>{t('module.reportsLiveResetAll')}</Button>
-                                            </>
-                                          )}
-                                        </div>
+                                        {canEditDesigner && (
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <Button variant="ghost" size="sm" onClick={() => setLayout((current) => ({ ...current, widths: {} }))}>{t('module.reportsLiveWidthReset')}</Button>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              disabled={layoutColumns.length === 0}
+                                              onClick={() => setLayout((current) => ({
+                                                ...current,
+                                                widths: Object.fromEntries(layoutColumns.map((column) => [column.key, Math.round((100 / layoutColumns.length) * 10) / 10])),
+                                              }))}
+                                            >
+                                              {t('module.reportsLiveWidthEqual')}
+                                            </Button>
+                                            <Button variant="ghost" size="sm" onClick={() => setLayout(DEFAULT_LAYOUT)}>{t('module.reportsLiveResetAll')}</Button>
+                                          </div>
+                                        )}
                                       </div>
-                                      {layoutColumns.length === 0 ? (
-                                        <p className="mt-2 rounded-lg border border-dashed border-line bg-surface px-3 py-3 text-center text-xs text-ink-muted">{t('module.reportsNoColumns')}</p>
-                                      ) : (
-                                        <>
-                                          <div className="relative mt-2">
-                                            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
-                                            <input
-                                              value={layoutColumnQuery}
-                                              onChange={(event) => setLayoutColumnQuery(event.target.value)}
-                                              placeholder={t('module.reportsColumnSearch')}
-                                              aria-label={t('module.reportsColumnSearch')}
-                                              className="h-8 w-full rounded-lg border border-line bg-surface ps-8 pe-8 text-xs text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-                                            />
-                                            {layoutColumnQuery && (
-                                              <button type="button" onClick={() => setLayoutColumnQuery('')} aria-label={t('common.close')} className="absolute end-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-ink-faint hover:bg-surface-muted hover:text-ink">
-                                                <X className="h-3 w-3" aria-hidden="true" />
-                                              </button>
-                                            )}
-                                          </div>
-                                          <div ref={widthBarRef} className="mt-2 flex h-10 w-full select-none overflow-hidden rounded-lg border border-line bg-surface">
-                                            {layoutColumns.map((column, index) => (
-                                              <div key={column.key} className="relative flex min-w-0 items-center justify-center border-e border-line last:border-e-0" style={{ width: `${layoutPercents[index] ?? 0}%` }}>
-                                                <span className="truncate px-1 text-[10px] font-medium text-ink-muted" title={column.label}>{column.label}</span>
-                                                {index < layoutColumns.length - 1 && canEditDesigner && (
-                                                  <button
-                                                    type="button"
-                                                    role="separator"
-                                                    aria-orientation="vertical"
-                                                    aria-label={`${column.label} — ${t('module.reportsLiveWidths')}`}
-                                                    className={`absolute top-0 z-10 h-full w-3 cursor-col-resize transition-colors hover:bg-brand/30 ${draggingDivider === index ? 'bg-brand/40' : ''}`}
-                                                    style={{ insetInlineEnd: -6, touchAction: 'none' }}
-                                                    onPointerDown={(event) => startWidthDrag(index, event)}
-                                                    onPointerMove={moveWidthDrag}
-                                                    onPointerUp={endWidthDrag}
-                                                    onPointerCancel={endWidthDrag}
-                                                  />
-                                                )}
-                                              </div>
-                                            ))}
-                                          </div>
-                                          <div className="mt-2 space-y-1.5">
-                                            {visibleLayoutColumns.length === 0 && (
-                                              <p className="rounded-lg border border-dashed border-line px-3 py-3 text-center text-xs text-ink-muted">{t('module.reportsColumnSearchEmpty')}</p>
-                                            )}
-                                            {visibleLayoutColumns.map((column) => {
-                                              const explicitWidth = layout.widths[column.key];
-                                              const fallbackWidth = Math.round(100 / layoutColumns.length);
-                                              return (
-                                                <div key={column.key} className="grid grid-cols-[minmax(4.5rem,7.5rem)_minmax(0,1fr)_3.75rem] items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
-                                                  <span className="truncate text-xs text-ink" title={column.label}>{column.label}</span>
-                                                  <input
-                                                    type="range"
-                                                    min={MIN_COLUMN_WIDTH}
-                                                    max={MAX_COLUMN_WIDTH}
-                                                    step={1}
-                                                    value={explicitWidth ?? fallbackWidth}
-                                                    disabled={!canEditDesigner}
-                                                    aria-label={column.label}
-                                                    onChange={(event) => setColumnWidth(column.key, event.target.value)}
-                                                    className="h-1.5 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-                                                    style={{ accentColor: 'rgb(var(--ax-primary))' }}
-                                                  />
-                                                  <button
-                                                    type="button"
-                                                    disabled={!canEditDesigner || explicitWidth === undefined}
-                                                    onClick={() => setLayout((current) => {
-                                                      const widths = { ...current.widths };
-                                                      delete widths[column.key];
-                                                      return { ...current, widths };
-                                                    })}
-                                                    title={explicitWidth === undefined ? t('module.reportsLiveWidthAuto') : t('module.reportsLiveWidthReset')}
-                                                    className={cn(
-                                                      'rounded-full border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums transition-colors',
-                                                      explicitWidth === undefined
-                                                        ? 'border-line bg-surface-muted text-ink-faint'
-                                                        : 'border-brand/25 bg-brand-soft text-brand hover:bg-brand/15',
-                                                    )}
-                                                  >
-                                                    {explicitWidth === undefined ? t('module.reportsLiveWidthAuto') : `${explicitWidth}%`}
-                                                  </button>
-                                                </div>
-                                              );
-                                            })}
-                                          </div>
-                                        </>
-                                      )}
+                                      <p className="mt-1 text-[11px] leading-5 text-ink-muted">{t('module.reportsLiveWidthsHint')}</p>
                                     </div>
                                   </div>
 

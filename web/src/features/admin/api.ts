@@ -78,8 +78,7 @@ export async function listAdminRoles(): Promise<AdminRole[]> {
   return asArray(raw).map(mapRole).filter((role) => role.id !== '');
 }
 
-export async function listAdminPermissions(): Promise<AdminPermissionMatrix> {
-  const raw = await http.get<unknown>('/users/admin/permissions');
+function mapMatrix(raw: unknown): AdminPermissionMatrix {
   const value = (raw ?? {}) as Record<string, unknown>;
   const permissions = Array.isArray(value.permissions) ? value.permissions.map(String).filter(Boolean) : [];
   const roles = Array.isArray(value.roles)
@@ -93,6 +92,15 @@ export async function listAdminPermissions(): Promise<AdminPermissionMatrix> {
     }).filter((role) => role.id !== '')
     : [];
   return { permissions, roles };
+}
+
+export async function listAdminPermissions(): Promise<AdminPermissionMatrix> {
+  return mapMatrix(await http.get<unknown>('/users/admin/permissions'));
+}
+
+/** Grant/revoke a role's permissions from the matrix; returns the refreshed matrix. */
+export async function replaceAdminRolePermissions(roleId: string, permissions: string[]): Promise<AdminPermissionMatrix> {
+  return mapMatrix(await http.patch<unknown>(`/users/admin/roles/${roleId}/permissions`, { permissions }));
 }
 
 export interface NewAdminUser {
@@ -135,4 +143,15 @@ export async function replaceAdminUserRoles(id: string, roleIds: string[]): Prom
 export async function replaceAdminUserPermissions(id: string, permissions: string[]): Promise<AdminUser[]> {
   const raw = await http.patch<unknown>(`/users/admin/users/${id}/permissions`, { permissions });
   return asArray(raw).map(mapUser).filter((user) => user.id !== '');
+}
+
+export async function setAdminUserPassword(id: string, newPassword: string): Promise<void> {
+  await http.patch<unknown>(`/users/admin/users/${id}/password`, { new_password: newPassword });
+}
+
+export async function changeOwnPassword(currentPassword: string, newPassword: string): Promise<void> {
+  await http.patch<unknown>('/users/password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
 }

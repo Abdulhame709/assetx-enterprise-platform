@@ -93,6 +93,26 @@ describe('User extra permissions — integration', () => {
     expect(employee?.permissions).not.toContain('asset.create');
   });
 
+  it('updates a role from the permission matrix and affects its users', async () => {
+    const withDb = new UsersService(h.repo, h.auth, h.db);
+    const matrix = await withDb.listTenantPermissionMatrix(h.tenantA);
+    const employee = matrix.roles.find((role) => role.name === 'Employee');
+    expect(employee).toBeDefined();
+    const beforeVersion = await getPermissionVersion(h.db, h.tenantA);
+    const nextKeys = [...employee!.permissions, 'asset.create'];
+
+    const updated = await withDb.replaceTenantRolePermissions(employee!.id, h.tenantA, nextKeys);
+    expect(updated.roles.find((role) => role.id === employee!.id)?.permissions).toContain('asset.create');
+    expect(updated.roles.find((role) => role.name === 'Administrator')?.permissions).toContain('admin.role');
+    expect(await getPermissionVersion(h.db, h.tenantA)).toBe(beforeVersion + 1);
+    expect(await h.repo.findPermissionKeys(targetId)).toContain('asset.create');
+
+    await expect(
+      withDb.replaceTenantRolePermissions(employee!.id, h.tenantA, ['not.a.permission']),
+    ).rejects.toThrow('PERMISSION_NOT_FOUND');
+    expect((await withDb.listTenantPermissionMatrix(h.tenantA)).roles.find((role) => role.id === employee!.id)?.permissions).toContain('asset.create');
+  });
+
   it('bumps the permission version so other sessions refresh', async () => {
     const withDb = new UsersService(h.repo, h.auth, h.db);
     const before = await getPermissionVersion(h.db, h.tenantA);

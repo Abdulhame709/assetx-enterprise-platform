@@ -92,3 +92,24 @@ export class ResetPasswordRequestDto {
   @MaxLength(128)
   newPassword!: string;
 }
+
+/** Body of PATCH /users/password — a signed-in user changes their own password. */
+export class ChangePasswordRequestDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  current_password!: string;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  new_password!: string;
+}
+
+/** Body of PATCH /users/admin/users/:id/password — an administrator resets a user's password. */
+export class SetUserPasswordRequestDto {
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  new_password!: string;
+}

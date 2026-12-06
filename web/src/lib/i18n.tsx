@@ -1262,7 +1262,7 @@ for (const locale of ['en', 'ar'] as Locale[]) {
 const REPORT_LAYOUT_TRANSLATIONS: Record<Locale, Record<string, string>> = {
   en: {
     'module.reportsLiveTitle': 'Live print layout',
-    'module.reportsLiveDesc': 'Drag the dividers or type a width, then tune row height and font size. The preview updates before you save.',
+    'module.reportsLiveDesc': 'Set the page orientation and font size, then drag column and row borders inside the Preview tab. Apply the preview before printing.',
     'module.reportsLivePreview': 'Load preview',
     'module.reportsLiveSave': 'Save for everyone',
     'module.reportsLiveReadOnly': 'Read only — you need the settings.update permission to save.',
@@ -1270,9 +1270,10 @@ const REPORT_LAYOUT_TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'module.reportsLiveRowHeight': 'Row height (pt)',
     'module.reportsLiveRowHeightHint': 'Printed row height between {min} and {max} points.',
     'module.reportsLiveFontSize': 'Font size (pt)',
+    'module.reportsLiveFontSizeShort': 'Font',
     'module.reportsLiveFontSizeHint': 'Table font between {min} and {max} points.',
     'module.reportsLiveWidths': 'Column widths',
-    'module.reportsLiveWidthsHint': 'Percent of the table; drag a slider or keep a column automatic.',
+    'module.reportsLiveWidthsHint': 'Drag the column borders in the Preview tab to resize columns, and the row borders to change row height — the header row and group rows are draggable too.',
     'module.reportsLiveWidthReset': 'Reset widths',
     'module.reportsLiveWidthAuto': 'auto',
     'module.reportsLiveSaved': 'Layout saved',
@@ -1282,10 +1283,11 @@ const REPORT_LAYOUT_TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'module.reportsLivePaperHint': 'An A4 sheet that follows the sliders above.',
     'module.reportsLivePaperEmpty': 'Load the report preview to see how this layout prints on paper.',
     'module.reportsLivePaperFootnote': 'The printed PDF and Excel files use exactly these widths, row height and font size.',
+    'module.reportsApplyPreview': 'Apply and preview',
   },
   ar: {
     'module.reportsLiveTitle': 'تخطيط الطباعة المباشر',
-    'module.reportsLiveDesc': 'اسحب الفواصل أو اكتب العرض، ثم اضبط ارتفاع الصف وحجم الخط. تتحدث المعاينة قبل الحفظ.',
+    'module.reportsLiveDesc': 'حدّد اتجاه الصفحة وحجم الخط، ثم اسحب حدود الأعمدة والصفوف داخل تبويب المعاينة. طبّق المعاينة قبل الطباعة.',
     'module.reportsLivePreview': 'تحميل المعاينة',
     'module.reportsLiveSave': 'حفظ للجميع',
     'module.reportsLiveReadOnly': 'للقراءة فقط — تحتاج صلاحية settings.update للحفظ.',
@@ -1293,9 +1295,10 @@ const REPORT_LAYOUT_TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'module.reportsLiveRowHeight': 'ارتفاع الصف (نقطة)',
     'module.reportsLiveRowHeightHint': 'ارتفاع الصف المطبوع بين {min} و{max} نقطة.',
     'module.reportsLiveFontSize': 'حجم الخط (نقطة)',
+    'module.reportsLiveFontSizeShort': 'الخط',
     'module.reportsLiveFontSizeHint': 'حجم خط الجدول بين {min} و{max} نقطة.',
     'module.reportsLiveWidths': 'عرض الأعمدة',
-    'module.reportsLiveWidthsHint': 'نسبة من عرض الجدول؛ اسحب المنزلق أو اترك العمود تلقائيًا.',
+    'module.reportsLiveWidthsHint': 'اسحب حدود الأعمدة في تبويب المعاينة لتغيير عرضها، واسحب حدود الصفوف لتغيير ارتفاعها — صف العناوين وصفوف التجميع قابلة للسحب أيضًا.',
     'module.reportsLiveWidthReset': 'إعادة ضبط العروض',
     'module.reportsLiveWidthAuto': 'تلقائي',
     'module.reportsLiveSaved': 'حُفظ التخطيط',
@@ -1305,11 +1308,62 @@ const REPORT_LAYOUT_TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'module.reportsLivePaperHint': 'ورقة A4 تتبع المنزلقات أعلاه.',
     'module.reportsLivePaperEmpty': 'حمّل معاينة التقرير لرؤية شكل هذا التخطيط على الورق.',
     'module.reportsLivePaperFootnote': 'ملفا PDF وExcel المطبوعان يستخدمان هذه العروض وارتفاع الصف وحجم الخط نفسها.',
+    'module.reportsApplyPreview': 'تطبيق ومعاينة',
   },
 };
 
 for (const locale of ['en', 'ar'] as Locale[]) {
   Object.assign(TRANSLATIONS[locale], REPORT_LAYOUT_TRANSLATIONS[locale]);
+}
+
+/** Passwords and the editable permission matrix (account menu + administration). */
+const SECURITY_TRANSLATIONS: Record<Locale, Record<string, string>> = {
+  en: {
+    'module.accountChangePassword': 'Change password',
+    'module.accountChangePasswordTitle': 'Change your password',
+    'module.accountChangePasswordDesc': 'Enter your current password, then choose a new one. Your other sessions will be signed out.',
+    'module.accountCurrentPassword': 'Current password',
+    'module.accountNewPassword': 'New password',
+    'module.accountConfirmPassword': 'Confirm new password',
+    'module.accountPasswordHint': 'At least 10 characters, with letters and numbers.',
+    'module.accountPasswordMismatch': 'The two new passwords do not match.',
+    'module.accountPasswordChanged': 'Your password was changed',
+    'module.accountPasswordChangeFailed': 'Could not change your password',
+    'module.adminChangePassword': 'Change password',
+    'module.adminChangePasswordTitle': 'Change user password',
+    'module.adminChangePasswordDesc': 'Set a new password for this user:',
+    'module.adminNewPassword': 'New password',
+    'module.adminPasswordSaved': 'Password updated',
+    'module.adminPasswordSaveFailed': 'Could not update the password',
+    'module.adminMatrixSaved': 'Permission matrix saved',
+    'module.adminMatrixSaveFailed': 'Could not save the permission',
+    'module.adminMatrixNotGranted': 'Not granted',
+  },
+  ar: {
+    'module.accountChangePassword': 'تغيير كلمة المرور',
+    'module.accountChangePasswordTitle': 'تغيير كلمة المرور',
+    'module.accountChangePasswordDesc': 'أدخل كلمة المرور الحالية ثم اختر كلمة مرور جديدة. سيتم تسجيل الخروج من جلساتك الأخرى.',
+    'module.accountCurrentPassword': 'كلمة المرور الحالية',
+    'module.accountNewPassword': 'كلمة المرور الجديدة',
+    'module.accountConfirmPassword': 'تأكيد كلمة المرور الجديدة',
+    'module.accountPasswordHint': '10 أحرف على الأقل، وتحتوي على حروف وأرقام.',
+    'module.accountPasswordMismatch': 'كلمتا المرور الجديدتان غير متطابقتين.',
+    'module.accountPasswordChanged': 'تم تغيير كلمة المرور',
+    'module.accountPasswordChangeFailed': 'تعذر تغيير كلمة المرور',
+    'module.adminChangePassword': 'تغيير كلمة المرور',
+    'module.adminChangePasswordTitle': 'تغيير كلمة مرور المستخدم',
+    'module.adminChangePasswordDesc': 'عيّن كلمة مرور جديدة لهذا المستخدم:',
+    'module.adminNewPassword': 'كلمة المرور الجديدة',
+    'module.adminPasswordSaved': 'تم تحديث كلمة المرور',
+    'module.adminPasswordSaveFailed': 'تعذر تحديث كلمة المرور',
+    'module.adminMatrixSaved': 'تم حفظ مصفوفة الصلاحيات',
+    'module.adminMatrixSaveFailed': 'تعذر حفظ الصلاحية',
+    'module.adminMatrixNotGranted': 'غير ممنوحة',
+  },
+};
+
+for (const locale of ['en', 'ar'] as Locale[]) {
+  Object.assign(TRANSLATIONS[locale], SECURITY_TRANSLATIONS[locale]);
 }
 
 /** Administration — per-user extra grants and the read-only role matrix. */
@@ -1325,7 +1379,7 @@ const ADMIN_PERMISSIONS_TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'module.adminPermissionsSaved': 'Extra permissions saved',
     'module.adminPermissionsSaveFailed': 'Could not save the extra permissions',
     'module.adminMatrixTitle': 'Permission matrix',
-    'module.adminMatrixDesc': 'What each role grants. Extra grants for one user are not shown here.',
+    'module.adminMatrixDesc': 'Check a box to grant a permission to a role; the change is saved immediately. Extra grants for one user are shown on that user.',
     'module.adminMatrixPermission': 'Permission',
     'module.adminMatrixGranted': 'Granted',
     'perm.module.asset': 'Assets',
@@ -1390,7 +1444,7 @@ const ADMIN_PERMISSIONS_TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'module.adminPermissionsSaved': 'حُفظت الصلاحيات الإضافية',
     'module.adminPermissionsSaveFailed': 'تعذر حفظ الصلاحيات الإضافية',
     'module.adminMatrixTitle': 'مصفوفة الصلاحيات',
-    'module.adminMatrixDesc': 'ما يمنحه كل دور من صلاحيات. الصلاحيات الإضافية لمستخدم بعينه لا تظهر هنا.',
+    'module.adminMatrixDesc': 'حدّد المربع لمنح صلاحية لدور؛ يُحفظ التغيير فوراً. الصلاحيات الإضافية للمستخدم تظهر في بطاقته.',
     'module.adminMatrixPermission': 'الصلاحية',
     'module.adminMatrixGranted': 'ممنوحة',
     'perm.module.asset': 'الأصول',
@@ -1741,7 +1795,7 @@ export const AR_LABELS: Record<string, string> = {
   matched: 'مطابق', deficit: 'عجز', surplus: 'زيادة', missing: 'مفقود', not_inventoried: 'لم يُجرد',
   Uncategorized: 'غير مصنف', Unassigned: 'غير مسند', AUTH_LOGIN_SUCCESS: 'تم تسجيل الدخول',
   AUTH_LOGIN_FAILED: 'فشل تسجيل الدخول', AUTH_LOGOUT: 'تم تسجيل الخروج', AUTH_TOKEN_REFRESH: 'تم تحديث الرمز',
-  AUTH_REGISTER: 'تم تسجيل الحساب', AUTH_PASSWORD_RESET: 'إعادة تعيين كلمة المرور', PERMISSION_GRANTED: 'تم منح الصلاحية',
+  AUTH_REGISTER: 'تم تسجيل الحساب', AUTH_PASSWORD_RESET: 'إعادة تعيين كلمة المرور', AUTH_PASSWORD_CHANGED: 'تم تغيير كلمة المرور', PERMISSION_GRANTED: 'تم منح الصلاحية',
   PERMISSION_DENIED: 'رُفضت الصلاحية', PERMISSION_CHANGED: 'تم تغيير الصلاحية', ASSET_CREATED: 'تم إنشاء الأصل',
   ASSET_UPDATED: 'تم تحديث الأصل', ASSET_STATUS_CHANGED: 'تم تغيير حالة الأصل', ASSET_DELETED: 'تم حذف الأصل',
   'IMPORT_EXECUTED': 'تم تنفيذ استيراد بيانات',
@@ -1849,6 +1903,7 @@ export const LABELS: Record<string, string> = {
   AUTH_TOKEN_REFRESH: 'Token refreshed',
   AUTH_REGISTER: 'Account registered',
   AUTH_PASSWORD_RESET: 'Password reset',
+  AUTH_PASSWORD_CHANGED: 'Password changed',
   PERMISSION_GRANTED: 'Permission granted',
   PERMISSION_DENIED: 'Permission denied',
   PERMISSION_CHANGED: 'Permission changed',

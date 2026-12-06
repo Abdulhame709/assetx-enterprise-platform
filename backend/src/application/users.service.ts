@@ -124,6 +124,13 @@ export class UsersService {
     return this.users.listTenantUsers(tenantId);
   }
 
+  /** PATCH /users/admin/roles/:id/permissions — replace the permissions a role grants. */
+  async replaceTenantRolePermissions(roleId: string, tenantId: string, permissionKeys: string[]) {
+    await this.users.replaceTenantRolePermissions(roleId, tenantId, permissionKeys);
+    if (this.db) await bumpPermissionVersion(this.db, tenantId);
+    return this.listTenantPermissionMatrix(tenantId);
+  }
+
   /** PATCH /users/admin/users/:id/permissions — replace a user's extra (direct) grants. */
   async replaceTenantUserExtraPermissions(userId: string, tenantId: string, permissionKeys: string[]) {
     const target = await this.users.findByIdInTenant(userId, tenantId);
@@ -138,5 +145,21 @@ export class UsersService {
     const user = await this.users.updateProfile(userId, { email: patch.email ?? null });
     if (!user) return null;
     return { id: user.id, email: user.email };
+  }
+
+  /** PATCH /users/password — the signed-in user changes their own password. */
+  async changeOwnPassword(
+    userId: string,
+    tenantId: string,
+    currentPassword: string,
+    newPassword: string,
+    sessionId?: string,
+  ): Promise<void> {
+    await this.auth.changeOwnPassword(userId, tenantId, currentPassword, newPassword, sessionId);
+  }
+
+  /** PATCH /users/admin/users/:id/password — an administrator resets a tenant user's password. */
+  async setTenantUserPassword(userId: string, tenantId: string, newPassword: string): Promise<void> {
+    await this.auth.setPasswordByAdmin(userId, tenantId, newPassword);
   }
 }

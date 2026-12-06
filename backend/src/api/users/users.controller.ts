@@ -4,7 +4,7 @@
  * Reference: API Spec (DOC-10) §13 (admin/users) + user profile
  */
 import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
-import { CreateUserRequestDto } from '../dto/auth.dto';
+import { ChangePasswordRequestDto, CreateUserRequestDto, SetUserPasswordRequestDto } from '../dto/auth.dto';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -76,6 +76,34 @@ export class UsersController {
     return updated;
   }
 
+  @Patch('admin/users/:id/password')
+  @RequirePermission('admin.user')
+  async setTenantUserPassword(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: SetUserPasswordRequestDto,
+  ) {
+    assertUuid(id);
+    await this.users.setTenantUserPassword(id, user.tenant_id, dto.new_password);
+    return { message: 'password_reset' };
+  }
+
+  @Patch('admin/roles/:id/permissions')
+  @RequirePermission('admin.role')
+  async replaceTenantRolePermissions(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: { permissions?: string[] },
+  ) {
+    assertUuid(id);
+    if (!Array.isArray(dto.permissions) || dto.permissions.some((key) => typeof key !== 'string' || !key.trim())) {
+      throw new Error('INVALID_PERMISSION_KEYS');
+    }
+    const keys = [...new Set(dto.permissions.map((key) => key.trim()))];
+    if (keys.length > 500) throw new Error('INVALID_PERMISSION_KEYS');
+    return this.users.replaceTenantRolePermissions(id, user.tenant_id, keys);
+  }
+
   @Patch('admin/users/:id/roles')
   @RequirePermission('admin.role')
   async replaceTenantUserRoles(
@@ -118,5 +146,17 @@ export class UsersController {
     const updated = await this.users.updateProfile(user.sub, { email: dto.email });
     if (!updated) throw new Error('USER_NOT_FOUND');
     return updated;
+  }
+
+  @Patch('password')
+  async changeOwnPassword(@CurrentUser() user: RequestUser, @Body() dto: ChangePasswordRequestDto) {
+    await this.users.changeOwnPassword(
+      user.sub,
+      user.tenant_id,
+      dto.current_password,
+      dto.new_password,
+      user.session_id,
+    );
+    return { message: 'password_changed' };
   }
 }
