@@ -23,27 +23,39 @@ interface TabsProps<T extends string> {
   compact?: boolean;
   /** `pills` renders the segmented control used by the Reports header. */
   variant?: 'underline' | 'pills';
+  /** Accessible name for the tab list. */
+  ariaLabel?: string;
 }
 
-export function Tabs<T extends string>({ items, value, onChange, className, scrollable = false, compact = false, variant = 'underline' }: TabsProps<T>) {
-  const { dir } = useI18n();
+export function Tabs<T extends string>({ items, value, onChange, className, scrollable = false, compact = false, variant = 'underline', ariaLabel }: TabsProps<T>) {
+  const { t, dir } = useI18n();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const moveTo = (index: number) => {
+    const next = (index + items.length) % items.length;
+    onChange(items[next].id);
+    refs.current[items[next].id]?.focus();
+  };
 
   const onKeyDown = (e: React.KeyboardEvent, index: number) => {
     // Arrow keys follow the visual direction: in RTL, ArrowLeft moves to the next tab.
     const forward = dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
     const backward = dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+    if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      moveTo(e.key === 'Home' ? 0 : items.length - 1);
+      return;
+    }
     const step = (e.key === forward && 1) || (e.key === backward && -1) || 0;
     if (!step) return;
     e.preventDefault();
-    const next = (index + step + items.length) % items.length;
-    onChange(items[next].id);
-    refs.current[items[next].id]?.focus();
+    moveTo(index + step);
   };
 
   return (
     <div
       role="tablist"
+      aria-label={ariaLabel ?? t('common.sections')}
       className={cn(
         'flex',
         variant === 'pills' ? 'gap-0.5 rounded-xl border border-line bg-surface-muted p-[3px]' : 'border-b border-line',
@@ -56,6 +68,7 @@ export function Tabs<T extends string>({ items, value, onChange, className, scro
         <button
           key={t.id}
           ref={(el) => { refs.current[t.id] = el; }}
+          type="button"
           role="tab"
           id={`tab-${t.id}`}
           aria-selected={value === t.id}

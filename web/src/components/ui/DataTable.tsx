@@ -47,6 +47,7 @@ export function DataTable<T>({
             {columns.map((c) => (
               <th
                 key={c.key}
+                scope="col"
                 style={c.width ? { width: c.width } : undefined}
                 className={cn('px-3 py-2.5 font-semibold', alignCls[c.align ?? 'left'])}
               >

@@ -664,11 +664,11 @@ export default function InventoryCountPage() {
               <thead className="sticky top-0 z-10 bg-surface-muted text-[11px] uppercase tracking-wide text-ink-muted shadow-[0_1px_0_rgb(var(--ax-line))]">
                 <tr>
                   <th className="w-8 px-2 py-2" aria-hidden="true" />
-                  <th className="px-3 py-2 text-start">{t('inventory.asset')}</th>
-                  <th className="hidden px-3 py-2 text-start md:table-cell">{t('inventory.categoryColumn')}</th>
-                  <th className="hidden px-3 py-2 text-start lg:table-cell">{t('inventory.locationColumn')}</th>
-                  <th className="px-3 py-2 text-end">{t('inventory.expectedColumn')}</th>
-                  <th className="px-3 py-2 text-start">{t('inventory.resultColumn')}</th>
+                  <th scope="col" className="px-3 py-2 text-start">{t('inventory.asset')}</th>
+                  <th scope="col" className="hidden px-3 py-2 text-start md:table-cell">{t('inventory.categoryColumn')}</th>
+                  <th scope="col" className="hidden px-3 py-2 text-start lg:table-cell">{t('inventory.locationColumn')}</th>
+                  <th scope="col" className="px-3 py-2 text-end">{t('inventory.expectedColumn')}</th>
+                  <th scope="col" className="px-3 py-2 text-start">{t('inventory.resultColumn')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -686,12 +686,19 @@ export default function InventoryCountPage() {
                   return (
                     <tr
                       key={record.id}
+                      tabIndex={0}
                       onClick={() => setSelectedId(record.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setSelectedId(record.id);
+                        }
+                      }}
                       className={cn(
-                        'cursor-pointer align-middle transition',
+                        'cursor-pointer align-middle transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40',
                         selected ? 'bg-brand-soft/70' : 'hover:bg-surface-muted/60',
                       )}
-                      aria-selected={selected}
+                      aria-current={selected ? 'true' : undefined}
                     >
                       <td className="px-2 py-1.5">
                         <span

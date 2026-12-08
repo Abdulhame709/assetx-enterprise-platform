@@ -10,9 +10,9 @@
 :root {
   /* ========== Warm Sophisticated Palette ========== */
   /* Primary: Caramel/Amber — warm, elegant, professional */
-  --ax-primary: 150 94 32;             /* #965E20 bronze caramel (AA as text and with white text) */
+  --ax-primary: 138 83 23;             /* #8A5317 bronze caramel (AA text, tints and white text) */
   --ax-primary-hover: 124 77 24;       /* #7C4D18 */
-  --ax-primary-soft: 240 227 208;     /* #F0E3D0 tint */
+  --ax-primary-soft: 247 237 224;     /* #F7EDE0 tint (AA with brand text) */
   --ax-primary-fg: 255 255 255;
 
   /* Surfaces: Warm paper tones */
@@ -24,7 +24,7 @@
   /* Text: Rich ink with warmth */
   --ax-ink: 31 36 33;                 /* #1F2421 warm black */
   --ax-ink-muted: 92 94 84;    /* #5C5E54 warm gray (AA on surface) */
-  --ax-ink-faint: 110 110 100;   /* #6E6E64 (AA on surface) */
+  --ax-ink-faint: 102 102 92;   /* #66665C (AA on surface-muted) */
 
   /* Lines: Warm borders */
   --ax-line: 226 217 200;             /* #E2D9C8 */
@@ -34,10 +34,10 @@
   --ax-accent-dark: 42 39 35;         /* #2A2723 warm charcoal */
 
   /* Semantic status — warm tones */
-  --ax-success: 34 139 34;            /* warm green */
-  --ax-warning: 217 119 6;            /* amber */
-  --ax-danger: 185 28 28;             /* warm red */
-  --ax-info: 41 98 255;               /* blue kept for info */
+  --ax-success: 22 101 52;            /* #166534 warm green (AA text) */
+  --ax-warning: 146 64 14;            /* #92400E amber (AA text) */
+  --ax-danger: 185 28 28;             /* #B91C1C warm red */
+  --ax-info: 29 78 216;               /* #1D4ED8 blue (AA text) */
 
   /* Sidebar: deep warm charcoal */
   --ax-sidebar: 38 35 31;
@@ -81,8 +81,8 @@
 
 .dark {
   /* Dark mode: deep warm tones */
-  --ax-primary: 200 133 63;           /* caramel stays vibrant */
-  --ax-primary-hover: 220 153 83;
+  --ax-primary: 217 154 85;           /* caramel stays vibrant (AA on dark surfaces) */
+  --ax-primary-hover: 230 179 111;
   --ax-primary-soft: 50 40 30;        /* dark warm tint */
   --ax-primary-fg: 31 36 33;
 
@@ -93,12 +93,18 @@
 
   --ax-ink: 246 241 232;              /* warm white */
   --ax-ink-muted: 180 177 168;
-  --ax-ink-faint: 138 138 128;
+  --ax-ink-faint: 150 150 140;
 
   --ax-line: 60 62 58;                /* warm dark borders */
   --ax-line-subtle: 50 52 48;
 
   --ax-accent-dark: 240 227 208;      /* inverted for dark */
+
+  /* Status colours need brighter values on dark surfaces to stay AA. */
+  --ax-success: 74 222 128;
+  --ax-warning: 251 191 36;
+  --ax-danger: 248 113 113;
+  --ax-info: 56 189 248;
 
   --ax-sidebar: 20 22 19;
   --ax-sidebar-ink: 246 241 232;
@@ -486,7 +492,7 @@
   --ax-sidebar-hover: 24 33 52;
   --ax-primary: 96 165 250;
   --ax-primary-hover: 147 197 253;
-  --ax-primary-soft: 30 58 138;
+  --ax-primary-soft: 30 51 114;
   --ax-primary-fg: 15 23 42;
   --ax-surface: 15 23 42;
   --ax-surface-raised: 17 24 39;
@@ -494,7 +500,7 @@
   --ax-surface-muted: 30 41 59;
   --ax-ink: 241 245 249;
   --ax-ink-muted: 148 163 184;
-  --ax-ink-faint: 100 116 139;
+  --ax-ink-faint: 132 148 171;
   --ax-line: 51 65 85;
   --ax-line-subtle: 40 52 70;
   --ax-accent-dark: 226 232 240;
@@ -513,8 +519,8 @@
   --ax-sidebar-muted: 167 210 192;
   --ax-sidebar-line: 12 88 68;
   --ax-sidebar-hover: 10 78 60;
-  --ax-primary: 5 150 105;
-  --ax-primary-hover: 4 120 87;
+  --ax-primary: 4 120 87;
+  --ax-primary-hover: 6 95 70;
   --ax-primary-soft: 209 250 229;
   --ax-primary-fg: 255 255 255;
   --ax-surface: 255 255 255;
@@ -540,7 +546,7 @@
   --ax-sidebar-hover: 30 30 34;
   --ax-primary: 167 139 250;
   --ax-primary-hover: 196 181 253;
-  --ax-primary-soft: 55 48 163;
+  --ax-primary-soft: 44 42 107;
   --ax-primary-fg: 24 24 27;
   --ax-surface: 24 24 27;
   --ax-surface-raised: 18 18 20;
@@ -548,7 +554,7 @@
   --ax-surface-muted: 39 39 42;
   --ax-ink: 244 244 245;
   --ax-ink-muted: 161 161 170;
-  --ax-ink-faint: 113 113 122;
+  --ax-ink-faint: 144 144 155;
   --ax-line: 63 63 70;
   --ax-line-subtle: 52 52 58;
   --ax-accent-dark: 228 228 231;

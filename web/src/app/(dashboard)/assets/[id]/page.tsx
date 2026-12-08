@@ -109,7 +109,7 @@ export default function AssetDetailPage() {
 
             {/* Tabs */}
             <div className="mb-4">
-              <Tabs items={tabs} value={tab} onChange={setTab} />
+              <Tabs items={tabs} value={tab} onChange={setTab} ariaLabel={t('assetDetail.tabs')} />
             </div>
 
             {/* Overview */}
@@ -320,13 +320,13 @@ function AssetLocationsTab({ assetId }: { assetId: string }) {
                     <table className="w-full min-w-[44rem] text-sm">
                       <thead>
                         <tr className="border-b border-line text-xs text-ink-muted">
-                          <th className="px-2 py-2 text-start">{t('assetDetail.cycle')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.expectedLocation')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.actualLocation')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.expectedQuantity')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.actualQuantity')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.result')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.inventoryDate')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.cycle')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.expectedLocation')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.actualLocation')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.expectedQuantity')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.actualQuantity')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.result')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.inventoryDate')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -356,12 +356,12 @@ function AssetLocationsTab({ assetId }: { assetId: string }) {
                     <table className="w-full min-w-[38rem] text-sm">
                       <thead>
                         <tr className="border-b border-line text-xs text-ink-muted">
-                          <th className="px-2 py-2 text-start">{t('assetDetail.movementType')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.fromLocation')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.toLocation')}</th>
-                          <th className="px-2 py-2 text-start">{t('common.quantity')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.status')}</th>
-                          <th className="px-2 py-2 text-start">{t('assetDetail.date')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.movementType')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.fromLocation')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.toLocation')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('common.quantity')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.status')}</th>
+                          <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.date')}</th>
                         </tr>
                       </thead>
                       <tbody>

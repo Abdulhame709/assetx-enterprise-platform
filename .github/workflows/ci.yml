@@ -69,6 +69,8 @@ jobs:
         run: npm run build
       - name: Unit tests
         run: npm test -- --run
+      - name: Accessibility token contrast (WCAG AA)
+        run: npm run a11y:contrast
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
 

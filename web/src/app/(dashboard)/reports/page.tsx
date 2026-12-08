@@ -1904,7 +1904,7 @@ export default function ReportsPage() {
                   </p>
                 </div>
 
-                <Tabs items={workspaceTabs} value={activeTab} onChange={changeTab} variant="pills" compact scrollable className="max-w-full" />
+                <Tabs items={workspaceTabs} value={activeTab} onChange={changeTab} variant="pills" compact scrollable className="max-w-full" ariaLabel={t('nav.reports')} />
 
                 <div className="ms-auto flex flex-wrap items-center gap-1.5">
                   <div ref={exportMenuRef} className="relative">

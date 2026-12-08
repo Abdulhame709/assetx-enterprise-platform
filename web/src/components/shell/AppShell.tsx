@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (status === 'loading') {
     return (
-      <div className="flex h-screen items-center justify-center bg-surface" aria-label={t('session.loading')}>
+      <div className="flex h-screen items-center justify-center bg-surface" aria-label={t('session.loading')} role="status">
         <Spinner className="h-8 w-8 text-brand" />
       </div>
     );

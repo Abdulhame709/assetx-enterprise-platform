@@ -163,6 +163,7 @@ export default function AuditPage() {
           ]}
           value={tab}
           onChange={(k) => { setTab(k as AuditTab); setPage(1); }}
+          ariaLabel={t('nav.audit')}
         />
       </div>
 

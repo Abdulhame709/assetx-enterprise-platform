@@ -82,7 +82,7 @@ export function Drawer({ open, onClose, label, children, side = 'start', showClo
             title={t('common.close')}
             className="absolute end-2 top-2 rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
       </div>

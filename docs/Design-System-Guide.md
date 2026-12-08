@@ -87,16 +87,21 @@ Menu items must carry `role="menuitem"` (or `data-menu-focusable`) to be reachab
 
 ## Colour contrast (WCAG AA)
 
-The light theme tokens were tuned so normal text meets 4.5:1 on the surfaces it is used on:
+The palette tokens are tuned so normal text meets 4.5:1 on every surface it is used on, including the `bg-<tone>/10` badge tint. `npm run a11y:contrast` re-checks all five token sets (`enterprise`, `enterprise-dark`, `midnight`, `emerald`, `graphite`) in CI.
 
 | Token | Light value | Notes |
 |---|---|---|
-| `--ax-primary` | `150 94 32` (#965E20) | AA as text on light surfaces and as a background under white text |
+| `--ax-primary` | `138 83 23` (#8A5317) | AA as text on light surfaces/tints and as a background under white text |
 | `--ax-primary-hover` | `124 77 24` (#7C4D18) | |
+| `--ax-primary-soft` | `247 237 224` (#F7EDE0) | `text-brand` on `bg-brand-soft` is AA |
 | `--ax-ink-muted` | `92 94 84` (#5C5E54) | secondary text |
-| `--ax-ink-faint` | `110 110 100` (#6E6E64) | hints, placeholders — the lightest text allowed |
+| `--ax-ink-faint` | `102 102 92` (#66665C) | hints, placeholders — the lightest text allowed |
+| `--ax-success` | `22 101 52` (#166534) | |
+| `--ax-warning` | `146 64 14` (#92400E) | |
+| `--ax-danger` | `185 28 28` (#B91C1C) | |
+| `--ax-info` | `29 78 216` (#1D4ED8) | |
 
-Do not use a lighter grey for text that carries meaning. When adding a theme, check the four tokens above against its `surface` colours.
+Do not use a lighter grey for text that carries meaning. When adding a theme, run `npm run a11y:contrast`; add any new token it needs to the required list in `scripts/check-contrast.mjs`.
 
 ## Checking your work
 
