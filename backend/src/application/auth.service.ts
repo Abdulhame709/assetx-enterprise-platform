@@ -109,9 +109,18 @@ export class AuthService {
     // a PostgreSQL advisory lock, so it also serializes attempts across every
     // application instance sharing the database (an in-process queue would let
     // two instances both pass the lockout check before either failure is saved).
-    return this.db.withAdvisoryLock(this.loginLockKey(user.id), () =>
-      this.loginKnownUser(input, user),
-    );
+    try {
+      return await this.db.withAdvisoryLock(this.loginLockKey(user.id), () =>
+        this.loginKnownUser(input, user),
+      );
+    } catch (error) {
+      // SQLSTATE 55P03 (lock_not_available) means the advisory-lock wait hit
+      // `lock_timeout`, e.g. a burst of attempts against one account on a slow
+      // host. Fail closed with the same response as a locked account instead of
+      // surfacing a 500 with the raw database message.
+      if ((error as { code?: string }).code === '55P03') throw new Error('ACCOUNT_LOCKED');
+      throw error;
+    }
   }
 
   /** Stable 32-bit advisory-lock key for one user's login critical section. */
