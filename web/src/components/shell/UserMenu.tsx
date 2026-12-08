@@ -4,7 +4,7 @@ import { KeyRound, LogOut, User as UserIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useSession } from '@/lib/auth/session-context';
-import { Avatar } from '@/components/ui/Avatar';
+import { Avatar, initialsOf } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Input } from '@/components/ui/form';
@@ -78,7 +78,7 @@ export function UserMenu() {
         onKeyDown={onTriggerKeyDown}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={session?.user.displayName ?? t('common.profile')}
+        aria-label={session?.user.displayName ? `${initialsOf(session.user.displayName)} — ${session.user.displayName}` : t('common.profile')}
       >
         <Avatar name={session?.user.displayName} size="md" />
       </button>

@@ -18,9 +18,12 @@ interface DrawerProps {
   className?: string;
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
  * Drawer — edge-anchored dialog (mobile navigation, side forms).
- * ESC closes, background scroll is locked, focus moves in and is restored on close.
+ * ESC closes, background scroll is locked, focus moves in, is trapped inside
+ * the panel, and is restored on close.
  */
 export function Drawer({ open, onClose, label, children, side = 'start', showClose = false, className }: DrawerProps) {
   const { t } = useI18n();
@@ -43,6 +46,23 @@ export function Drawer({ open, onClose, label, children, side = 'start', showClo
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !panelRef.current) return;
+      const focusables = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (focusables.length === 0) {
+        event.preventDefault();
+        panelRef.current.focus();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
     document.addEventListener('keydown', onKey);

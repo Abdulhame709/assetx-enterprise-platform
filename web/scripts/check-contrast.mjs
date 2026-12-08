@@ -106,8 +106,13 @@ for (const [themeName, tokens] of Object.entries(themes)) {
   pairs.push(['sidebar-ink on sidebar', tokens['sidebar-ink'], tokens.sidebar]);
   pairs.push(['sidebar-muted on sidebar', tokens['sidebar-muted'], tokens.sidebar]);
   for (const tone of ['primary', 'success', 'warning', 'danger', 'info']) {
-    const tint = blend(tokens[tone], tokens['surface-muted'], 0.1);
-    pairs.push([`${tone} on ${tone}/10 badge`, tokens[tone], tint]);
+    // `.soft` chips are the tone at 10% over the page/card surface.
+    for (const surface of surfaces) {
+      const tint = blend(tokens[tone], tokens[surface], 0.1);
+      pairs.push([`${tone} on ${tone}/10 over ${surface}`, tokens[tone], tint]);
+    }
+    // Solid tone fills (danger button, avatar, solid badge) use `text-surface`.
+    pairs.push([`surface on ${tone}`, tokens.surface, tokens[tone]]);
   }
 
   for (const [label, fg, bg] of pairs) {

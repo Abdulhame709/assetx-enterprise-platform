@@ -956,10 +956,12 @@ function ReportPicker({ items, selected, counts, favorites, onSelect, onToggleFa
         searchRef.current?.focus();
         setOpen(true);
       }
-      if (event.key === 'Escape' && document.activeElement === searchRef.current) {
-        setQuery('');
-        searchRef.current?.blur();
+      if (event.key === 'Escape' && rootRef.current?.contains(document.activeElement)) {
         setOpen(false);
+        if (document.activeElement === searchRef.current) {
+          setQuery('');
+          searchRef.current?.blur();
+        }
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -1056,10 +1058,10 @@ function ReportPicker({ items, selected, counts, favorites, onSelect, onToggleFa
             type="button"
             onClick={() => { setGroup('all'); setOpen(true); }}
             aria-pressed={group === 'all'}
-            className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === 'all' ? 'border-brand bg-brand text-white shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
+            className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === 'all' ? 'border-brand bg-brand text-brand-fg shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
           >
             {t('module.reportsPickerAll')}
-            <span className={cn('rounded-full px-1 text-[9px] font-bold', group === 'all' ? 'bg-white/20' : 'bg-surface-muted')}>{items.length}</span>
+            <span className={cn('rounded-full px-1 text-[10px] font-bold', group === 'all' ? 'bg-surface text-brand' : 'bg-surface-muted')}>{items.length}</span>
           </button>
           {groupEntries.map((entry) => (
             <button
@@ -1067,10 +1069,10 @@ function ReportPicker({ items, selected, counts, favorites, onSelect, onToggleFa
               type="button"
               onClick={() => { setGroup(entry.key); setOpen(true); }}
               aria-pressed={group === entry.key}
-              className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === entry.key ? 'border-brand bg-brand text-white shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
+              className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === entry.key ? 'border-brand bg-brand text-brand-fg shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
             >
               {t(entry.labelKey)}
-              <span className={cn('rounded-full px-1 text-[9px] font-bold', group === entry.key ? 'bg-white/20' : 'bg-surface-muted')}>{groupCount(entry.key)}</span>
+              <span className={cn('rounded-full px-1 text-[10px] font-bold', group === entry.key ? 'bg-surface text-brand' : 'bg-surface-muted')}>{groupCount(entry.key)}</span>
             </button>
           ))}
           {favoriteItems.length > 0 && (
@@ -1078,11 +1080,11 @@ function ReportPicker({ items, selected, counts, favorites, onSelect, onToggleFa
               type="button"
               onClick={() => { setGroup('favorites'); setOpen(true); }}
               aria-pressed={group === 'favorites'}
-              className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === 'favorites' ? 'border-brand bg-brand text-white shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
+              className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors', group === 'favorites' ? 'border-brand bg-brand text-brand-fg shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand/60 hover:text-brand')}
             >
               <Star className="h-3 w-3 fill-current" aria-hidden="true" />
               {t('module.reportsRailFavorites')}
-              <span className={cn('rounded-full px-1 text-[9px] font-bold', group === 'favorites' ? 'bg-white/20' : 'bg-surface-muted')}>{favoriteItems.length}</span>
+              <span className={cn('rounded-full px-1 text-[10px] font-bold', group === 'favorites' ? 'bg-surface text-brand' : 'bg-surface-muted')}>{favoriteItems.length}</span>
             </button>
           )}
         </div>
@@ -1118,7 +1120,7 @@ function ReportPicker({ items, selected, counts, favorites, onSelect, onToggleFa
                           aria-pressed={active}
                           className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
                         >
-                          <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-lg', active ? 'bg-brand text-white shadow-sm' : 'bg-surface-muted text-ink-muted')}>
+                          <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-lg', active ? 'bg-brand text-brand-fg shadow-sm' : 'bg-surface-muted text-ink-muted')}>
                             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                           </span>
                           <span className="min-w-0 flex-1">

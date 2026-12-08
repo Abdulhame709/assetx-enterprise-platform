@@ -201,21 +201,35 @@
 - **التباين (WCAG AA):** كانت `success` و`warning` في الثيم الفاتح و`primary` في emerald
   و`ink-faint` في midnight/graphite تحت 4.5:1، ووُجد أن `text-brand` على `bg-brand-soft`
   و`bg-<tone>/10` يهبط تحت الحد. أُعيد ضبط tokens الألوان في `globals.css` للثيمات الخمسة،
-  وأُضيفت `bg-success-soft` / `bg-warning-soft` الناقصتان في `tailwind.config.ts`، مع بوابة
-  `web/scripts/check-contrast.mjs` (`npm run a11y:contrast`) تفحص 165 زوجًا وتعمل في CI.
+  وأُضيفت `bg-success-soft` / `bg-warning-soft` الناقصتان في `tailwind.config.ts` (بشفافية 10%
+  لتبقى AA)، مع بوابة `web/scripts/check-contrast.mjs` (`npm run a11y:contrast`) تفحص 240 زوجًا
+  وتعمل في CI.
+- **النصوص/الأيقونات على الأسطح الداكنة:** كانت `text-white` تُستخدم على `bg-brand` و`bg-success`
+  و`bg-danger`، وهي تباين منخفض في ثيمَي midnight/graphite (الألوان الدلالية فاتحة هناك).
+  استُبدلت بـ`text-brand-fg` أو `text-surface` في `Button` و`Avatar` و`SkipLink` وشرائح
+  `reports`، فصارت AA في الثيمات الأربعة.
 - **التبويبات:** `tablist` صار له اسم وصولي (`aria-label`)، و`type="button"`، ودعم `Home/End`
-  إضافة إلى أسهم RTL الموجودة.
+  إضافة إلى أسهم RTL الموجودة (تم التحقق بالمفاتيح فعليًا).
 - **الجداول:** إضافة `scope="col"` في `EnterpriseTable` و`DataTable` وجداول الصيانة والأصل
   واستيراد البيانات والجرد.
 - **صف الجرد القابل للنقر:** صار قابلاً للتركيز (`tabIndex`) ويستجيب لـ Enter/Space، مع
   `aria-current` بدل `aria-selected` خارج سياق grid.
 - **الحوارات:** زر إغلاق `Modal` صار `type="button"` (كان قد يُرسل نموذجًا داخليًا)، وأُخفيت
-  الأيقونات الزخرفية عن قارئ الشاشة.
-- تم التحقق سابقًا من `Toast` (`aria-live`) و`SearchableSelect` (ARIA كامل) و`Modal`/`Drawer`
+  الأيقونات الزخرفية عن قارئ الشاشة، وأُضيف حبس التركيز (Tab trap) إلى `Drawer` ونافذة معاينة
+  PDF في الجرد الميداني مع الإغلاق بـ Escape واستعادة التركيز.
+- **الرسوم البيانية:** أشرطة `BarList` والـ`Donut` أصبحت زخرفية (`aria-hidden`) لأن القيم
+  مكرّرة نصيًا بجوارها، وحلقة درجة الامتثال صارت `role="img"` مع اسم يذكر النسبة.
+- **الإعلانات الديناميكية:** `LoadingState` يحمل `role="status"`، و`ErrorState` يحمل
+  `role="alert"`، ونتائج البحث داخل `aria-live="polite"`.
+- تم التحقق سابقًا من `Toast` (`aria-live`) و`SearchableSelect` (ARIA كامل) و`Modal`
   (focus trap واستعادة التركيز) ورابط تخطي المحتوى و`aria-current` في التنقل والفتات.
 
-**المتبقي:** تشغيل axe-core يدويًا على الصفحات الأساسية بالعربية والإنجليزية، ومراجعة الرسوم
-البيانية (`role="img"`/ملخص نصي) وإعلانات التحميل الديناميكية.
+**التحقق بالمتصفح (Lighthouse/axe):** 14 صفحة أساسية × 4 ثيمات × لغتين — درجة الوصولية 100
+على كل الصفحات، بما فيها تفاصيل الأصل ونافذة تغيير كلمة المرور. أُصلحت خلالها ثلاث ملاحظات:
+عدم تطابق اسم زر اللغة المرئي مع `aria-label`، واسم زر المستخدم (الأحرف المختصرة)، وتباين شارة
+عدّ في شرائح التقارير.
+
+**المتبقي:** لا شيء حاجز؛ يبقى فحص دوري عند إضافة مكوّنات جديدة.
 
 ---
 
@@ -278,7 +292,8 @@
 | `backend` — `npm test` كامل | 85/86 ملفًا، 749/751 اختبارًا؛ الفشل الوحيد مهلة تهيئة تحت التوازي (أعلاه) |
 | `web` — `npx tsc --noEmit` | نجح |
 | `web` — `vitest run` | 26 ملفًا / 157 اختبارًا |
-| `web` — `npm run a11y:contrast` | 165 زوجًا / 5 مجموعات tokens فوق AA 4.5:1 |
+| `web` — `npm run a11y:contrast` | 240 زوجًا / 5 مجموعات tokens فوق AA 4.5:1 |
+| `web` — Lighthouse (14 صفحة × 4 ثيمات × لغتين) | درجة الوصولية 100 في كل التشغيلات |
 | `web` — `npm run build` | نجح؛ standalone يحتوي 74 ملف static و`server.js` |
 | `web` — `npm run lint` | 0 أخطاء (45 تحذيرًا سابقًا) |
 | `Mobile` — `npm run check` | نجح |

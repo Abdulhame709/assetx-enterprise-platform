@@ -43,7 +43,7 @@ export default function LoginPage() {
           type="button"
           onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')}
           className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-          aria-label={t('login.language')}
+          aria-label={`${t('login.language')}: ${locale === 'ar' ? t('common.english') : t('common.arabic')}`}
         >
           <Languages className="h-4 w-4" aria-hidden />
           {locale === 'ar' ? t('common.english') : t('common.arabic')}

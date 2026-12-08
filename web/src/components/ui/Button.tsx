@@ -20,7 +20,7 @@ const variants: Record<ButtonVariant, string> = {
   secondary: 'bg-surface-raised text-ink border border-line hover:bg-surface-muted',
   outline: 'bg-transparent text-ink border border-line hover:bg-surface-muted',
   ghost: 'bg-transparent text-ink-muted hover:bg-surface-muted hover:text-ink',
-  danger: 'bg-danger text-white hover:opacity-90',
+  danger: 'bg-danger text-surface hover:opacity-90',
 };
 
 const sizes: Record<ButtonSize, string> = {

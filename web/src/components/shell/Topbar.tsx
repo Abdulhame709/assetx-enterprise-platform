@@ -73,12 +73,13 @@ export function Topbar({ onMenu }: TopbarProps) {
 
       <div className="ms-auto flex items-center gap-1">
         <button
+          type="button"
           onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-          className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
-          aria-label={t('common.toggleLanguage')}
+          className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          aria-label={`${t('common.toggleLanguage')}: ${locale === 'en' ? 'عربي' : 'EN'}`}
           title={locale === 'en' ? t('common.arabic') : t('common.english')}
         >
-          <Languages className="h-4 w-4" />
+          <Languages className="h-4 w-4" aria-hidden="true" />
           <span className="hidden sm:inline">{locale === 'en' ? 'عربي' : 'EN'}</span>
         </button>
         <UserMenu />

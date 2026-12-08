@@ -103,6 +103,12 @@ The palette tokens are tuned so normal text meets 4.5:1 on every surface it is u
 
 Do not use a lighter grey for text that carries meaning. When adding a theme, run `npm run a11y:contrast`; add any new token it needs to the required list in `scripts/check-contrast.mjs`.
 
+**Foregrounds on solid fills.** Use `text-brand-fg` on `bg-brand`, and `text-surface` on the
+other solid semantic fills (`bg-success`, `bg-warning`, `bg-danger`, `bg-info`) and on keyword
+chips. Those two tokens flip with the theme, so the pair stays AA in the light and dark palettes.
+Never hard-code `text-white` on a semantic fill: in midnight/graphite the fill itself is light.
+`bg-<tone>-soft` is the tone at 10% over the surface — keep it at 10% so `text-<tone>` remains AA.
+
 ## Checking your work
 
 From `web/`:
@@ -111,6 +117,7 @@ From `web/`:
 npx tsc --noEmit
 npx vitest run
 npx eslint
+npm run a11y:contrast
 ```
 
-For accessibility, run axe-core against the page in both languages and fix every serious/critical violation before merging. Typical findings are an unlabeled control (use `Field`), low contrast (use tokens) or a missing landmark.
+For accessibility, run axe-core (or Lighthouse's accessibility audit) against the page in both languages and in each theme, and fix every serious/critical violation before merging. Typical findings are an unlabeled control (use `Field`), low contrast (use tokens) or a missing landmark. Interactive rows, tabs and dialogs must stay keyboard-operable: `Tab`/`Shift+Tab`, arrows, `Home`/`End`, `Enter`/`Space` and `Escape`.

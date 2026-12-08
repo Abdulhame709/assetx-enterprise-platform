@@ -15,7 +15,7 @@ export function BarList({ data, max }: { data: AnalyticsBucket[]; max?: number }
             <span className="text-ink-muted">{d.name}</span>
             <span className="font-medium text-ink">{d.count}</span>
           </div>
-          <div className="h-2 overflow-hidden rounded bg-surface-muted">
+          <div className="h-2 overflow-hidden rounded bg-surface-muted" aria-hidden="true">
             <div
               className="h-full rounded"
               style={{ width: `${(d.count / top) * 100}%`, backgroundColor: PALETTE[i % PALETTE.length] }}
@@ -36,7 +36,8 @@ export function Donut({ data }: { data: AnalyticsBucket[] }) {
 
   return (
     <div className="flex items-center gap-4">
-      <svg viewBox="0 0 100 100" className="h-32 w-32">
+      {/* The adjacent list carries the values; the ring is decorative. */}
+      <svg viewBox="0 0 100 100" className="h-32 w-32" aria-hidden="true" focusable="false">
         <circle cx="50" cy="50" r={r} fill="none" stroke="var(--ax-surface-muted, #f3f4f6)" strokeWidth="16" />
         {data.map((d, i) => {
           const frac = d.count / total;

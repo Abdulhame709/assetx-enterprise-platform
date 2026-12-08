@@ -145,6 +145,7 @@ export default function FieldInventoryPlanPage() {
   /** Blob URL of the real, generated PDF shown in the full-page preview. */
   const [pdfPreview, setPdfPreview] = useState<{ url: string; title: string } | null>(null);
   const pdfFrameRef = useRef<HTMLIFrameElement>(null);
+  const pdfDialogRef = useRef<HTMLDivElement>(null);
 
   const savedPlan = plans.find((plan) => plan.id === selectedId) ?? null;
   /** An approved plan is the evidence of a cycle snapshot; its scope is frozen. */
@@ -267,6 +268,51 @@ export default function FieldInventoryPlanPage() {
       return null;
     });
   }, []);
+
+  // PDF preview is a modal dialog: trap Tab, close on Escape, restore focus.
+  useEffect(() => {
+    if (!pdfPreview) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const frame = window.requestAnimationFrame(() => pdfDialogRef.current?.focus());
+    const focusables = () =>
+      Array.from(
+        pdfDialogRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closePdfPreview();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) {
+        event.preventDefault();
+        pdfDialogRef.current?.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus({ preventScroll: true });
+    };
+  }, [pdfPreview, closePdfPreview]);
 
   // Release the last blob URL if the page unmounts while the preview is open.
   useEffect(() => () => {
@@ -1099,7 +1145,11 @@ export default function FieldInventoryPlanPage() {
           aria-modal="true"
           aria-label={t('fieldInventory.pdfPreview')}
         >
-          <div className="flex h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-surface shadow-2xl">
+          <div
+            ref={pdfDialogRef}
+            tabIndex={-1}
+            className="flex h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-surface shadow-2xl outline-none"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
               <div className="min-w-0">
                 <h2 className="truncate text-sm font-semibold text-ink">{pdfPreview.title}</h2>
