@@ -1,7 +1,7 @@
 # خطة تنفيذ الإصلاحات — AssetX Enterprise Platform
 
 **التاريخ:** 2026-12-08  
-**الفرع:** `feat/reports-workspace` (آخر commit: `69c4a9b`)  
+**الفرع:** `feat/reports-workspace` (آخر commit: `2b301dc`)  
 **المرجع:** تقييمات النماذج المتعددة + تحقق فعلي من الكود والتشغيل
 
 ---
@@ -164,7 +164,9 @@
 
 ### F-9 — تعديلات MIME غير ملتزمة
 
-الملفان `asset-import.controller.ts` و`master-data-import.controller.ts` معدّلان في شجرة العمل (تحقق MIME للاستيراد). الإصلاح موجود فعلًا؛ المطلوب فقط إدراجه في commit ضمن دفعة الإصلاحات (بانتظار موافقة المستخدم على الـ commit).
+أُدرج الإصلاح في commit `d94f19d` (`fix(imports): reject spreadsheet uploads with invalid MIME types`):
+`asset-import.controller.ts` و`master-data-import.controller.ts` يتحققان من MIME للاستيراد، وشجرة
+العمل نظيفة (لا تعديلات معلّقة عليه).
 
 ---
 
@@ -267,8 +269,32 @@
    ذو معنى). وعلى مستوى الخدمة (بهاشار سريع حتمي لعزل منطق العدّاد عن زمن bcrypt): 10 محاولات
    دخول خاطئة متزامنة موزّعة على مثيلَي `AuthService` سجّلت 5 إخفاقات بالضبط و5
    `ACCOUNT_LOCKED`، وكلمة المرور الصحيحة مرفوضة أثناء القفل.
-4. ⏳ اختبار استعادة نسخة احتياطية بعد الترحيلات الجديدة (rollback = `DROP VIEW` وإعادة إنشائه
-   بدون الخيار إن لزم) — يحتاج نسخة staging/نسخة احتياطية فعلية.
+4. ✅ اختبار استعادة نسخة احتياطية بعد الترحيلات الجديدة — نُفِّذ محليًا عبر
+   `ops/staging/backup-restore-smoke.sh`:
+   - المصدر `assetx_restore_src_20261209` (نسخة من `assetx` + الترحيلات `001`→`030`).
+   - الهدف `assetx_restore_smoke_20261209` من `template0` بعد سحب `CONNECT` عن `PUBLIC` وعن
+     `assetx_app` (شرط السكربت الصارم).
+   - السكربت تحقق من هوية/جلسة/عزل قاعدة الـscratch قبل النسخ وبعده، وقارن digest المخطط
+     والفهارس والدوال وملخصات البيانات الخاصة.
+   - بعد الاستعادة: 30 ترحيلًا (`030_translate_default_notification_templates.sql`)،
+     `security_invoker=true`، 3 قوالب إشعار عربية، 1984 أصلًا و1968 سجل جرد.
+   - `verify:postgres` على قاعدة الاستعادة: 7/7.
+   - حُذفت القاعدتان بعد الانتهاء؛ لم تُمَس قاعدة `assetx`.
+   - **ملاحظة Windows:** في المحاولة الأولى رفض التحقق الصارم للعزل بعد `pg_restore` (حالة
+     الـscratch لم تكن مطابقة لحظيًا)؛ بعد إعادة تهيئة قاعدة الـscratch وبالسكربت نفسه دون أي
+     تعديل نجح التشغيل كاملًا. لم يُغيَّر السكربت.
+
+5. ✅ محاكاة staging مُدار معزولة (بدل انتظار بيئة خارجية) على PostgreSQL 18.3:
+   عنقود مؤقت على `127.0.0.1:55433` (`initdb`) بشهادة محلية (CA + `localhost` بـ SAN
+   `DNS:localhost` و`IP:127.0.0.1`) و`ssl=on` و`ssl_min_protocol_version=TLSv1.2`.
+   - الترحيلات `001`→`030` طُبِّقت عبر اتصال `sslmode=verify-full` (TLSv1.3).
+   - دور `assetx_app`: LOGIN بلا `superuser/bypassrls/createdb/createrole/replication`،
+     وعضو `authenticated` (مكافئ دور المزوّد).
+   - `pg_hba`: `hostssl ... scram-sha-256` و`hostnossl ... reject` → الاتصال بدون TLS مرفوض.
+   - بدور runtime: العرض `v_inventory_result` وجدول `assets` يعيدان صف المستأجر A فقط،
+     و`CREATE TABLE` مرفوض، و`SET ROLE postgres` مرفوض.
+   - `verify:postgres` عبر TLS: 7/7.
+   - أُوقف العنقود وحُذف دليله المؤقت بالكامل.
 
 **ملاحظة موثّقة (منخفضة الخطورة):** أثناء التحقق بكلمة مرور bcrypt الحقيقية (cost 12) على جهاز
 بطيء، تجاوزت 10 محاولات متزامنة مهلة `lock_timeout = 10s`، فظهر خطأ قاعدة بيانات خام بدل
@@ -319,6 +345,9 @@
 | `Mobile` — `vitest run` | 15/15 |
 | `backend` — `npm run verify:postgres` على PostgreSQL 18.3 | 7/7: `security_invoker`، عزل مستأجرين حقيقي، قفل عبر نسختين + ضابط سلبي، 5/5 قفل دخول |
 | `backend` — `auth-lock-timeout.unit.spec.ts` | 2/2 (تحويل `55P03` إلى `ACCOUNT_LOCKED` دون حجب أخطاء أخرى) |
+| `ops/staging/backup-restore-smoke.sh` (استعادة كاملة محليًا) | نجح: هوية/عزل الـscratch، 30 ترحيلًا، تطابق digest للمخطط والفهارس والدوال والبيانات |
+| `backend` — `verify:postgres` على قاعدة الاستعادة | 7/7 |
+| محاكاة staging مُدار (TLS + أدوار المزوّد) | نجحت: TLSv1.3 بـ`verify-full`، رفض non-TLS، RLS على العرض والجدول، منع DDL و`SET ROLE` |
 | `node scripts/audit-gate.mjs` | نجح (لا ثغرات حاجزة) |
 
 ---
@@ -353,6 +382,8 @@ psql "$DATABASE_URL" -c "SELECT reloptions FROM pg_class WHERE relname='v_invent
 - [ ] بناء Web يعمل على Windows وLinux.
 - [x] اختبار العرض `v_inventory_result` يثبت العزل على PostgreSQL حقيقي (PostgreSQL 18.3 معزول).
 - [x] قفل الدخول مثبت عبر نسختين (مثيلان مستقلان، PostgreSQL 18.3 معزول).
+- [x] اختبار استعادة نسخة احتياطية بعد الترحيلات الجديدة (قاعدة معزولة، ثم حُذفت).
+- [x] محاكاة staging مُدار: TLS إلزامي، دور runtime مكافئ للمزوّد، ولا تجاوز RLS ولا DDL.
 - [x] `npm run build` للويب ينتج standalone يحتوي `.next/static`.
 - [x] تقرير a11y يغطي كل الحوارات والنماذج الأساسية (Lighthouse/axe: 14 صفحة × 4 ثيمات × لغتين، درجة 100).
 - [ ] لا إشارات مضللة في الوثائق المعتمدة إلى تقنيات غير مطبقة.
