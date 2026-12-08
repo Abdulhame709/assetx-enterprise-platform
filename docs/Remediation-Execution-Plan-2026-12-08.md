@@ -168,21 +168,24 @@
 
 ---
 
-### F-6 — رموز الوصول محفوظة في `localStorage` (مؤجَّل بقرار)
+### F-6 — رموز الوصول محفوظة في `localStorage` (ADR مكتوب، بانتظار التنفيذ)
 
 **الوضع:** `tokenStore` يحفظ access/refresh tokens في `localStorage`، وأي XSS ناجح يستطيع قراءتها ورفعها.
 
-**لماذا لم يُنفَّذ الآن:** نقل refresh token إلى httpOnly cookie يحتاج:
-- تغيير عقد `/auth/login` و`/auth/refresh` في الخلفية لقراءة/كتابة الكوكي.
-- حماية CSRF (SameSite + رمز مزدوج) لأن الكوكي تُرسَل تلقائيًا.
-- مراجعة SSE في الويب (لا يستطيع تمرير هيدر Authorization مع EventSource).
-- قرار ADR مكتوب وتحديث عملاء الويب والجوال.
+**القرار:** `db/ADR-017_httpOnly_refresh_token_cookie.md` (Proposed) — نقل refresh token إلى
+كوكي `__Host-ax_refresh` بخصائص `HttpOnly; Secure; SameSite=Lax; Path=/`، وإبقاء access token
+في الذاكرة فقط مع تجديد عند الإقلاع، وحماية CSRF عبر `Origin` + رمز مزدوج
+(`__Host-ax_csrf` + `X-CSRF-Token`)، وتدوير/إبطال عائلة الجلسة عند إعادة استخدام رمز مُبطَل.
+الجوال يبقى على Bearer. القرار يشترط بقاء الويب والـAPI على نفس الموقع (Caddy/rewrite)؛
+معاينات Netlify/Vercel المنفصلة تبقى على Bearer.
 
-**تخفيف مؤقت منفَّذ:** إضافة CSP وترويسات أمان في `next.config.mjs` تقلّل احتمال نجاح XSS
+**لماذا لم يُنفَّذ بعد:** التنفيذ على ثلاث مراحل خلف راية `AUTH_COOKIE_MODE`
+(`off|dual|only`) ويحتاج تغيير عقد `/auth/login` و`/auth/refresh`، وإضافة `cookie-parser`،
+واختبارات CSRF/التدوير، وتحديث عميل الويب. لا يحتاج ترحيل قاعدة بيانات.
+
+**تخفيف مؤقت منفَّذ:** CSP وترويسات أمان في `next.config.mjs` تقلّل احتمال نجاح XSS
 (`script-src 'self' 'unsafe-inline'` مؤقتًا لحين اعتماد nonce، و`frame-ancestors 'none'`).
 هذا لا يغني عن النقل إلى httpOnly cookie، لكنه يرفع كلفة الاستغلال.
-
-**المطلوب لاحقًا:** ADR لمصادقة الويب، ثم تنفيذ cookie + CSRF، ثم اختبار SSE والتصدير.
 
 ---
 

@@ -60,7 +60,7 @@ For serverless/static hosting (Vercel/Netlify), the web app is built with
 - Terminate TLS at the load balancer / edge (HTTPS only).
 - Currently tokens are stored in `localStorage` (JWT SPA). For higher-security
   deployments, migrate to **httpOnly, Secure, SameSite** cookies on the backend
-  (see ADR-016 — documented future work).
+  (see ADR-016 and the ADR-017 migration plan — proposed).
 - Set a strict **CSP** on the web app to reduce XSS exposure of stored tokens.
 
 ## 5. Security checklist (before production cutover)
