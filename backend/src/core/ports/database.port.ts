@@ -20,6 +20,13 @@ export interface DatabasePort {
   exec(sql: string): Promise<void>;
   /** Set the active tenant context for the connection (drives RLS). */
   setTenant(tenantId: string | null): Promise<void>;
+  /**
+   * Run `task` while holding a named PostgreSQL advisory lock (`pg_advisory_lock`).
+   * The lock is database-wide, so it serializes work across every application
+   * instance sharing the database — not just within one process. The lock is
+   * released automatically when the session that acquired it ends.
+   */
+  withAdvisoryLock<T>(key: number, task: () => Promise<T>): Promise<T>;
   /** Close the connection. */
   close(): Promise<void>;
 }

@@ -11,10 +11,16 @@ import { DatabasePort, QueryResult } from '../../core/ports/database.port';
  */
 export class PostgresDatabase implements DatabasePort {
   private readonly pool: Pool;
+  /**
+   * Dedicated pool for advisory locks. Keeping lock sessions off the query pool
+   * prevents a deadlock: a lock holder needs a query connection to execute its
+   * work, so lock waiters must never consume query-pool connections.
+   */
+  private readonly lockPool: Pool;
   private readonly tenantContext = new AsyncLocalStorage<string | null>();
 
   constructor(config: string | PoolConfig) {
-    this.pool = new Pool(
+    const poolConfig: PoolConfig =
       typeof config === 'string'
         ? {
             connectionString: config,
@@ -26,14 +32,19 @@ export class PostgresDatabase implements DatabasePort {
             // 0 disables the limit. Migrations (exec) opt out of it below.
             statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS ?? 30_000) || undefined,
           }
-        : config,
-    );
+        : config;
+    this.pool = new Pool(poolConfig);
+    this.lockPool = new Pool({
+      ...poolConfig,
+      max: Number(process.env.DB_LOCK_POOL_MAX ?? 5),
+    });
     // An idle client can emit 'error' (database restart, network drop). With no
     // listener Node treats it as an uncaught exception and kills the process.
-    this.pool.on('error', (error) => {
-      // eslint-disable-next-line no-console
+    const logIdleError = (error: Error) => {
       console.error('[db] idle client error:', error.message);
-    });
+    };
+    this.pool.on('error', logIdleError);
+    this.lockPool.on('error', logIdleError);
   }
 
   async query<T = Record<string, unknown>>(
@@ -103,12 +114,35 @@ export class PostgresDatabase implements DatabasePort {
     this.tenantContext.enterWith(tenantId);
   }
 
+  /**
+   * Hold a database-wide advisory lock for the duration of `task`.
+   *
+   * A dedicated pooled client keeps the session-level lock; `task` itself uses
+   * the normal query path (separate transaction per query). Lock acquisition is
+   * bounded so a stuck holder cannot block login forever.
+   */
+  async withAdvisoryLock<T>(key: number, task: () => Promise<T>): Promise<T> {
+    const client = await this.lockPool.connect();
+    try {
+      await client.query("SET lock_timeout = '10s'");
+      await client.query('SELECT pg_advisory_lock($1)', [key]);
+      return await task();
+    } finally {
+      await client
+        .query('SELECT pg_advisory_unlock($1)', [key])
+        .catch(() => undefined);
+      await client.query('RESET lock_timeout').catch(() => undefined);
+      client.release();
+    }
+  }
+
   private closed = false;
 
   async close(): Promise<void> {
     // pg throws if Pool.end() is called twice (explicit close + shutdown hook).
     if (this.closed) return;
     this.closed = true;
+    await this.lockPool.end().catch(() => undefined);
     await this.pool.end();
   }
 

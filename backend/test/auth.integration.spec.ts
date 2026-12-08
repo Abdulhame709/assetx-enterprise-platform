@@ -134,4 +134,21 @@ describe('AuthService — integration (real PostgreSQL)', () => {
       h.auth.verifyPasswordForLocalReset('alice', 'StrongPass123'),
     ).resolves.toBe(false);
   });
+
+  it('login — serializes concurrent attempts and locks after 5 failures', async () => {
+    await h.auth.register({ tenantId: h.tenantA, username: 'race_user', password: 'StrongPass123' });
+
+    // The critical section (lockout check → password verify → audit write) is
+    // guarded by a database advisory lock, so parallel attempts cannot all pass
+    // the check before any failure is recorded.
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 5 }, () =>
+        h.auth.login({ username: 'race_user', password: 'WrongPass999' })),
+    );
+    expect(attempts.every((a) => a.status === 'rejected')).toBe(true);
+
+    await expect(
+      h.auth.login({ username: 'race_user', password: 'StrongPass123' }),
+    ).rejects.toThrow('ACCOUNT_LOCKED');
+  });
 });

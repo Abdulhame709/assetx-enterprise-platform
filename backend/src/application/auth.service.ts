@@ -105,28 +105,24 @@ export class AuthService {
       await this.hasher.verify(input.password, await this.dummyHash());
       throw new Error('INVALID_CREDENTIALS');
     }
-    // Attempts for one user are checked and recorded one at a time, so parallel
-    // requests cannot all pass the lockout check before any failure is written.
-    return this.serializePerUser(user.id, () => this.loginKnownUser(input, user));
+    // Attempts for one user are checked and recorded one at a time. The lock is
+    // a PostgreSQL advisory lock, so it also serializes attempts across every
+    // application instance sharing the database (an in-process queue would let
+    // two instances both pass the lockout check before either failure is saved).
+    return this.db.withAdvisoryLock(this.loginLockKey(user.id), () =>
+      this.loginKnownUser(input, user),
+    );
+  }
+
+  /** Stable 32-bit advisory-lock key for one user's login critical section. */
+  private loginLockKey(userId: string): number {
+    return createHash('sha256').update(`login:${userId}`, 'utf8').digest().readInt32BE(0);
   }
 
   private dummyHashPromise?: Promise<string>;
   private dummyHash(): Promise<string> {
     this.dummyHashPromise ??= this.hasher.hash(randomUUID());
     return this.dummyHashPromise;
-  }
-
-  private readonly loginQueues = new Map<string, Promise<unknown>>();
-  private async serializePerUser<T>(key: string, task: () => Promise<T>): Promise<T> {
-    const previous = this.loginQueues.get(key) ?? Promise.resolve();
-    const run = previous.then(task, task);
-    const tail = run.catch(() => undefined);
-    this.loginQueues.set(key, tail);
-    try {
-      return await run;
-    } finally {
-      if (this.loginQueues.get(key) === tail) this.loginQueues.delete(key);
-    }
   }
 
   private async loginKnownUser(
