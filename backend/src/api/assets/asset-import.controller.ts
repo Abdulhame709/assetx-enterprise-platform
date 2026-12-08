@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Post, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Post, Res, UploadedFile, UseGuards, UseInterceptors, BadRequestException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { AuthGuard } from '../../common/guards/auth.guard';
@@ -7,6 +7,17 @@ import { PermissionGuard } from '../../common/guards/permission.guard';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { CurrentUser, RequestUser } from '../../common/decorators/current-user.decorator';
 import { AssetImportService, ImportUploadFile } from '../../application/asset-import.service';
+
+const ALLOWED_MIME_TYPES = [
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+];
+
+function validateMimeType(file: ImportUploadFile | undefined): void {
+  if (!file?.mimetype || !ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+    throw new BadRequestException('IMPORT_FILE_INVALID_MIME');
+  }
+}
 
 @Controller('assets/import')
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
@@ -30,6 +41,7 @@ export class AssetImportController {
     @Body() body: { mode?: string },
     @CurrentUser() user: RequestUser,
   ) {
+    validateMimeType(file);
     return this.importer.preview(file as ImportUploadFile, user.tenant_id, body?.mode === 'update' ? 'update' : 'create');
   }
 
@@ -41,6 +53,7 @@ export class AssetImportController {
     @Body() body: { mode?: string },
     @CurrentUser() user: RequestUser,
   ) {
+    validateMimeType(file);
     const mode = body?.mode === 'update' ? 'update' : 'create';
     // The route is guarded by asset.create; overwriting existing rows additionally needs asset.update.
     if (mode === 'update' && !user.permissions.includes('asset.update')) throw new ForbiddenException('PERMISSION_DENIED');
