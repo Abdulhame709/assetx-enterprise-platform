@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AssetX">
+  <rect width="64" height="64" rx="14" fill="#1d4ed8" />
+  <path
+    fill="#ffffff"
+    fill-rule="evenodd"
+    d="M32 12.5 48.5 51h-8.2l-3.1-7.6H26.8L23.7 51h-8.2L32 12.5Zm0 15.1-3 7.9h6l-3-7.9Z"
+  />
+</svg>

@@ -130,7 +130,11 @@ describe('apiFetch authentication refresh', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(3);
     for (const [callIndex, access] of [[0, ACCESS_0], [2, ACCESS_1]] as const) {
-      expect(fetchMock.mock.calls[callIndex]).toEqual([`${API_BASE_URL}/assets/synthetic`, {
+      const [url, init] = fetchMock.mock.calls[callIndex];
+      expect(url).toBe(`${API_BASE_URL}/assets/synthetic`);
+      // `signal` is injected for per-request timeouts; ignore it here but assert
+      // the request shape that matters.
+      expect(init).toMatchObject({
         method: 'PATCH',
         body: JSON.stringify(body),
         headers: {
@@ -138,7 +142,7 @@ describe('apiFetch authentication refresh', () => {
           Authorization: `Bearer ${access}`,
           'X-Synthetic-Test': 'bounded-retry',
         },
-      }]);
+      });
     }
   });
 
@@ -209,5 +213,18 @@ describe('apiFetch authentication refresh', () => {
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('Authorization'))
       .toBe(expectedToken ? `Bearer ${expectedToken}` : null);
     expect(tokenStore.getRefresh()).toBe(REFRESH_0);
+  });
+
+  it('normalizes an aborted/timeout request into a REQUEST_TIMEOUT ApiError', async () => {
+    const timeout = new Error('The operation was aborted due to timeout');
+    timeout.name = 'TimeoutError';
+    fetchMock.mockRejectedValueOnce(timeout);
+
+    await expect(apiFetch('/assets')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 408,
+      code: 'REQUEST_TIMEOUT',
+    });
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 });

@@ -68,7 +68,7 @@ export default function NotificationsPage() {
             <div className="space-y-2">
               {data.items.map((item) => {
                 const title = String(item.payload.title ?? item.payload.subject ?? t('common.notifications'));
-                const body = String(item.payload.body ?? item.payload.message ?? '');
+                const body = String(item.payload.renderedBody ?? item.payload.body ?? item.payload.message ?? '');
                 return (
                   <article key={item.id} className={`rounded-lg border p-3 ${item.read_at ? 'border-line bg-surface' : 'border-brand/30 bg-brand-soft/30'}`}>
                     <div className="flex items-start justify-between gap-3">
