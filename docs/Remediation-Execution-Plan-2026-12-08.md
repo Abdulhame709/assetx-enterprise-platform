@@ -249,14 +249,29 @@
    - `docs: align API pagination/auth and mark actual stack`
 3. تنظيف مرجع CI القديم `sh -n web/scripts/prepare-standalone.sh`.
 
-### المرحلة 2 — التحقق على PostgreSQL حقيقي (قبل الإنتاج)
+### المرحلة 2 — التحقق على PostgreSQL حقيقي
 
-1. تطبيق `029` و`030` على نسخة staging فعلية والتحقق من:
-   - `SELECT reloptions FROM pg_class WHERE relname = 'v_inventory_result';` يحتوي `security_invoker=true`.
-   - استعلام العرض بمستخدم غير مالك لا يعيد صفوف مستأجر آخر.
-2. تشغيل اختبار عزل المستأجرين على قاعدة staging مع دور `authenticated` حقيقي.
-3. اختبار قفل الدخول بين نسختين خلفيتين متصلتين بنفس القاعدة (تأكيد `pg_advisory_lock` عبر النسخ).
-4. اختبار استعادة نسخة احتياطية بعد الترحيلات الجديدة (rollback = `DROP VIEW` وإعادة إنشائه بدون الخيار إن لزم).
+نُفِّذ محليًا على PostgreSQL 18.3: قاعدة معزولة `assetx_verify_20261208` أُنشئت من نسخة
+`assetx` ثم طُبِّقت عليها الترحيلات `001`→`030` بـ `npm run db:migrate`. التحقق آلي عبر
+`backend/scripts/verify-postgres-runtime.js` (`npm run verify:postgres`) ولا يترك بيانات:
+
+1. ✅ `v_inventory_result` يحمل `security_invoker=true` (‏`reloptions` = `{security_invoker=true}`).
+2. ✅ عزل المستأجرين: مستأجران تجريبيان داخل معاملة تُلغى (rollback)؛ بدور `authenticated`
+   و`app.tenant_id = A` يعيد العرض صف A فقط (1) وصفرًا من B، والعكس صحيح. قبل تطبيق `029`
+   كان يعيد صفوف المستأجرين معًا.
+3. ✅ قفل الدخول عبر نسختين: مثيلان مستقلان لـ `PostgresDatabase` (مجمّعا اتصالات منفصلان)
+   ينفذان read-modify-write على عدّاد: النتيجة 2 مع القفل، و1 بدونه (ضابط سلبي يثبت أن الاختبار
+   ذو معنى). وعلى مستوى الخدمة (بهاشار سريع حتمي لعزل منطق العدّاد عن زمن bcrypt): 10 محاولات
+   دخول خاطئة متزامنة موزّعة على مثيلَي `AuthService` سجّلت 5 إخفاقات بالضبط و5
+   `ACCOUNT_LOCKED`، وكلمة المرور الصحيحة مرفوضة أثناء القفل.
+4. ⏳ اختبار استعادة نسخة احتياطية بعد الترحيلات الجديدة (rollback = `DROP VIEW` وإعادة إنشائه
+   بدون الخيار إن لزم) — يحتاج نسخة staging/نسخة احتياطية فعلية.
+
+**ملاحظة موثّقة (منخفضة الخطورة):** أثناء التحقق بكلمة مرور bcrypt الحقيقية (cost 12) على جهاز
+بطيء، تجاوزت 10 محاولات متزامنة مهلة `lock_timeout = 10s`، فظهر خطأ قاعدة بيانات خام بدل
+`ACCOUNT_LOCKED`. عولج ذلك في `AuthService.login`: أي خطأ بـ SQLSTATE `55P03`
+(`lock_not_available`) يُحوَّل الآن إلى `ACCOUNT_LOCKED` (HTTP 429) بدل 500، مع اختبار وحدة
+يضمن عدم حجب أخطاء قاعدة البيانات الأخرى.
 
 ### المرحلة 3 — الوصولية واللغة العربية
 
@@ -299,6 +314,8 @@
 | `web` — `npm run lint` | 0 أخطاء (45 تحذيرًا سابقًا) |
 | `Mobile` — `npm run check` | نجح |
 | `Mobile` — `vitest run` | 15/15 |
+| `backend` — `npm run verify:postgres` على PostgreSQL 18.3 | 7/7: `security_invoker`، عزل مستأجرين حقيقي، قفل عبر نسختين + ضابط سلبي، 5/5 قفل دخول |
+| `backend` — `auth-lock-timeout.unit.spec.ts` | 2/2 (تحويل `55P03` إلى `ACCOUNT_LOCKED` دون حجب أخطاء أخرى) |
 | `node scripts/audit-gate.mjs` | نجح (لا ثغرات حاجزة) |
 
 ---
@@ -317,7 +334,11 @@ npx tsc --noEmit
 npm test
 npm run build
 
-# قاعدة البيانات (staging)
+# قاعدة البيانات (PostgreSQL حقيقي معزول/staging) — بعد npm run build
+cd backend
+DATABASE_URL="postgres://..." npm run verify:postgres
+
+# فحص سريع للخيار نفسه
 psql "$DATABASE_URL" -c "SELECT reloptions FROM pg_class WHERE relname='v_inventory_result';"
 ```
 
@@ -327,8 +348,8 @@ psql "$DATABASE_URL" -c "SELECT reloptions FROM pg_class WHERE relname='v_invent
 
 - [ ] جميع اختبارات backend/web ناجحة على CI.
 - [ ] بناء Web يعمل على Windows وLinux.
-- [ ] اختبار العرض `v_inventory_result` يثبت العزل على PostgreSQL حقيقي.
-- [ ] قفل الدخول مثبت عبر نسختين (اختبار staging).
-- [ ] `npm run build` للويب ينتج standalone يحتوي `.next/static`.
+- [x] اختبار العرض `v_inventory_result` يثبت العزل على PostgreSQL حقيقي (PostgreSQL 18.3 معزول).
+- [x] قفل الدخول مثبت عبر نسختين (مثيلان مستقلان، PostgreSQL 18.3 معزول).
+- [x] `npm run build` للويب ينتج standalone يحتوي `.next/static`.
 - [x] تقرير a11y يغطي كل الحوارات والنماذج الأساسية (Lighthouse/axe: 14 صفحة × 4 ثيمات × لغتين، درجة 100).
 - [ ] لا إشارات مضللة في الوثائق المعتمدة إلى تقنيات غير مطبقة.

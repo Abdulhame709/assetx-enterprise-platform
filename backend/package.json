@@ -9,6 +9,7 @@
     "start:dev": "ts-node src/main.ts",
     "dev:offline": "cross-env DATABASE_URL= ASSETX_SEED_DEMO=1 ts-node src/main.ts",
     "db:migrate": "node dist/bootstrap/migrate.js",
+    "verify:postgres": "node scripts/verify-postgres-runtime.js",
     "users:provision-admin": "node dist/bootstrap/provision-admin.js",
     "deployment:check": "node dist/bootstrap/deployment-check.js",
     "users:reset-local-password": "ts-node src/bootstrap/reset-local-password.ts",
