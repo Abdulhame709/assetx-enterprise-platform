@@ -51,10 +51,12 @@ The REST API layer implemented on NestJS, documented via OpenAPI/Swagger, with J
 | JSON fields | `camelCase` | `assetCode`, `createdAt` |
 | HTTP verbs | REST semantics | GET/POST/PATCH/DELETE |
 
-### 2.3 Pagination (Cursor-based)
+### 2.3 Pagination
 
-- Query params: `cursor`, `limit`.
-- Response envelope includes `nextCursor`, `hasMore`.
+- The approved baseline supports cursor-based pagination: query params `cursor` and `limit`, with response `nextCursor` and `hasMore`.
+- **`GET /api/assets` currently uses offset pagination**: query params `page` (1-based) and `limit`. Clients of this endpoint must send `page`, not `cursor`. This is a documented exception to the cursor default.
+- For every other list endpoint, the pagination style is the one shown in the endpoint table; when it is not shown, inspect the endpoint's query DTO before assuming cursor semantics.
+- Response envelope `meta.nextCursor` / `meta.hasMore` are only populated for cursor-based endpoints; offset endpoints return the current `page`/`limit` in `meta`.
 
 ### 2.4 Response Envelope
 
@@ -74,9 +76,7 @@ Standard response envelope:
 
 ### 3.1 Authentication
 
-- **Supabase Auth** / JWT.
-- Access token: JWT (15 min lifetime).
-- Refresh token: 7 days.
+- **First-party JWT authentication** implemented in NestJS (`AuthService`): bcrypt password hashing, access token (15 min), rotating refresh token (7 days) stored as a hashed session row, and DB-backed lockout after repeated failures. Supabase Auth is *not* used.
 - Auth header: `Authorization: Bearer <access_token>`.
 
 ### 3.2 Authorization
@@ -101,7 +101,7 @@ Standard response envelope:
 | Endpoint | Method | Description |
 |---|---|---|
 | `/api/assets` | POST | Create asset (auto code) |
-| `/api/assets` | GET | List + filter + pagination (`?q=&status=&location=&page=`) |
+| `/api/assets` | GET | List + filter + pagination (`?q=&status=&location=&page=&limit=`) |
 | `/api/assets/{id}` | GET | Get asset detail |
 | `/api/assets/{id}` | PATCH | Update asset |
 | `/api/assets/{id}` | DELETE | Soft-delete asset |
@@ -376,7 +376,7 @@ Standard response envelope:
 
 | Control | Implementation |
 |---|---|
-| Authentication | JWT (Supabase) |
+| Authentication | First-party JWT (NestJS AuthService) + rotating refresh sessions |
 | Authorization | RBAC guards + per-module permissions |
 | Tenant isolation | RLS via session tenant |
 | Input validation | Zod / class-validator |

@@ -109,7 +109,7 @@ bootstrap/      → db-init، seeds (permissions/notifications)
 ### Stack
 - **Backend:** NestJS 10 + TypeScript + PGlite (PostgreSQL WASM) + JWT + bcryptjs + exceljs/pdfkit + @nestjs/schedule.
 - **Web:** Next.js 14 (App Router) + React 18 + Tailwind (design tokens) + lucide-react + Vitest — لا مكتبة State خارجية (SessionProvider Context).
-- **DB:** PostgreSQL 13+ (RLS، LTREE، computed view `v_inventory_result`) — الإنتاج: Supabase.
+- **DB:** PostgreSQL 15+ (RLS، LTREE، computed view `v_inventory_result` مع `security_invoker`) — الإنتاج: Supabase.
 
 ---
 

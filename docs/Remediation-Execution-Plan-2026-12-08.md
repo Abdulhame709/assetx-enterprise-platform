@@ -1,0 +1,300 @@
+# خطة تنفيذ الإصلاحات — AssetX Enterprise Platform
+
+**التاريخ:** 2026-12-08  
+**الفرع:** `feat/reports-workspace` (آخر commit: `69c4a9b`)  
+**المرجع:** تقييمات النماذج المتعددة + تحقق فعلي من الكود والتشغيل
+
+---
+
+## 1. ملخص الحالة
+
+تمت مراجعة الملاحظات الواردة من تقييمات النماذج، والتحقق من كل بند على حدة في الكود الفعلي.  
+هذا الملف يفصل بين:
+
+- **مُصلَح ومُتحقَّق منه** (مع أدلة واختبارات).
+- **مقبول بمخاطرة موثقة** (لا يوجد إصلاح آمن حاليًا).
+- **مؤجَّل بخطة واضحة** (يحتاج بيئة أو قرارًا).
+
+> ملاحظة: لم تُحذف أي ملفات للمستخدم. الملفان غير المتعقَّبين `AUDIT_REPORT_AR.md` و«مستند نص جيد.txt» تُركا كما هما.
+
+---
+
+## 2. الإصلاحات المنفذة
+
+### F-1 — تجاوز RLS عبر `v_inventory_result` (حرج) ✅
+
+**المشكلة:** العرض المحسوب أُنشئ بدون `security_invoker`، فكان PostgreSQL ينفّذه بصلاحيات المالك الذي يتجاوز RLS، والعرض ممنوح لدور `authenticated`. النتيجة: إمكانية قراءة سجلات جرد تخص مستأجرين آخرين.
+
+**الإصلاح:**
+- `db/migrations/029_inventory_result_security_invoker.sql`:
+  `ALTER VIEW v_inventory_result SET (security_invoker = true);`
+- تسجيل المهاجرة في `backend/src/bootstrap/db-init.ts` و`backend/test/support/db.harness.ts`.
+- اختبار انحدار في `backend/test/tenant-isolation.integration.spec.ts`:
+  يزرع دورة جرد لكل مستأجر ويؤكد أن مستأجر A لا يرى صفوف B عبر العرض.
+
+**الدليل:** اختبار `tenant-isolation.integration.spec.ts` → 4/4 ناجح، منها اختبار العرض.
+
+---
+
+### F-3 — `Cache-Control: no-store` على كل المسارات ✅
+
+**المشكلة:** `web/next.config.mjs` كان يطبّق `no-store` على `/:path*` بما فيها أصول البناء المُجزَّأة، ما يمنع التخزين المؤقت ويضر بالأداء.
+
+**الإصلاح:**
+- إبقاء `no-store` للمسارات الديناميكية.
+- إضافة قاعدة لاحقة `/_next/static/:path*` بقيمة
+  `public, max-age=31536000, immutable`.
+- تم التحقق من توثيق Next 16 المرفق: «آخر ترويسة مطابقة هي التي تفوز»، لذا ترتيب القاعدتين صحيح.
+
+---
+
+### F-4 — الإشعارات: جسم فارغ وقوالب إنجليزية ✅
+
+**المشكلة:** الخلفية تكتب `payload.renderedBody` بينما الويب يقرأ `payload.body ?? payload.message` فقط، والقوالب الافتراضية إنجليزية على منصة عربية أولًا.
+
+**الإصلاح:**
+- `web/src/app/(dashboard)/notifications/page.tsx`: القراءة أصبحت
+  `renderedBody ?? body ?? message`.
+- `backend/src/bootstrap/notification-seed.ts`: تعريب القوالب السبعة الافتراضية.
+- `db/migrations/030_translate_default_notification_templates.sql`: تعريب القوالب الموجودة مسبقًا، مع تحديث الصفوف فقط إذا كانت ما تزال تطابق النص الإنجليزي الأصلي (حفاظًا على تخصيص المستأجر).
+
+---
+
+### F-5 — غياب المهلات و Debounce ✅
+
+**الإصلاح:**
+- `web/src/lib/api/client.ts`: إضافة `timeoutMs` (افتراضي 30 ثانية) عبر `AbortSignal.timeout` مع تجاوز آمن عند عدم دعم المتصفح.
+- `Mobile/AssetXMobile/features/assetx/api.ts`: تغليف `fetch` بـ `AbortController` ومهلة 30 ثانية، مع رمي `NETWORK_REQUEST_FAILED`.
+- `web/src/app/(dashboard)/assets/page.tsx`: استخدام `useDebouncedValue(q, 300)` في بحث الأصول.
+- تحديث `client.test.ts` ليتحقق من شكل الطلب مع وجود `signal` بدل المقارنة الصارمة.
+
+---
+
+### F-7 — أيقونة و Manifest ✅
+
+- `web/src/app/icon.svg`: أيقونة العلامة (Next يكتشفها تلقائيًا).
+- `web/src/app/manifest.ts`: manifest عربي باتجاه `rtl`، ألوان العلامة، وأيقونة SVG.
+
+---
+
+### AUD-M-03 — قفل الدخول لم يكن موزّعًا ✅
+
+**المشكلة:** `serializePerUser` كان يستخدم `Map` داخل العملية فقط؛ مع عدة نسخ خلف موازن حمل، يمكن أن تتجاوز محاولات متوازية فحص القفل قبل تسجيل الفشل.
+
+**الإصلاح:**
+- إضافة `withAdvisoryLock(key, task)` إلى `DatabasePort`.
+- تنفيذ PostgreSQL: عميل مخصص من الـ pool + `pg_advisory_lock` مع `lock_timeout = 10s`، وتحرير دائم في `finally`.
+- تنفيذ PGlite: نفس العقد على الجلسة المدمجة.
+- `AuthService.login` يحسب مفتاحًا ثابتًا من `userId` (SHA-256 → int32) ويغلّف القسم الحرج بالكامل.
+- اختبارات:
+  - `backend/test/postgres-database.unit.spec.ts` (5 اختبارات): المعاملة، التراجع، رفض UUID غير صالح، دورة قفل الاستشارة.
+  - `backend/test/auth.integration.spec.ts`: محاولات متوازية ثم التأكد من `ACCOUNT_LOCKED`.
+
+---
+
+### AUD-M-04 / AX-P1-001 — تضارب توثيق الترقيم ✅
+
+- `API/API_Specification.md`: توضيح أن `GET /api/assets` يستخدم `page`/`limit` (استثناء موثق)، بينما بقية النقاط قد تستخدم cursor حسب DTO.
+- تحديث صف `/api/assets` ليشمل `limit`.
+
+---
+
+### AUD-L-01 — بناء الويب لا يعمل على Windows ✅
+
+**المشكلة:** `NODE_ENV=production next build && ./scripts/prepare-standalone.sh` صيغة POSIX.
+
+**الإصلاح:**
+- `web/scripts/prepare-standalone.mjs`: بديل Node يعمل على Windows/macOS/Linux وينسخ `.next/static` و`public`.
+- `web/package.json`: `"build": "next build && node scripts/prepare-standalone.mjs"`.
+- لا حاجة لضبط `NODE_ENV` يدويًا؛ `next build` يضبطه.
+
+> يبقى تحديث مرجع CI `sh -n web/scripts/prepare-standalone.sh` ليحذف الفحص القديم؛ مُدرج في المرحلة التالية.
+
+---
+
+### AUD-I-01 — وثائق تصف تقنية غير مطبقة ✅ (جزئيًا)
+
+- `Architecture/Software_Architecture_Document.md`: إضافة قسم «Implementation status» يوضح:
+  NestJS 11 + JWT أولي، PGlite/PostgreSQL بدون Prisma، Next.js 16 + React 19،
+  Expo/React Native بدل Flutter، ولا Redis في النسخة الحالية.
+- `API/API_Specification.md`: تصحيح المصادقة إلى JWT أولي بدل Supabase Auth.
+- الوثائق التاريخية (Project Charter، Execution Plan، Test Strategy) تحتوي إشارات Flutter/Supabase/Prisma قديمة؛ مواءمتها الكاملة ضمن خطة الوثائق أدناه.
+
+---
+
+## 3. بنود مقبولة بمخاطرة موثقة
+
+### AUD-M-01 — `npm audit`: 2 High + 5 Moderate
+
+**الواقع:** السلسلة كلها من `exceljs@4.4.0`:
+
+| الحزمة | الخطورة | ملاحظة |
+|---|---|---|
+| `unzipper` | High | Zip Slip — يستغل الكتابة إلى القرص |
+| `exceljs` | High | يعتمد على `unzipper` |
+| `archiver` / `archiver-utils` / `glob` / `rimraf` / `zip-stream` | Moderate | سلسلة أدوات ضغط |
+
+**لماذا مقبول حاليًا:**
+- تم التحقق من الشيفرة المثبتة: ExcelJS يستخدم `unzip.Parse({ forceStream: true })` في
+  `node_modules/exceljs/lib/stream/xlsx/workbook-reader.js`، أي يقرأ التدفقات في الذاكرة
+  ولا يستدعي `Extract` ولا يكتب أي مسار من الأرشيف إلى القرص. ثغرة Zip Slip غير قابلة للاستغلال عبر هذا المسار.
+- `archiver` يُستخدم للكتابة فقط عند التصدير، وليس لفك أرشيف مُدخل.
+
+**محفّز إعادة التقييم (إلزامي):**
+- أي تحويل للاستيراد إلى عامل خلفي يكتب ملفات، أو قبول أرشيفات مضغوطة من المستخدمين.
+- عندها: ترقية ExcelJS إلى إصدار يعتمد `unzipper >= 0.12` أو استبداله، وتشغيل اختبارات الاستيراد/التصدير.
+
+**بوابة CI:** أُضيف `backend/scripts/audit-gate.mjs` ويُستدعى في CI بدل `npm audit` المباشر.
+يفشل عند أي ثغرة high/critical خارج قائمة الاستثناء، ويقبل فقط معرّف الاستشارة
+`1252168` لـ`unzipper` وسلسلة `exceljs` المعروفة. أي استشارة جديدة داخل هذه الحزم تُفشل البوابة.
+
+---
+
+### AUD-M-02 — اختبارات تكامل غير حتمية تحت التوازي
+
+**الواقع:** لم يُعَد إنتاج فشل `cleanup-name-codes` محليًا؛ الاختبار ينجح 3/3.  
+كذلك في التشغيل الكامل الأخير (`npm test` لكل الملفات بحد 30 ثانية) فشل
+`asset.e2e.spec.ts` بمهلة داخل `beforeAll` (تهيئة PGlite) أثناء تشغيل 86 ملفًا بالتوازي،
+بينما ينجح منفردًا 2/2. CI يشغّل e2e منفصلًا بحد 60 ثانية، لذا لا يتأثر هناك.
+**القرار:** لا تغيير في منطق الكود. الإجراء:
+- عند الحاجة لتشغيل كل الملفات محليًا، استخدم `--runInBand` أو ارفع مهلة `npm test`.
+- مراقبة التكرار؛ إذا تكرر فشل cleanup، يُثبت الاعتماد على الوقت/العشوائية ويُعالج.
+
+---
+
+### F-9 — تعديلات MIME غير ملتزمة
+
+الملفان `asset-import.controller.ts` و`master-data-import.controller.ts` معدّلان في شجرة العمل (تحقق MIME للاستيراد). الإصلاح موجود فعلًا؛ المطلوب فقط إدراجه في commit ضمن دفعة الإصلاحات (بانتظار موافقة المستخدم على الـ commit).
+
+---
+
+### F-6 — رموز الوصول محفوظة في `localStorage` (مؤجَّل بقرار)
+
+**الوضع:** `tokenStore` يحفظ access/refresh tokens في `localStorage`، وأي XSS ناجح يستطيع قراءتها ورفعها.
+
+**لماذا لم يُنفَّذ الآن:** نقل refresh token إلى httpOnly cookie يحتاج:
+- تغيير عقد `/auth/login` و`/auth/refresh` في الخلفية لقراءة/كتابة الكوكي.
+- حماية CSRF (SameSite + رمز مزدوج) لأن الكوكي تُرسَل تلقائيًا.
+- مراجعة SSE في الويب (لا يستطيع تمرير هيدر Authorization مع EventSource).
+- قرار ADR مكتوب وتحديث عملاء الويب والجوال.
+
+**تخفيف مؤقت منفَّذ:** إضافة CSP وترويسات أمان في `next.config.mjs` تقلّل احتمال نجاح XSS
+(`script-src 'self' 'unsafe-inline'` مؤقتًا لحين اعتماد nonce، و`frame-ancestors 'none'`).
+هذا لا يغني عن النقل إلى httpOnly cookie، لكنه يرفع كلفة الاستغلال.
+
+**المطلوب لاحقًا:** ADR لمصادقة الويب، ثم تنفيذ cookie + CSRF، ثم اختبار SSE والتصدير.
+
+---
+
+### F-10 — إعادة تمثيل النشر على Docker (مؤجَّل)
+
+إعادة تمثيل `ops/production/rehearsal/run.sh` تحتاج Docker وبيئة معزولة. لم تُعَد في هذه الجلسة.
+تبقى بوابة «جاهزية النشر» مفتوحة حتى تشغيلها على runner متاح، مع توثيق النتيجة في
+`docs/Staging-Rehearsal-Report.md`.
+
+---
+
+### a11y — تدقيق شامل (مؤجَّل جزئيًا)
+
+تم التحقق من أن `Toast` يملك `aria-live="polite"`، و`SearchableSelect` يملك
+`aria-haspopup/expanded` و`role="listbox"` و`aria-activedescendant`، و`Modal` يملك
+focus trap واستعادة التركيز. يبقى تدقيق الجداول والتبويبات والتباين عبر الثيمات الأربعة
+ورابط تخطي المحتوى — مُدرج في المرحلة 3.
+
+---
+
+## 4. خطة المراحل التالية
+
+### المرحلة 1 — تثبيت الإصلاحات الحالية (فورًا)
+
+1. تشغيل الاختبارات الكاملة:
+   - `backend: npm test`
+   - `web: npm test` و`npx tsc --noEmit`
+   - بناء الويب: `npm run build` للتأكد من سكربت Node الجديد.
+2. مراجعة `git diff` ثم commit واحد أو أكثر منظّم:
+   - `fix(security): enforce RLS on inventory result view`
+   - `fix(auth): database-wide advisory lock for login lockout`
+   - `fix(web): timeouts, debounce, notification body, caching, manifest`
+   - `fix(build): cross-platform standalone preparation`
+   - `docs: align API pagination/auth and mark actual stack`
+3. تنظيف مرجع CI القديم `sh -n web/scripts/prepare-standalone.sh`.
+
+### المرحلة 2 — التحقق على PostgreSQL حقيقي (قبل الإنتاج)
+
+1. تطبيق `029` و`030` على نسخة staging فعلية والتحقق من:
+   - `SELECT reloptions FROM pg_class WHERE relname = 'v_inventory_result';` يحتوي `security_invoker=true`.
+   - استعلام العرض بمستخدم غير مالك لا يعيد صفوف مستأجر آخر.
+2. تشغيل اختبار عزل المستأجرين على قاعدة staging مع دور `authenticated` حقيقي.
+3. اختبار قفل الدخول بين نسختين خلفيتين متصلتين بنفس القاعدة (تأكيد `pg_advisory_lock` عبر النسخ).
+4. اختبار استعادة نسخة احتياطية بعد الترحيلات الجديدة (rollback = `DROP VIEW` وإعادة إنشائه بدون الخيار إن لزم).
+
+### المرحلة 3 — الوصولية واللغة العربية
+
+1. تدقيق a11y شامل: نوافذ الحوار (focus trap موجود في `Modal`)، القوائم المنسدلة (`SearchableSelect` يدعم ARIA)، الجداول، التبويبات، رابط تخطي المحتوى، تباين الألوان حسب الثيمات الأربعة.
+2. التحقق من `aria-live` في `Toast` (موجود) وإضافة إعلانات للحالات الديناميكية (تحميل/خطأ/نتائج بحث).
+3. تدقيق الترجمة: مفاتيح i18n المتبقية، أسماء التصدير، تنسيق الأرقام/التواريخ العربية، اتجاه الطباعة في التقارير المصدّرة.
+
+### المرحلة 4 — الأداء والموثوقية
+
+1. قياس زمن استجابة `/assets` مع البحث بعد الـ debounce، وتحديد ما إذا كان cursor pagination مطلوبًا فعليًا.
+2. إضافة مهلات/إعادة محاولة موحّدة لبقية عملاء `fetch` في الويب (التصدير، الاستيراد) كما فُعل في `apiFetch`.
+3. مراجعة فهارس الاستعلامات الثقيلة (تقارير، جرد، تدقيق).
+4. مراقبة أخطاء الإنتاج (structured logs موجودة) وإضافة مؤشرات لمعدل فشل الدخول.
+
+### المرحلة 5 — الوثائق
+
+1. مواءمة الوثائق التاريخية: `Project_Charter.md`، `Project_Execution_Plan.md`، `Test_Strategy.md`، `Security_Architecture.md`، `Database_Design_Specification.md` — إما بتصحيح الجدول أو بإضافة صندوق «حالة التنفيذ» كما في SAD.
+2. تحديث `PROJECT_CONTEXT.md` و`docs/Technical-Debt-Register.md` بحالة البنود المغلقة.
+3. تحديث `web/DEVELOPER_SETUP.md` لوصف سكربت البناء الجديد بدل `.sh`.
+
+---
+
+## 5. نتائج التحقق المنفَّذة
+
+| الفحص | النتيجة |
+|---|---|
+| `backend` نوعي (tsc) | نجح |
+| `backend` — `tenant-isolation.integration.spec.ts` | 4/4 (منها اختبار العرض) |
+| `backend` — `auth.integration.spec.ts` | 12/12 (منها التزامن والقفل) |
+| `backend` — `postgres-database.unit.spec.ts` | 5/5 |
+| `backend` — `asset.e2e.spec.ts` منفردًا | 2/2 |
+| `backend` — `npm test` كامل | 85/86 ملفًا، 749/751 اختبارًا؛ الفشل الوحيد مهلة تهيئة تحت التوازي (أعلاه) |
+| `web` — `npx tsc --noEmit` | نجح |
+| `web` — `vitest run` | 26 ملفًا / 156 اختبارًا |
+| `web` — `npm run build` | نجح؛ standalone يحتوي 74 ملف static و`server.js` |
+| `web` — `npm run lint` | 0 أخطاء (45 تحذيرًا سابقًا) |
+| `Mobile` — `npm run check` | نجح |
+| `Mobile` — `vitest run` | 15/15 |
+| `node scripts/audit-gate.mjs` | نجح (لا ثغرات حاجزة) |
+
+---
+
+## 6. أوامر التحقق المرجعية
+
+```bash
+# Backend
+cd backend
+npm test
+npx tsc --noEmit
+
+# Web
+cd web
+npx tsc --noEmit
+npm test
+npm run build
+
+# قاعدة البيانات (staging)
+psql "$DATABASE_URL" -c "SELECT reloptions FROM pg_class WHERE relname='v_inventory_result';"
+```
+
+---
+
+## 7. معايير الإغلاق
+
+- [ ] جميع اختبارات backend/web ناجحة على CI.
+- [ ] بناء Web يعمل على Windows وLinux.
+- [ ] اختبار العرض `v_inventory_result` يثبت العزل على PostgreSQL حقيقي.
+- [ ] قفل الدخول مثبت عبر نسختين (اختبار staging).
+- [ ] `npm run build` للويب ينتج standalone يحتوي `.next/static`.
+- [ ] تقرير a11y يغطي كل الحوارات والنماذج الأساسية.
+- [ ] لا إشارات مضللة في الوثائق المعتمدة إلى تقنيات غير مطبقة.
