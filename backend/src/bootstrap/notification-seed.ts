@@ -5,13 +5,13 @@
 import { DatabasePort } from '../core/ports/database.port';
 
 const TEMPLATES: Array<{ name: string; subject: string; body: string }> = [
-  { name: 'inventory_assigned', subject: 'Inventory Campaign Assigned', body: 'You have been assigned to inventory campaign {{cycle}}.' },
-  { name: 'inventory_completed', subject: 'Inventory Campaign Completed', body: 'Campaign {{cycle}} has been completed.' },
-  { name: 'approval_required', subject: 'Approval Required', body: 'Action {{action}} requires your approval.' },
-  { name: 'asset_transferred', subject: 'Asset Transferred', body: 'Asset {{asset_name}} has been transferred.' },
-  { name: 'asset_created', subject: 'Asset Created', body: 'Asset {{asset_name}} has been created.' },
-  { name: 'asset_status_changed', subject: 'Asset Status Changed', body: 'Asset {{asset_name}} status changed to {{status_name}}.' },
-  { name: 'compliance_warning', subject: 'Compliance Warning', body: 'Compliance warning: {{check}} count {{count}}.' },
+  { name: 'inventory_assigned', subject: 'تكليف بجرد مخزون', body: 'تم تكليفك بجرد حملة {{cycle}}.' },
+  { name: 'inventory_completed', subject: 'اكتمال جرد المخزون', body: 'اكتملت حملة الجرد {{cycle}}.' },
+  { name: 'approval_required', subject: 'مطلوب موافقة', body: 'الإجراء {{action}} يتطلب موافقتك.' },
+  { name: 'asset_transferred', subject: 'نقل أصل', body: 'تم نقل الأصل {{asset_name}}.' },
+  { name: 'asset_created', subject: 'إنشاء أصل', body: 'تم إنشاء الأصل {{asset_name}}.' },
+  { name: 'asset_status_changed', subject: 'تغيير حالة أصل', body: 'تغيّرت حالة الأصل {{asset_name}} إلى {{status_name}}.' },
+  { name: 'compliance_warning', subject: 'تحذير امتثال', body: 'تحذير امتثال: {{check}} — العدد {{count}}.' },
 ];
 
 export async function seedNotificationTemplates(db: DatabasePort, tenantId: string): Promise<void> {
