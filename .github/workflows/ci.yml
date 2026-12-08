@@ -43,7 +43,7 @@ jobs:
       - name: End-to-end tests
         run: npm run test:e2e -- --runInBand
       - name: Production dependency audit
-        run: npm audit --omit=dev --audit-level=high
+        run: node scripts/audit-gate.mjs
 
   web:
     name: Web build and tests
@@ -83,9 +83,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check operational shell syntax
+      - name: Check operational script syntax
         run: |
-          sh -n web/scripts/prepare-standalone.sh
+          node --check web/scripts/prepare-standalone.mjs
           bash -n ops/staging/backup-restore-smoke.sh
           bash -n ops/production/release-smoke.sh
           bash -n ops/production/rehearsal/run.sh
