@@ -135,9 +135,9 @@ cd backend && npm run build
 - Netlify skips a build when the PR changes nothing under `web/`
   (`Canceled build due to no content change`), so a preview-only PR must touch at
   least one file inside `web/`.
-- `netlify deploy --build` from Windows fails because `package.json` uses a POSIX
-  env assignment (`NODE_ENV=production ...`) and `./scripts/prepare-standalone.sh`.
-  Use a PR preview, or run the command from Linux/macOS.
+- `netlify deploy --build` now works from Windows: `package.json` uses
+  `next build && node scripts/prepare-standalone.mjs`, and the Node script copies
+  `.next/static` and `public` into `.next/standalone` on every platform.
 - Variables required in both `production` and `deploy-preview` contexts:
   `NEXT_PUBLIC_API_URL=/api`, `API_PROXY_TARGET=https://assetx-api-five.vercel.app`,
   `NEXT_PUBLIC_AUTH_MODE=real`, `NEXT_PUBLIC_DEFAULT_CURRENCY=YER`.

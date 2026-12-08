@@ -137,7 +137,7 @@ curl.exe https://<project>.vercel.app/health/ready
 3. **Project visibility = Public** (وإلا يعيد كل رابط `401` ويحوّل إلى تسجيل دخول Netlify).
 4. إيقاف **Auto publishing** إن أردنا منع أي دفع إلى `main` من الوصول للإنتاج قبل الموافقة.
 
-> **بناء ويندوز المحلي:** `netlify deploy --build` من جهاز Windows يفشل لأن `web/package.json` يستخدم صيغة POSIX (`NODE_ENV=production next build && ./scripts/prepare-standalone.sh`). استخدم معاينة Netlify المبنية على Linux بدلًا منه: ادفع فرعًا وافتح Pull Request، فيبني Netlify **Deploy Preview** تلقائيًا دون المساس بالإنتاج.
+> **بناء ويندوز المحلي:** `netlify deploy --build` يعمل الآن من Windows أيضًا، لأن `web/package.json` يستخدم `next build && node scripts/prepare-standalone.mjs` (سكربت Node عابر للمنصات ينسخ `.next/static` و`public` إلى `.next/standalone`).
 
 ### 3.2 المعاينة قبل النشر (سياسة معتمدة)
 
