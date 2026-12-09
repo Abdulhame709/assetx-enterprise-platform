@@ -50,7 +50,7 @@ export default function CyclesScreen() {
       <PageHeader
         title="الدورات"
         subtitle="نزّل دورة الجرد قبل التوجه إلى الميدان"
-        action={<Pressable onPress={() => void refresh()} style={styles.headerIcon}><MaterialIcons name="refresh" size={24} color="#FFFFFF" /></Pressable>}
+        action={<Pressable accessibilityRole="button" accessibilityLabel="تحديث الدورات" onPress={() => void refresh()} style={styles.headerIcon}><MaterialIcons name="refresh" size={24} color="#FFFFFF" /></Pressable>}
       />
       <FlatList
         data={cycles}

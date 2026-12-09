@@ -68,12 +68,15 @@ export default function CycleInventoryScreen() {
   const filters = (
     <View style={styles.filters}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        <Pressable onPress={() => setLocationFilter(null)} style={[styles.chip, locationFilter === null && styles.chipActive]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: locationFilter === null }} onPress={() => setLocationFilter(null)} style={[styles.chip, locationFilter === null && styles.chipActive]}>
           <Text style={[styles.chipText, locationFilter === null && styles.chipTextActive]}>كل المواقع</Text>
         </Pressable>
         {locations.map((location) => (
           <Pressable
             key={location.id}
+            accessibilityRole="button"
+            accessibilityLabel={location.label}
+            accessibilityState={{ selected: locationFilter === location.id }}
             onPress={() => setLocationFilter(locationFilter === location.id ? null : location.id)}
             style={[styles.chip, locationFilter === location.id && styles.chipActive]}
           >
@@ -81,7 +84,7 @@ export default function CycleInventoryScreen() {
           </Pressable>
         ))}
       </ScrollView>
-      <Pressable onPress={() => setUncountedOnly((value) => !value)} style={[styles.toggle, uncountedOnly && styles.toggleActive]}>
+      <Pressable accessibilityRole="checkbox" accessibilityLabel="غير المجرّدة فقط" accessibilityState={{ checked: uncountedOnly }} onPress={() => setUncountedOnly((value) => !value)} style={[styles.toggle, uncountedOnly && styles.toggleActive]}>
         <MaterialIcons name={uncountedOnly ? "check-box" : "check-box-outline-blank"} size={19} color={uncountedOnly ? colors.blue : colors.muted} />
         <Text style={[styles.toggleText, uncountedOnly && styles.toggleTextActive]}>غير المجرّدة فقط</Text>
         <Text style={styles.toggleCount}>{filtered.length}/{records.length}</Text>
@@ -94,10 +97,10 @@ export default function CycleInventoryScreen() {
       <PageHeader
         title={cycleTitle}
         subtitle={`${counted} من ${records.length} تم تسجيلها`}
-        action={<Pressable onPress={() => router.back()} style={styles.back}><MaterialIcons name="arrow-forward" size={25} color="#FFFFFF" /></Pressable>}
+        action={<Pressable accessibilityRole="button" accessibilityLabel="رجوع" onPress={() => router.back()} style={styles.back}><MaterialIcons name="arrow-forward" size={25} color="#FFFFFF" /></Pressable>}
       />
       <View style={styles.toolbar}>
-        <TextInput value={query} onChangeText={setQuery} style={styles.search} placeholder="ابحث بالاسم أو كود الأصل" placeholderTextColor="#94A3B8" textAlign="right" />
+        <TextInput accessibilityLabel="ابحث بالاسم أو كود الأصل" value={query} onChangeText={setQuery} style={styles.search} placeholder="ابحث بالاسم أو كود الأصل" placeholderTextColor="#94A3B8" textAlign="right" />
         <PrimaryButton title="مسح" icon="qr-code-scanner" onPress={() => router.push({ pathname: "/scanner", params: { cycleId: String(cycleId) } })} />
       </View>
       {filters}
@@ -121,11 +124,11 @@ export default function CycleInventoryScreen() {
               <Text style={styles.location}>المتوقع: {item.expected_location_path ?? item.expected_location ?? "موقع غير محدد"}</Text>
               {movedAway ? <Text style={styles.mismatchLocation}>المرصود: {item.actual_location ?? "موقع مختلف"}</Text> : null}
               <View style={styles.actions}>
-                <Pressable onPress={() => router.push(`/inventory/${cycleId}/record/${item.record_id}`)} style={styles.detailButton}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل ${item.asset_name}`} onPress={() => router.push(`/inventory/${cycleId}/record/${item.record_id}`)} style={styles.detailButton}>
                   <Text style={styles.detailText}>تفاصيل</Text>
                 </Pressable>
                 {!isCounted(item) ? (
-                  <Pressable disabled={busyId === item.record_id} onPress={() => void quickMatch(item)} style={busyId === item.record_id ? styles.matchDisabled : styles.matchButton}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`موجود هنا: ${item.asset_name}`} accessibilityState={{ disabled: busyId === item.record_id, busy: busyId === item.record_id }} disabled={busyId === item.record_id} onPress={() => void quickMatch(item)} style={busyId === item.record_id ? styles.matchDisabled : styles.matchButton}>
                     <MaterialIcons name="check" size={18} color="#FFFFFF" />
                     <Text style={styles.matchText}>موجود هنا</Text>
                   </Pressable>
