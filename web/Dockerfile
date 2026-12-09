@@ -8,7 +8,9 @@ RUN npm ci --omit=dev --no-audit --no-fund
 FROM node:22-alpine AS build
 WORKDIR /app/web
 ARG API_PROXY_TARGET=http://127.0.0.1:3001
+ARG NEXT_PUBLIC_AUTH_COOKIE_MODE=off
 ENV API_PROXY_TARGET=${API_PROXY_TARGET}
+ENV NEXT_PUBLIC_AUTH_COOKIE_MODE=${NEXT_PUBLIC_AUTH_COOKIE_MODE}
 COPY web/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./

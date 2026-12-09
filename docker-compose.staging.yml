@@ -12,6 +12,10 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
       RUN_MIGRATIONS: "false"
       DB_POOL_MAX: ${DB_POOL_MAX:-20}
+      AUTH_COOKIE_MODE: ${AUTH_COOKIE_MODE:-off}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      AUTH_ALLOW_BODY_REFRESH: ${AUTH_ALLOW_BODY_REFRESH:-true}
+      AUTH_REFRESH_REUSE_GRACE_SECONDS: ${AUTH_REFRESH_REUSE_GRACE_SECONDS:-30}
     expose:
       - "3001"
     healthcheck:
@@ -27,6 +31,7 @@ services:
       dockerfile: web/Dockerfile
       args:
         API_PROXY_TARGET: http://backend:3001
+        NEXT_PUBLIC_AUTH_COOKIE_MODE: ${NEXT_PUBLIC_AUTH_COOKIE_MODE:-off}
     environment:
       NODE_ENV: production
       PORT: "3000"
