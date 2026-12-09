@@ -31,6 +31,16 @@ export class AssetXApiError extends Error {
 }
 
 export function isCounted(record: MobileInventorySnapshotRecord): boolean { return record.inventory_date !== null || record.actual_quantity !== null; }
+/** أسماء الحالات المخزنة في سطر التفصيل: القديمة بالإنجليزية والجديدة بالعربية.
+ *  تُوحَّد إلى الاسم العربي المستخدم في خادم AssetX قبل المطابقة أو الحفظ. */
+const CONDITION_CANONICAL: Record<string, string> = {
+  new: "جديد", "جديد": "جديد",
+  "needs maintenance": "يحتاج صيانة", "يحتاج صيانة": "يحتاج صيانة",
+  damaged: "تالف", "تالف": "تالف",
+};
+export function canonicalConditionName(name: string): string {
+  return CONDITION_CANONICAL[name.trim().toLowerCase()] ?? name.trim();
+}
 export function displayCycleStatus(status: CycleStatus): string { return status === "new" ? "جديدة" : status === "in_progress" ? "قيد التنفيذ" : "مغلقة"; }
 export function displayResult(result: InventoryResult): string {
   return { matched: "متطابق", deficit: "عجز", surplus: "زيادة", transferred: "موقع مختلف", missing: "مفقود", not_inventoried: "بانتظار الجرد" }[result];
@@ -70,8 +80,8 @@ export function dominantCondition(counts: ConditionCountInput[]): string | null 
 /** يطابق اسم الحالة مع قائمة حالات الخادم ويعيد معرفها ليرسل مع المزامنة. */
 export function statusIdByName(statuses: AssetStatusOption[], name: string | null): string | null {
   if (!name) return null;
-  const normalized = name.trim().toLowerCase();
-  return statuses.find((item) => item.name.trim().toLowerCase() === normalized)?.id ?? null;
+  const normalized = canonicalConditionName(name).toLowerCase();
+  return statuses.find((item) => canonicalConditionName(item.name).toLowerCase() === normalized)?.id ?? null;
 }
 
 export function friendlyError(error: unknown): string {

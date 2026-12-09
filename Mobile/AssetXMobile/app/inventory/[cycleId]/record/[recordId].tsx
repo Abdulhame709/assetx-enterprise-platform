@@ -3,20 +3,20 @@ import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-nativ
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { AppScreen, Card, PageHeader, PrimaryButton, SecondaryButton, StatusBadge, colors } from "@/components/mobile-ui";
-import { buildConditionNotes, dominantCondition, parseConditionNotes, statusIdByName, type CachedInventoryRecord, type ConditionCountInput } from "@/features/assetx/domain";
+import { buildConditionNotes, canonicalConditionName, dominantCondition, parseConditionNotes, statusIdByName, type CachedInventoryRecord, type ConditionCountInput } from "@/features/assetx/domain";
 import { getStatuses } from "@/features/assetx/api";
 import { getStoredSnapshot, queueInventoryMutation } from "@/features/assetx/offline-store";
 
 /** خانات التفصيل: اسم الحالة كما في خادم AssetX + تسمية عربية للعرض. */
 const CONDITION_FIELDS: { label: string; statusName: string; placeholder: string }[] = [
-  { label: "جديد / سليم", statusName: "New", placeholder: "0" },
-  { label: "يحتاج صيانة", statusName: "Needs Maintenance", placeholder: "0" },
-  { label: "تالف", statusName: "Damaged", placeholder: "0" },
+  { label: "جديد / سليم", statusName: "جديد", placeholder: "0" },
+  { label: "يحتاج صيانة", statusName: "يحتاج صيانة", placeholder: "0" },
+  { label: "تالف", statusName: "تالف", placeholder: "0" },
 ];
 
 export default function RecordScreen() {
   const router = useRouter(); const { cycleId, recordId } = useLocalSearchParams<{ cycleId: string; recordId: string }>(); const [record, setRecord] = useState<CachedInventoryRecord | null>(null); const [quantity, setQuantity] = useState(""); const [conditionCounts, setConditionCounts] = useState<string[]>(["", "", ""]); const [notes, setNotes] = useState(""); const [saving, setSaving] = useState(false);
-  const refresh = useCallback(async () => { const item = (await getStoredSnapshot(String(cycleId)))?.records.find((value) => value.record_id === String(recordId)) ?? null; setRecord(item); if (item) { setQuantity(String(item.actual_quantity ?? item.expected_quantity ?? 1)); const parsed = parseConditionNotes(item.notes); setNotes(parsed.restNotes ?? ""); const next = ["", "", ""]; for (const count of parsed.counts) { const index = CONDITION_FIELDS.findIndex((field) => field.statusName.toLowerCase() === count.statusName.trim().toLowerCase()); if (index >= 0 && count.quantity != null) next[index] = String(count.quantity); } setConditionCounts(next); } }, [cycleId, recordId]); useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+  const refresh = useCallback(async () => { const item = (await getStoredSnapshot(String(cycleId)))?.records.find((value) => value.record_id === String(recordId)) ?? null; setRecord(item); if (item) { setQuantity(String(item.actual_quantity ?? item.expected_quantity ?? 1)); const parsed = parseConditionNotes(item.notes); setNotes(parsed.restNotes ?? ""); const next = ["", "", ""]; for (const count of parsed.counts) { const index = CONDITION_FIELDS.findIndex((field) => canonicalConditionName(field.statusName) === canonicalConditionName(count.statusName)); if (index >= 0 && count.quantity != null) next[index] = String(count.quantity); } setConditionCounts(next); } }, [cycleId, recordId]); useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
   async function save(actualQuantity: number, conditionCountsInput: ConditionCountInput[]) {
     if (!record || !Number.isFinite(actualQuantity) || actualQuantity < 0) return Alert.alert("الكمية غير صحيحة", "أدخل رقماً صفراً أو أكبر.");
     const breakdown = buildConditionNotes(conditionCountsInput);
