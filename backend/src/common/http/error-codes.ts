@@ -6,6 +6,7 @@
 export const ERROR_CODES: Record<string, { http: number; code: string }> = {
   UNAUTHORIZED:            { http: 401, code: 'UNAUTHORIZED' },
   FORBIDDEN:               { http: 403, code: 'FORBIDDEN' },
+  CSRF_INVALID:            { http: 403, code: 'CSRF_INVALID' },
   INVALID_CREDENTIALS:     { http: 401, code: 'INVALID_CREDENTIALS' },
   ACCOUNT_LOCKED:          { http: 429, code: 'ACCOUNT_LOCKED' },
   SYNC_BATCH_TOO_LARGE:    { http: 413, code: 'PAYLOAD_TOO_LARGE' },

@@ -4,7 +4,10 @@
  * - auto-injects the Bearer token from the token store.
  * - on 401 with a refresh token available, attempts a one-time refresh and retries.
  * - throws ApiError with status + message for structured handling.
+ * - ADR-017: in cookie mode every request may carry the HttpOnly session cookie
+ *   and mutating requests echo the readable CSRF cookie.
  */
+import { isCookieMode, readCsrfToken } from '../auth/cookie-mode';
 
 /**
  * Browser calls stay same-origin by default so that the Next.js proxy can
@@ -74,12 +77,17 @@ export async function apiFetch<T = unknown>(
 
   const doRequest = async (t: string | null): Promise<Response> => {
     const signal = timeoutSignal(timeoutMs);
+    const cookieMode = isCookieMode();
+    // The CSRF token is re-read per attempt: a previous 401 may have rotated it.
+    const csrfToken = cookieMode && method !== 'GET' ? readCsrfToken() : null;
     try {
       return await fetch(`${API_BASE_URL}${path}`, {
         method,
+        ...(cookieMode ? { credentials: 'include' as const } : {}),
         headers: {
           'Content-Type': 'application/json',
           ...(t ? { Authorization: `Bearer ${t}` } : {}),
+          ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
           ...headers,
         },
         body: body === undefined ? undefined : JSON.stringify(body),

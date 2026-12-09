@@ -29,7 +29,7 @@ async function request(baseUrl: string, path: string, init: RequestInit): Promis
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(`${baseUrl}${path}`, { ...init, signal: controller.signal, headers: { Accept: "application/json", "Content-Type": "application/json", ...init.headers } });
+    return await fetch(`${baseUrl}${path}`, { ...init, signal: controller.signal, headers: { Accept: "application/json", "Content-Type": "application/json", "X-Client": "mobile", ...init.headers } });
   } catch {
     throw new AssetXApiError("NETWORK_REQUEST_FAILED");
   } finally {

@@ -75,10 +75,15 @@ export class LoginRequestDto {
 }
 
 export class RefreshRequestDto {
+  /**
+   * Optional: cookie-mode browsers send no body. A missing body token is a
+   * normal 401, never a validation error.
+   */
+  @IsOptional()
   @IsString()
   @MinLength(20)
   @MaxLength(4096)
-  refreshToken!: string;
+  refreshToken?: string;
 }
 
 export class ResetPasswordRequestDto {

@@ -23,7 +23,7 @@ A **one-line index** of all ADRs (no new ADRs here). Full ADRs live in `db/ADR-*
 | ADR-014 | Release Strategy | ✅ Accepted |
 | ADR-015 | Disaster Recovery | ✅ Accepted |
 | ADR-016 | Frontend Authentication Integration (PRE-P3.1) | ✅ Accepted |
-| ADR-017 | Refresh token in httpOnly cookie + CSRF (F-6) | 📝 Proposed |
+| ADR-017 | Refresh token in httpOnly cookie + CSRF (F-6) | ✅ Accepted |
 | ADR-007 | Extend Asset Movement Lifecycle | ✅ Accepted |
 | ADR-009 | Authorization Hardening | ✅ Accepted |
 | ADR-010 | Audit & Compliance Engine | ✅ Accepted |

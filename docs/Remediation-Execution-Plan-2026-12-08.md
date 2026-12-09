@@ -1,7 +1,7 @@
 # خطة تنفيذ الإصلاحات — AssetX Enterprise Platform
 
 **التاريخ:** 2026-12-08  
-**الفرع:** `feat/reports-workspace` (آخر commit: `2b301dc`)  
+**الفرع:** `feat/reports-workspace` (آخر commit: `629be38`)  
 **المرجع:** تقييمات النماذج المتعددة + تحقق فعلي من الكود والتشغيل
 
 ---
@@ -170,32 +170,45 @@
 
 ---
 
-### F-6 — رموز الوصول محفوظة في `localStorage` (ADR مكتوب، بانتظار التنفيذ)
+### F-6 — رموز الوصول محفوظة في `localStorage` ✅ (منفَّذ وفق ADR-017)
 
-**الوضع:** `tokenStore` يحفظ access/refresh tokens في `localStorage`، وأي XSS ناجح يستطيع قراءتها ورفعها.
+**الوضع السابق:** `tokenStore` يحفظ access/refresh tokens في `localStorage`، وأي XSS ناجح يستطيع قراءتها ورفعها.
 
-**القرار:** `db/ADR-017_httpOnly_refresh_token_cookie.md` (Proposed) — نقل refresh token إلى
-كوكي `__Host-ax_refresh` بخصائص `HttpOnly; Secure; SameSite=Lax; Path=/`، وإبقاء access token
-في الذاكرة فقط مع تجديد عند الإقلاع، وحماية CSRF عبر `Origin` + رمز مزدوج
-(`__Host-ax_csrf` + `X-CSRF-Token`)، وتدوير/إبطال عائلة الجلسة عند إعادة استخدام رمز مُبطَل.
-الجوال يبقى على Bearer. القرار يشترط بقاء الويب والـAPI على نفس الموقع (Caddy/rewrite)؛
-معاينات Netlify/Vercel المنفصلة تبقى على Bearer.
+**المنفَّذ:**
+- الخلفية: `backend/src/api/auth/auth-cookies.ts` (قراءة `Cookie` يدويًا بلا `cookie-parser`،
+  بادئة `__Host-` عند `Secure` فقط، مقارنة CSRF ثابتة الزمن، فحص `Origin` من `CORS_ORIGIN`).
+- `AuthController`: login/refresh/logout مع كوكي `ax_refresh` (`HttpOnly; Secure;
+  SameSite=Lax; Path=/; Max-Age=604800`) وكوكي `ax_csrf` مقروء، و`Cache-Control: no-store`،
+  ودعم `X-Client: mobile`، ورمز خطأ جديد `CSRF_INVALID` (403).
+- `AuthService`: إبطال جلستَي الوصول والتحديث عند logout، واحتواء إعادة الاستخدام عبر
+  تتبّع `replaced_by` (CTE تكراري) مع نافذة سماح `AUTH_REFRESH_REUSE_GRACE_SECONDS`
+  (افتراضي 30 ثانية) لتفادي حلقة تسجيل خروج بين تبويبين.
+- الويب: `NEXT_PUBLIC_AUTH_COOKIE_MODE=on` يجعل `token-store` في الذاكرة فقط ويمسح
+  المفاتيح القديمة، و`/auth/refresh` عبر الكوكي مع إعادة محاولة واحدة عند خسارة سباق
+  التدوير، و`credentials: 'include'` + `X-CSRF-Token` في `client.ts`، وعدم حفظ الجلسة
+  الكاملة (بالرموز) في `assetx.session.v1`.
+- الجوال: ترويسة `X-Client: mobile` في `Mobile/AssetXMobile/features/assetx/api.ts`.
 
-**لماذا لم يُنفَّذ بعد:** التنفيذ على ثلاث مراحل خلف راية `AUTH_COOKIE_MODE`
-(`off|dual|only`) ويحتاج تغيير عقد `/auth/login` و`/auth/refresh`، وإضافة `cookie-parser`،
-واختبارات CSRF/التدوير، وتحديث عميل الويب. لا يحتاج ترحيل قاعدة بيانات.
+**التحقق:** `auth-cookies.unit` 12/12 · `auth-cookie-mode.e2e` 10/10 (كوكي/CSRF/Origin/
+أوضاع `off|dual|only`/الجوال/إبطال الجلسة) · `auth.integration` 15/15 (احتواء إعادة
+الاستخدام ونافذة السماح وlogout) · الويب `tsc` نظيف و160/160 اختبارًا. لا ترحيل قاعدة بيانات.
 
-**تخفيف مؤقت منفَّذ:** CSP وترويسات أمان في `next.config.mjs` تقلّل احتمال نجاح XSS
-(`script-src 'self' 'unsafe-inline'` مؤقتًا لحين اعتماد nonce، و`frame-ancestors 'none'`).
-هذا لا يغني عن النقل إلى httpOnly cookie، لكنه يرفع كلفة الاستغلال.
+**التفعيل:** الراية افتراضية `off` (سلوك قديم). على نفس الموقع: خلفية `dual` ثم `only`
+مع بناء ويب `NEXT_PUBLIC_AUTH_COOKIE_MODE=on`؛ ويجب تطابق الخلفية والويب. المعاينات
+المنفصلة تبقى `off`. متبقٍ: الفحص اليدوي/المتصفح وHTTPS على staging (مسجّل في ADR-017).
 
 ---
 
 ### F-10 — إعادة تمثيل النشر على Docker (مؤجَّل)
 
-إعادة تمثيل `ops/production/rehearsal/run.sh` تحتاج Docker وبيئة معزولة. لم تُعَد في هذه الجلسة.
-تبقى بوابة «جاهزية النشر» مفتوحة حتى تشغيلها على runner متاح، مع توثيق النتيجة في
+إعادة تمثيل `ops/production/rehearsal/run.sh` تحتاج Docker وبيئة معزولة. لم تُعَد في هذه الجلسة:
+لا Docker CLI ولا Docker Desktop ولا خدمة Docker على الجهاز، ولم يُزيَّف أي نجاح. تبقى بوابة
+«جاهزية النشر» مفتوحة حتى تشغيلها على runner متاح، مع توثيق النتيجة في
 `docs/Staging-Rehearsal-Report.md`.
+
+**أقصى تحقق ممكن محليًا:** `bash -n ops/production/rehearsal/run.sh` نجح (فحص صياغة فقط،
+ليس تشغيلًا)، ومراجعة السكربت تُظهر أنه يبني الصور من commit مراجَع ويشغّل
+`docker compose` — ولهذا لا يمكن محاكاته دون Docker.
 
 ---
 

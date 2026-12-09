@@ -141,3 +141,86 @@ describe('refreshSession', () => {
     expect(tokenStore.getAccess()).not.toBeNull();
   });
 });
+
+describe('refreshSession — cookie mode (ADR-017)', () => {
+  const fetchMock = vi.fn();
+  let storage: Map<string, string>;
+
+  beforeEach(() => {
+    storage = new Map();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, value); },
+      removeItem: (key: string) => { storage.delete(key); },
+    });
+    vi.stubGlobal('document', { cookie: '__Host-ax_csrf=synthetic-csrf' });
+    process.env.NEXT_PUBLIC_AUTH_COOKIE_MODE = 'on';
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    tokenStore.clear();
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_AUTH_COOKIE_MODE;
+    tokenStore.clear();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('refreshes with credentials and an empty body, and keeps tokens out of storage', async () => {
+    const nextAccess = accessToken(1);
+    fetchMock.mockImplementation(async (input: string) => {
+      if (input.endsWith('/tenant/current')) {
+        return jsonResponse({ id: 'synthetic-tenant', name: 'Tenant', tenant_code: 'TEN' });
+      }
+      return jsonResponse({ accessToken: nextAccess });
+    });
+
+    const session = await refreshSession();
+
+    expect(session).toMatchObject({ accessToken: nextAccess, tenant: { code: 'TEN' } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      `${API_BASE_URL}/auth/refresh`,
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        body: JSON.stringify({}),
+        headers: expect.objectContaining({ 'X-CSRF-Token': 'synthetic-csrf' }),
+      }),
+    );
+    expect(storage.size).toBe(0);
+    expect(tokenStore.getRefresh()).toBeNull();
+  });
+
+  it('skips the round-trip when the readable CSRF cookie is absent', async () => {
+    vi.stubGlobal('document', { cookie: '' });
+
+    expect(await refreshSession()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('retries once after losing a rotation race between tabs', async () => {
+    const nextAccess = accessToken(1);
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 'UNAUTHORIZED', message: 'stale' } }, 401))
+      .mockImplementation(async (input: string) => {
+        if (input.endsWith('/tenant/current')) {
+          return jsonResponse({ id: 'synthetic-tenant', name: 'Tenant', tenant_code: 'TEN' });
+        }
+        return jsonResponse({ accessToken: nextAccess });
+      });
+
+    const session = await refreshSession();
+
+    expect(session).toMatchObject({ accessToken: nextAccess });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0];
+    const [retryUrl, retryInit] = fetchMock.mock.calls[1];
+    expect(firstUrl).toBe(`${API_BASE_URL}/auth/refresh`);
+    expect(retryUrl).toBe(`${API_BASE_URL}/auth/refresh`);
+    expect(JSON.parse(firstInit.body)).toEqual({});
+    expect(JSON.parse(retryInit.body)).toEqual({});
+  });
+});

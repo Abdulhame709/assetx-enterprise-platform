@@ -151,4 +151,42 @@ describe('AuthService — integration (real PostgreSQL)', () => {
       h.auth.login({ username: 'race_user', password: 'StrongPass123' }),
     ).rejects.toThrow('ACCOUNT_LOCKED');
   });
+
+  it('refresh — a replay outside the grace window revokes the whole replacement chain', async () => {
+    const login = await h.auth.login({ username: 'alice', password: 'NewStrongPass456' });
+    const rotated = await h.auth.refresh(login.refreshToken);
+
+    const savedGrace = process.env.AUTH_REFRESH_REUSE_GRACE_SECONDS;
+    process.env.AUTH_REFRESH_REUSE_GRACE_SECONDS = '0';
+    try {
+      // Replaying the consumed token after the window is what a stolen cookie
+      // looks like; the legitimate descendant must not stay usable.
+      await expect(h.auth.refresh(login.refreshToken)).rejects.toThrow('SESSION_REVOKED');
+    } finally {
+      if (savedGrace === undefined) delete process.env.AUTH_REFRESH_REUSE_GRACE_SECONDS;
+      else process.env.AUTH_REFRESH_REUSE_GRACE_SECONDS = savedGrace;
+    }
+
+    await expect(h.auth.refresh(rotated.refreshToken)).rejects.toThrow('SESSION_REVOKED');
+  });
+
+  it('refresh — a replay inside the grace window keeps the rotated session (multi-tab race)', async () => {
+    const login = await h.auth.login({ username: 'alice', password: 'NewStrongPass456' });
+    const rotated = await h.auth.refresh(login.refreshToken);
+
+    await expect(h.auth.refresh(login.refreshToken)).rejects.toThrow('SESSION_REVOKED');
+    // Another tab lost the rotation race moments ago: its retry with the winner's
+    // cookie must still succeed instead of logging the user out.
+    const second = await h.auth.refresh(rotated.refreshToken);
+    expect(second.accessToken).toBeDefined();
+  });
+
+  it('logout — revokes the access session and the refresh-cookie session together', async () => {
+    const login = await h.auth.login({ username: 'alice', password: 'NewStrongPass456' });
+    await h.auth.logout(login.accessToken, login.refreshToken);
+
+    const decoded = h.tokens.decode(login.refreshToken);
+    expect(decoded).not.toBeNull();
+    await expect(h.auth.refresh(login.refreshToken)).rejects.toThrow('SESSION_REVOKED');
+  });
 });

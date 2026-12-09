@@ -83,26 +83,33 @@ export function buildSessionFromPayload(
   };
 }
 
+/** Fetch tenant name/code for the signed-in user; never fails the session. */
+export async function fetchTenantContext(
+  accessToken: string,
+  fallbackId: string,
+): Promise<{ id: string; name: string; code: string }> {
+  let tenant = { id: fallbackId, name: '', code: '' };
+  try {
+    const res = await fetch(`${API_BASE_URL}/tenant/current`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (res.ok) {
+      const t = (await res.json()) as { id?: string; tenant_code?: string; name?: string };
+      tenant = { id: t.id ?? fallbackId, name: t.name ?? '', code: t.tenant_code ?? '' };
+    }
+  } catch {
+    /* keep the fallback tenant — session still valid via token */
+  }
+  return tenant;
+}
+
 /** Map the real backend login response into a unified frontend Session. */
 export async function buildSessionFromLogin(loginResponse: BackendLoginResponse): Promise<Session> {
   tokenStore.set(loginResponse.accessToken, loginResponse.refreshToken ?? null);
   const payload = decodeJwtPayload(loginResponse.accessToken);
 
   const tenantId = loginResponse.user.tenant_id ?? payload.tenant_id ?? '';
-
-  // Fetch tenant details (name/code) via the real endpoint.
-  let tenant = { id: tenantId, name: '', code: '' };
-  try {
-    const res = await fetch(`${API_BASE_URL}/tenant/current`, {
-      headers: { Authorization: `Bearer ${loginResponse.accessToken}` },
-    });
-    if (res.ok) {
-      const t = (await res.json()) as { id: string; tenant_code: string; name: string };
-      tenant = { id: t.id ?? tenantId, name: t.name, code: t.tenant_code };
-    }
-  } catch {
-    /* keep default tenant — session still valid via token */
-  }
+  const tenant = await fetchTenantContext(loginResponse.accessToken, tenantId);
 
   return buildSessionFromPayload(
     loginResponse.accessToken,

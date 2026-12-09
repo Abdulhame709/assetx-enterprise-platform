@@ -214,14 +214,26 @@ export class AuthService {
     return this.hasher.verify(password, user.password_hash);
   }
 
-  /** Logout: revoke the access token's server-side session. */
-  async logout(token: string): Promise<void> {
+  /** Logout: revoke the server-side sessions behind the access and refresh tokens. */
+  async logout(token: string, refreshToken?: string): Promise<void> {
+    const sessionIds = new Set<string>();
     const payload = this.tokens.decode(token);
-    if (!payload?.session_id) return;
+    if (payload?.session_id) sessionIds.add(payload.session_id);
+    if (refreshToken) {
+      // An expired or already-rotated cookie is still a successful logout; only a
+      // valid refresh token names a session that has to be revoked here.
+      try {
+        const refresh = this.tokens.verifyRefreshToken(refreshToken);
+        if (refresh?.session_id) sessionIds.add(refresh.session_id);
+      } catch {
+        /* invalid or expired refresh cookie: nothing left to revoke */
+      }
+    }
+    if (!sessionIds.size) return;
     await this.db.query(
       `UPDATE auth_sessions SET revoked_at = now()
-       WHERE id = $1 AND revoked_at IS NULL`,
-      [payload.session_id],
+       WHERE id = ANY($1::uuid[]) AND revoked_at IS NULL`,
+      [[...sessionIds]],
     );
   }
 
@@ -281,7 +293,10 @@ export class AuthService {
         new Date(Date.now() + REFRESH_SESSION_TTL_MS).toISOString(),
       ],
     );
-    if (!rows[0]) throw new Error('SESSION_REVOKED');
+    if (!rows[0]) {
+      await this.containReplayedRefreshToken(payload, refreshToken);
+      throw new Error('SESSION_REVOKED');
+    }
 
     await this.audit.log({
       tenant_id: user.tenant_id,
@@ -291,6 +306,43 @@ export class AuthService {
       entityId: user.id,
     }).catch(() => undefined);
     return { accessToken: newAccessToken, refreshToken: newRefreshToken };
+  }
+
+  /**
+   * Reusing a refresh token that was already rotated is the signature of a stolen
+   * cookie: revoke the whole replacement chain so the thief's descendant cannot
+   * outlive the legitimate rotation. A short grace window keeps a legitimate
+   * multi-tab race from logging everyone out — the losing tab retries with the
+   * cookie the winning tab just set (ADR-017).
+   */
+  private async containReplayedRefreshToken(
+    payload: TokenPayload,
+    refreshToken: string,
+  ): Promise<void> {
+    const { rows } = await this.db.query<{ revoked_at: Date | string | null }>(
+      `SELECT revoked_at FROM auth_sessions
+        WHERE id = $1 AND user_id = $2 AND tenant_id = $3 AND token_hash = $4`,
+      [payload.session_id, payload.sub, payload.tenant_id, hashOpaqueToken(refreshToken)],
+    );
+    const revokedAt = rows[0]?.revoked_at;
+    if (!revokedAt) return; // unknown or expired token, nothing to contain
+
+    const graceMs = Number(process.env.AUTH_REFRESH_REUSE_GRACE_SECONDS ?? '30') * 1000;
+    const revokedAgoMs = Date.now() - new Date(revokedAt).getTime();
+    if (Number.isFinite(graceMs) && graceMs > 0 && revokedAgoMs < graceMs) return;
+
+    await this.db.query(
+      `WITH RECURSIVE chain AS (
+         SELECT id, replaced_by FROM auth_sessions WHERE id = $1
+         UNION ALL
+         SELECT child.id, child.replaced_by
+           FROM auth_sessions child
+           JOIN chain ON child.id = chain.replaced_by
+       )
+       UPDATE auth_sessions SET revoked_at = now()
+        WHERE id IN (SELECT id FROM chain) AND revoked_at IS NULL`,
+      [payload.session_id],
+    );
   }
 
   /**

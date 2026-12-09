@@ -1,6 +1,6 @@
 # ADR-017 — Move the refresh token to an httpOnly cookie (F-6)
 
-**Status:** Proposed
+**Status:** Accepted — implemented 2026-12-09
 **Date:** 2026-12-09
 **Deciders:** Principal Software Architect, Security Reviewer, Staff Frontend Engineer
 **Related:** ADR-004 (RLS) · ADR-009 (Authorization) · ADR-016 (Frontend auth integration) · Finding F-6
@@ -45,7 +45,7 @@ web client. Mobile keeps the existing Bearer contract.
 
 | Property | Value | Rationale |
 |---|---|---|
-| Name | `__Host-ax_refresh` | `__Host-` forbids `Domain`, forces `Path=/` and `Secure`, so a subdomain cannot overwrite it. |
+| Name | `__Host-ax_refresh` | `__Host-` forbids `Domain`, forces `Path=/` and `Secure`, so a subdomain cannot overwrite it. Plain-HTTP local dev drops the prefix (`ax_refresh`) because browsers reject a `__Host-` cookie without `Secure`; staging/production always keep it. |
 | Value | the opaque refresh JWT | Never exposed to JavaScript. |
 | `HttpOnly` | yes | Unreadable from `document.cookie`. |
 | `Secure` | yes (except explicit local-dev opt-out) | HTTPS only. |
@@ -93,6 +93,10 @@ refresh token is presented, walk the `replaced_by` chain (recursive CTE) and rev
 every descendant session. If an attacker rotated first, the legitimate client's
 failed refresh kills the attacker's descendant too, instead of leaving it valid for
 7 days. This needs no schema change.
+
+A short grace window (`AUTH_REFRESH_REUSE_GRACE_SECONDS`, default 30) skips
+containment when the token was rotated moments ago: that is the normal multi-tab
+race, not theft. `0` disables the grace for a strict deployment.
 
 ### Multi-tab behaviour
 
@@ -161,10 +165,12 @@ Cookies only work when the web app and the API are **same-site**:
 Each phase is independently deployable and reversible with `AUTH_COOKIE_MODE`
 (`off` | `dual` | `only`).
 
-1. **Backend, dual mode.** Add `cookie-parser`; `login`/`refresh` set the cookies in
-   addition to the current body response; `refresh` and `logout` accept the cookie;
-   add the Origin and CSRF checks (enforced only when the cookie is used). Mobile
-   behaviour is unchanged.
+1. **Backend, dual mode.** Cookies are read from the raw `Cookie` header by a small,
+   tested helper in `backend/src/api/auth/auth-cookies.ts`; no `cookie-parser`
+   dependency was added (the JWT is already signed, so signed cookies add nothing).
+   `login`/`refresh` set the cookies in addition to the current body response;
+   `refresh` and `logout` accept the cookie; add the Origin and CSRF checks
+   (enforced only when the cookie is used). Mobile behaviour is unchanged.
 2. **Web, cookie mode.** Stop writing `assetx.access.v1` / `assetx.refresh.v1`; keep
    the access token in memory; refresh on boot; send `X-CSRF-Token` on auth calls and
    set `credentials: 'include'` on `fetch` (harmless same-origin, required if
@@ -181,20 +187,32 @@ not used (replay containment walks `replaced_by`).
 
 ## Verification
 
-- Backend e2e:
-  - `login` sets `__Host-ax_refresh` with `HttpOnly; Secure; SameSite=Lax; Path=/`
-    and no refresh token in the JSON body.
-  - `refresh` with the cookie rotates and returns a new access token; the old cookie
-    value is rejected (`SESSION_REVOKED`) and its descendants are revoked.
-  - `refresh` without the CSRF header or with a foreign `Origin` → `403`.
-  - `logout` revokes the session and clears both cookies.
-  - Mobile body refresh still works with `X-Client: mobile`.
-- Web unit tests: no `localStorage`/`sessionStorage` token writes; boot refresh;
-  single retry on a lost rotation race; legacy keys removed.
-- Manual/browser: reload keeps the session; two tabs refresh without a logout loop;
-  logout clears cookies; CSP/Lighthouse unchanged.
-- Staging: HTTPS + `Secure` cookie accepted; plain HTTP rejected; `SameSite` behaviour
-  verified from a cross-site page.
+Implemented and verified locally on 2026-12-09:
+
+- `backend/test/auth-cookies.unit.spec.ts` — 12/12: mode/secure resolution, `__Host-`
+  prefix, cookie parsing, constant-time CSRF compare, Origin allowlist, native
+  detection, cookie emission/clearing.
+- `backend/test/auth-cookie-mode.e2e.spec.ts` — 10/10: real HTTP app over PGlite.
+  `only` mode login sets `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`
+  and hides the refresh token; rotation rejects replay; missing CSRF or foreign
+  Origin → `403 CSRF_INVALID`; browser body refresh refused; mobile body refresh
+  works; `AUTH_ALLOW_BODY_REFRESH=false` blocks it; `dual` and `off` behave as
+  documented; logout clears both cookies and revokes the session.
+- `backend/test/auth.integration.spec.ts` — 15/15, including replay containment
+  outside the grace window (whole `replaced_by` chain revoked), the multi-tab grace
+  window (rotated session survives), and logout revoking access + refresh sessions.
+- `web` — `tsc --noEmit` clean, 160/160 Vitest tests: cookie mode never writes
+  tokens to storage, `/auth/refresh` posts an empty body with credentials, one
+  retry after a lost rotation race, skips the round-trip without a CSRF cookie,
+  legacy keys purged.
+
+Remaining manual/staging checks (not executable on this machine):
+
+- Reload keeps the session; two tabs refresh without a logout loop; logout clears
+  cookies; CSP/Lighthouse unchanged.
+- Staging: HTTPS + `Secure` cookie accepted; plain HTTP rejected; `SameSite`
+  behaviour verified from a cross-site page.
+
 
 ## References
 
