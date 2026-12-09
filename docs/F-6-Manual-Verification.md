@@ -1,0 +1,134 @@
+# F-6 — التحقق اليدوي من كوكي refresh (staging)
+
+**الغرض:** تأكيد سلوك ADR-017 في متصفح حقيقي على بيئة HTTPS same-site، بعد نجاح
+الاختبارات الآلية (`auth-cookie-mode.e2e` 10/10، `auth-cookies.unit` 12/12،
+`auth.integration` 15/15، واختبارات الويب 160/160).
+
+## 1. المتطلبات قبل البدء
+
+- [ ] رابط staging بـHTTPS، والويب والـAPI على **نفس الموقع** (Caddy أو Next rewrite).
+- [ ] الخلفية: `AUTH_COOKIE_MODE=only` و`AUTH_COOKIE_SECURE=true`، و`CORS_ORIGIN` يساوي أصل الويب بالضبط.
+- [ ] الويب مبني بـ`NEXT_PUBLIC_AUTH_COOKIE_MODE=on` (قيمة build-time).
+- [ ] حساب اختبار بصلاحيات معروفة (لا تستخدم حسابًا إنتاجيًا).
+- [ ] متصفح حديث + DevTools (F12).
+
+> محليًا على HTTP فقط: تُسقط بادئة `__Host-` وتصبح الأسماء `ax_refresh` / `ax_csrf`،
+> وخصائص `Secure` لا تُختبر. الفحص الكامل يحتاج HTTPS.
+
+## 2. الفحوصات في المتصفح
+
+### ف-1: تسجيل الدخول
+1. افتح DevTools → **Network** وفعّل **Preserve log**.
+2. سجّل الدخول.
+3. افتح طلب `POST /auth/login` وتحقق:
+   - [ ] الحالة `201`.
+   - [ ] جسم الاستجابة يحتوي `accessToken` و`user`، و**لا يحتوي `refreshToken`**.
+   - [ ] ترويسة `Cache-Control: no-store`.
+   - [ ] `Set-Cookie: __Host-ax_refresh=...; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`.
+   - [ ] `Set-Cookie: __Host-ax_csrf=...` **بدون** `HttpOnly` (لأن JS يقرأه).
+
+### ف-2: الكوكي والتخزين
+1. **Application → Cookies** → أصل التطبيق:
+   - [ ] `__Host-ax_refresh` موجود، و`HttpOnly` مفعّل، و`Secure` مفعّل، و`SameSite=Lax`، و`Path=/`.
+   - [ ] لا توجد قيمة `Domain` (host-only).
+2. **Console**:
+   ```js
+   document.cookie
+   ```
+   - [ ] يظهر `__Host-ax_csrf` فقط، ولا يظهر `__Host-ax_refresh`.
+3. **Application → Local Storage / Session Storage**:
+   - [ ] لا يوجد `assetx.access.v1` ولا `assetx.refresh.v1` ولا `assetx.session.v1`.
+
+### ف-3: إعادة التحميل
+1. اضغط F5.
+2. راقب Network:
+   - [ ] طلب واحد `POST /auth/refresh` يعيد `201` ويضبط كوكي refresh جديدة.
+   - [ ] تبقى مسجّلًا، وتعمل الطلبات اللاحقة.
+   - [ ] لا رموز في التخزين بعد التحميل.
+
+### ف-4: التدوير
+1. بعد إعادة التحميل، قارن قيمة `__Host-ax_refresh` قبل وبعد:
+   - [ ] القيمة تغيّرت (تدوير فعلي).
+   - [ ] قيمة `__Host-ax_csrf` بقيت كما هي (لتفادي كسر التبويبات المتوازية).
+
+### ف-5: الحماية من CSRF
+من **Console** على نفس الأصل:
+```js
+await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+```
+- [ ] النتيجة `403` ورمز `CSRF_INVALID` (لأن ترويسة `X-CSRF-Token` غائبة).
+
+ثم جرّب مع الرمز:
+```js
+const csrf = document.cookie.split('; ').find((c) => c.startsWith('__Host-ax_csrf='))?.split('=')[1];
+await fetch('/api/auth/refresh', {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'X-CSRF-Token': decodeURIComponent(csrf) },
+});
+```
+- [ ] النتيجة `201` مع `accessToken` جديد.
+
+### ف-6: الخروج
+1. اضغط تسجيل الخروج.
+2. تحقق:
+   - [ ] `POST /auth/logout` يعيد `201`.
+   - [ ] `Set-Cookie` يمسح الكوكيين (`Expires=Thu, 01 Jan 1970`).
+   - [ ] اختفت الكوكيز من Application → Cookies.
+   - [ ] إعادة تحميل الصفحة تُبقي المستخدم غير مسجّل.
+   - [ ] `POST /auth/refresh` بعد الخروج يعيد `401`.
+
+### ف-7: تبويبان متوازيان
+1. افتح التطبيق في تبويبين مسجّلين.
+2. اضغط F5 في التبويبين خلال ثانية تقريبًا.
+3. تحقق:
+   - [ ] يبقى الاثنان مسجّلين (قد يفشل طلب واحد ويُعاد تلقائيًا مرة واحدة).
+   - [ ] لا حلقة تسجيل خروج ولا قفز متكرر لصفحة الدخول.
+
+### ف-8 (اختياري): الجوال
+- [ ] تطبيق الجوال يرسل `X-Client: mobile`.
+- [ ] login يعيد `refreshToken` في الجسم ولا يضبط كوكيز.
+- [ ] refresh بالجسم يعمل ويعيد زوجًا جديدًا.
+
+## 3. أوامر API مساعدة (bash/curl)
+
+استبدل القيم، واستخدم حساب اختبار فقط:
+
+```bash
+BASE="https://staging.example.com/api"
+ORIGIN="https://staging.example.com"
+USER="test-user"
+PASS="***"
+
+# login: لاحظ Set-Cookie وجسم الاستجابة
+curl -i -c jar.txt -H 'Content-Type: application/json' -H "Origin: $ORIGIN" \
+  -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}" "$BASE/auth/login"
+
+csrf=$(awk '$6 ~ /ax_csrf$/ {print $7}' jar.txt)
+
+# refresh بدون CSRF → يجب 403 CSRF_INVALID
+curl -i -b jar.txt -X POST -H "Origin: $ORIGIN" "$BASE/auth/refresh"
+
+# refresh مع CSRF → يجب 201
+curl -i -b jar.txt -c jar.txt -X POST -H "Origin: $ORIGIN" \
+  -H "X-CSRF-Token: $csrf" "$BASE/auth/refresh"
+
+# origin أجنبي → يجب 403
+curl -i -b jar.txt -X POST -H "Origin: https://evil.example" \
+  -H "X-CSRF-Token: $csrf" "$BASE/auth/refresh"
+```
+
+## 4. معايير القبول
+
+| # | المعيار | النتيجة |
+|---|---|---:|
+| 1 | login لا يعيد refreshToken في الجسم، ويضبط كوكي HttpOnly/Secure | ☐ |
+| 2 | JS لا يقرأ كوكي refresh، ولا توجد رموز في التخزين | ☐ |
+| 3 | reload يجدّد الجلسة تلقائيًا | ☐ |
+| 4 | rotation يغيّر refresh ويُبقي CSRF | ☐ |
+| 5 | refresh بدون CSRF أو من origin أجنبي → 403 | ☐ |
+| 6 | logout يمسح الكوكيز ويُبطل الجلسة | ☐ |
+| 7 | تبويبان لا يسببان حلقة خروج | ☐ |
+| 8 | الجوال يحتفظ بعقد Bearer + `X-Client: mobile` | ☐ |
+
+**التوقيع:** من نفّذ الفحص: __________ · التاريخ: __________ · البيئة: __________

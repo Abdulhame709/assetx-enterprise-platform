@@ -202,8 +202,12 @@
 ### F-10 — إعادة تمثيل النشر على Docker ✅
 
 **النتيجة:** نُفّذت `ops/production/rehearsal/run.sh` فعليًا على GitHub Actions runner
-(`ubuntu-latest`، Docker Engine + Compose v2) من checkout نظيف للـcommit `1f7f8b0`،
-ونجحت في **3m38s** (Run `48295589126`).
+(`ubuntu-latest`، Docker Engine + Compose v2) من checkout نظيف، **مرتين**:
+
+| التشغيل | Commit | المدة | النتيجة |
+|---|---|---:|---:|
+| الأول | `1f7f8b0` | 3m38s | ناجح |
+| الثاني بعد ترقية الـactions | `c3b90b6` | 4m19s | ناجح |
 
 **ما أُثبت:** بناء صور الإنتاج من commit نظيف، PostgreSQL 18 مع TLS وشهادة داخلية،
 migrations متكررة، عزل RLS بدور runtime، إنشاء أول مسؤول، HTTPS smoke، refresh/SSE،
@@ -211,8 +215,12 @@ migrations متكررة، عزل RLS بدور runtime، إنشاء أول مسؤ
 `Isolated release rehearsal passed: TLS PostgreSQL, migrations, runtime RLS, first admin, HTTPS, refresh, SSE, restart and recovery`.
 
 **الأتمتة:** `.github/workflows/production-rehearsal.yml` يشغّله عند دفع الفرع/الوسم أو يدويًا،
-بحد 45 دقيقة وتنظيف مساحة القرص. الرابط:
-https://github.com/Abdulhame709/assetx-enterprise-platform/actions/runs/48295589126
+بحد 45 دقيقة وتنظيف مساحة القرص. آخر تشغيل:
+https://github.com/Abdulhame709/assetx-enterprise-platform/actions/runs/48298634284
+
+**تنبيهات Actions:** أُزيلت بالكامل؛ رُقّيت `actions/checkout` و`actions/setup-node` إلى `v7`
+(تعمل على `node24`)، و`pnpm/action-setup` إلى `v6`، و`gitleaks-action` إلى `v3`،
+ورُفع Node في `uptime.yml` إلى 22. التحقق: عدد annotations على `c3b90b6` = 0.
 
 **الحدود:** بروفة معزولة بشهادة داخلية وبيانات fixture، وليست نشرًا إنتاجيًا فعليًا؛
 لا تختبر DNS/ACME العام ولا PostgreSQL مُدار ولا PITR/RPO/RTO. تبقى هذه اختبارات

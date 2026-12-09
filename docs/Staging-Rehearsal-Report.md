@@ -30,9 +30,13 @@
 
 ## بروفة النشر المعزولة على Docker (F-10) — 2026-12-09
 
-**النتيجة:** ناجحة. شُغّل `ops/production/rehearsal/run.sh` على GitHub Actions runner
-(`ubuntu-latest`، Docker Engine + Compose v2) من checkout نظيف للـcommit `1f7f8b0`،
-واكتمل في **3m38s** (Run `48295589126`).
+**النتيجة:** ناجحة مرتين متتاليتين. شُغّل `ops/production/rehearsal/run.sh` على GitHub
+Actions runner (`ubuntu-latest`، Docker Engine + Compose v2) من checkout نظيف:
+
+| التشغيل | Commit | المدة | النتيجة | الرابط |
+|---|---|---:|---:|---|
+| الأول | `1f7f8b0` | 3m38s | ناجح | https://github.com/Abdulhame709/assetx-enterprise-platform/actions/runs/48295589126 |
+| الثاني (بعد ترقية الـactions) | `c3b90b6` | 4m19s | ناجح | https://github.com/Abdulhame709/assetx-enterprise-platform/actions/runs/48298634284 |
 
 | البند | النتيجة | الدليل |
 |---|---:|---|
@@ -40,8 +44,7 @@
 | PostgreSQL TLS + migrations متكررة + RLS + أول مسؤول | ناجح | خرج السكربت النهائي |
 | HTTPS smoke + refresh/SSE + restart + backup/restore | ناجح | `Isolated release rehearsal passed: ... restart and recovery` |
 | تنظيف الموارد | ناجح | المشروع والصور والـvolumes أُزيلت تلقائيًا |
-
-**الرابط:** https://github.com/Abdulhame709/assetx-enterprise-platform/actions/runs/48295589126
+| تنبيهات deprecation في Actions | 0 | GitHub annotations = 0 بعد ترقية `checkout`/`setup-node` إلى v7 و`gitleaks` إلى v3 |
 
 **الحدود:** هذه بروفة معزولة بشهادة داخلية وبيانات fixture، وليست نشرًا إنتاجيًا فعليًا؛
 لا تختبر DNS/ACME العام ولا مزود PostgreSQL مُدار ولا PITR/RPO/RTO. أُضيف
