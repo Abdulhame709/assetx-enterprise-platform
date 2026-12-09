@@ -1,7 +1,7 @@
 # خطة تنفيذ الإصلاحات — AssetX Enterprise Platform
 
 **التاريخ:** 2026-12-08  
-**الفرع:** `feat/reports-workspace` (آخر commit: `629be38`)  
+**الفرع:** `feat/reports-workspace` (آخر commit: `1f7f8b0`)  
 **المرجع:** تقييمات النماذج المتعددة + تحقق فعلي من الكود والتشغيل
 
 ---
@@ -199,21 +199,24 @@
 
 ---
 
-### F-10 — إعادة تمثيل النشر على Docker (مؤجَّل)
+### F-10 — إعادة تمثيل النشر على Docker ✅
 
-إعادة تمثيل `ops/production/rehearsal/run.sh` تحتاج Docker وبيئة معزولة. لم تُعَد في هذه الجلسة:
-لا Docker CLI ولا Docker Desktop ولا خدمة Docker على الجهاز، ولم يُزيَّف أي نجاح. تبقى بوابة
-«جاهزية النشر» مفتوحة حتى تشغيلها على runner متاح، مع توثيق النتيجة في
-`docs/Staging-Rehearsal-Report.md`.
+**النتيجة:** نُفّذت `ops/production/rehearsal/run.sh` فعليًا على GitHub Actions runner
+(`ubuntu-latest`، Docker Engine + Compose v2) من checkout نظيف للـcommit `1f7f8b0`،
+ونجحت في **3m38s** (Run `48295589126`).
 
-**أقصى تحقق ممكن محليًا:** `bash -n ops/production/rehearsal/run.sh` نجح (فحص صياغة فقط،
-ليس تشغيلًا)، ومراجعة السكربت تُظهر أنه يبني الصور من commit مراجَع ويشغّل
-`docker compose` — ولهذا لا يمكن محاكاته دون Docker.
+**ما أُثبت:** بناء صور الإنتاج من commit نظيف، PostgreSQL 18 مع TLS وشهادة داخلية،
+migrations متكررة، عزل RLS بدور runtime، إنشاء أول مسؤول، HTTPS smoke، refresh/SSE،
+إعادة تشغيل الخلفية، ثم backup/restore كامل. السجل الختامي:
+`Isolated release rehearsal passed: TLS PostgreSQL, migrations, runtime RLS, first admin, HTTPS, refresh, SSE, restart and recovery`.
 
-**بديل جاهز:** أُضيف `.github/workflows/production-rehearsal.yml` لتشغيل السكربت على
-`ubuntu-latest` (فيه Docker وCompose) عند دفع الفرع/الوسم أو يدويًا، مع حد 45 دقيقة
-وتنظيف مساحة القرص. المستودع عام، لذا دقائق Actions مجانية. **لم يُشغَّل بعد** — لا يُسجَّل
-نجاح إلا بعد تشغيله فعليًا ومراجعة سجلّه.
+**الأتمتة:** `.github/workflows/production-rehearsal.yml` يشغّله عند دفع الفرع/الوسم أو يدويًا،
+بحد 45 دقيقة وتنظيف مساحة القرص. الرابط:
+https://github.com/Abdulhame709/assetx-enterprise-platform/actions/runs/48295589126
+
+**الحدود:** بروفة معزولة بشهادة داخلية وبيانات fixture، وليست نشرًا إنتاجيًا فعليًا؛
+لا تختبر DNS/ACME العام ولا PostgreSQL مُدار ولا PITR/RPO/RTO. تبقى هذه اختبارات
+نشر/staging منفصلة عن F-10.
 
 ---
 
