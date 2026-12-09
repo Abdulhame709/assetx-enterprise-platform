@@ -1,0 +1,16 @@
+# gitleaks configuration (CI secret scan).
+#
+# Default rules stay enabled. The only exception is test code, which contains
+# dummy passwords and tokens such as "StrongPass123" that the entropy-based
+# generic-api-key rule reports. Those are fixtures, never real credentials, so
+# they are allowlisted by path; application and ops code is still scanned with
+# every default rule.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Dummy credentials in test fixtures"
+paths = [
+  '''backend/test/.*\.(spec|test)\.ts$''',
+  '''web/src/.*\.test\.tsx?$''',
+]

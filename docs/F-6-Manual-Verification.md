@@ -4,6 +4,49 @@
 الاختبارات الآلية (`auth-cookie-mode.e2e` 10/10، `auth-cookies.unit` 12/12،
 `auth.integration` 15/15، واختبارات الويب 160/160).
 
+## 0. نتيجة التنفيذ الآلي — 2026-12-09
+
+نُفّذ الفحص في **Chrome حقيقي** عبر Playwright، بسكربت محفوظ في المستودع:
+`ops/verification/f6-browser-check.js`.
+
+| البند | النتيجة |
+|---|---:|
+| عقد تسجيل الدخول (201، بلا `refreshToken`، `no-store`) | ✅ |
+| خصائص كوكي refresh: `__Host-` + `HttpOnly` + `Secure` + `SameSite=Lax` + `Path=/` | ✅ |
+| كوكي CSRF مقروء من JS بلا `HttpOnly` | ✅ |
+| JS لا يرى كوكي refresh، ولا رموز في Local/Session Storage | ✅ |
+| إعادة التحميل تُجدّد الجلسة تلقائيًا | ✅ |
+| التدوير يغيّر refresh ويُبقي CSRF ثابتًا | ✅ |
+| refresh بلا CSRF → `403 CSRF_INVALID`، ومع CSRF → `201` | ✅ |
+| تبويبان متوازيان يبقيان مسجّلين | ✅ |
+| الخروج يمسح الكوكيز ويُبطل الجلسة (`401` بعدها) | ✅ |
+| عقد الجوال: `refreshToken` في الجسم و`X-Client: mobile` بلا كوكيز | ✅ |
+
+**الإجمالي: 22/22 ناجح.** البيئة: خلفية `AUTH_COOKIE_MODE=only` و
+`AUTH_COOKIE_SECURE=true` على قاعدة PGlite في الذاكرة (بيانات fixture فقط)،
+وويب `NEXT_PUBLIC_AUTH_COOKIE_MODE=on` مع rewrite إلى الخلفية على نفس الأصل.
+
+**إعادة التنفيذ:**
+```bash
+# 1) الخلفية (قاعدة مؤقتة في الذاكرة، لا تلمس أي قاعدة حقيقية)
+cd backend
+AUTH_COOKIE_MODE=only AUTH_COOKIE_SECURE=true \
+CORS_ORIGIN=http://localhost:3000 PORT=3001 npm run dev:offline
+
+# 2) الويب
+cd web
+NEXT_PUBLIC_AUTH_COOKIE_MODE=on API_PROXY_TARGET=http://127.0.0.1:3001 \
+npx next dev -p 3000
+
+# 3) الفحص (يتطلب playwright-core + Chrome)
+node ops/verification/f6-browser-check.js
+```
+
+> **حدود هذه النتيجة:** استُخدم `http://localhost`، وهو أصل موثوق في Chrome، لذا
+> قُبلت كوكيز `Secure` و`__Host-` كما في HTTPS. مسار TLS الفعلي خلف reverse proxy
+> مُثبت في F-10 (Caddy) وفي بروكسي Netlify (`/api/health`). يبقى تنفيذ قائمة
+> الفحص اليدوية أدناه على staging حقيقي شرطًا قبل تفعيل `only` في الإنتاج.
+
 ## 1. المتطلبات قبل البدء
 
 - [ ] رابط staging بـHTTPS، والويب والـAPI على **نفس الموقع** (Caddy أو Next rewrite).
@@ -12,8 +55,9 @@
 - [ ] حساب اختبار بصلاحيات معروفة (لا تستخدم حسابًا إنتاجيًا).
 - [ ] متصفح حديث + DevTools (F12).
 
-> محليًا على HTTP فقط: تُسقط بادئة `__Host-` وتصبح الأسماء `ax_refresh` / `ax_csrf`،
-> وخصائص `Secure` لا تُختبر. الفحص الكامل يحتاج HTTPS.
+> على `http://localhost` يعتبر Chrome الأصل موثوقًا، لذا تبقى أسماء `__Host-`
+> وخاصية `Secure` فعّالة إذا كان `AUTH_COOKIE_SECURE=true`. أما على HTTP غير
+> محلي (أو مع `AUTH_COOKIE_SECURE=false`) فتُسقط البادئة إلى `ax_*`.
 
 ## 2. الفحوصات في المتصفح
 
