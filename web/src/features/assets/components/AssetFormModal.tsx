@@ -264,7 +264,7 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
           <Field label={t('assetForm.assetName')} error={errors.name} className="sm:col-span-2">
             <Input value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus minLength={2} required placeholder={t('assetForm.exampleName')} />
           </Field>
-          {mode !== 'edit' && (similarLoading || similar.length > 0) && form.name.trim().length >= 2 && (
+          {!isEdit && (similarLoading || similar.length > 0) && form.name.trim().length >= 2 && (
             <div className="rounded-lg border border-line bg-surface-subtle p-3 sm:col-span-2">
               <div className="flex items-center gap-2 text-xs font-medium text-ink-muted">
                 {similarLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Info className="h-3.5 w-3.5" />}
