@@ -230,8 +230,26 @@ netlify deploy --build --context production --prod
 | الحساب | `abdulhameedsh2012@gmail.com` |
 | الموقع | `assets-dlp` (`1308cb7d-38cb-4139-a9fa-f26ccf578039`) |
 | الربط | GitHub — فرع الإنتاج `main` |
-| آخر نشر إنتاجي | `5533bba` (بُني قبل ضبط المتغيرات، فيحتاج إعادة بناء) |
+| آخر نشر إنتاجي | `6b196a8f` من `5533bba` — `2026-12-09` |
+| آخر معاينة | `deploy-preview-27` من `a63c70e` |
 
-- المتغيرات مضافة لسياقي `production` و`deploy-preview`.
+- المتغيرات مضافة لسياقي `production` و`deploy-preview`:
+  `API_PROXY_TARGET=https://assetx-api-five.vercel.app` و`NEXT_PUBLIC_AUTH_COOKIE_MODE=off`
+  و`NEXT_TELEMETRY_DISABLED=1`.
 - الموقع كان **Private** (تسجيل دخول Netlify) وقت الإنشاء؛ يجب تحويله إلى **Public** قبل الاختبار.
 - لا يُعاد نشر الإنتاج إلا بموافقة صريحة وبعد اختبار Deploy Preview.
+
+**تحديث 2026-12-09 — الربط والتحقق:**
+
+- البناء الإنتاجي `6b196a8f` (من `5533bba`) نُشر يدويًا عبر
+  `netlify api restoreSiteDeploy` لأن **Auto publishing** متوقف؛ ولذلك بقيت
+  `assets-dlp.netlify.app` تخدم نشر 2026-12-03 و`/api/health` عليها `500`
+  بينما رابط النشر نفسه `6b196a8f--assets-dlp.netlify.app` كان يعيد `200`.
+- بعد النشر: `https://assets-dlp.netlify.app/api/health` → `200`
+  (`{"status":"ok","database":"ok"}`)، و`/` و`/login` → `200`.
+- معاينة الميزات تُبنى تلقائيًا لكل دفع إلى غير `main`؛ دفع `47e4242`
+  أُلغي تلقائيًا لأنه **لا يغيّر ملفات الويب** (توثيق وسكربت تحقق فقط)،
+  فبقيت معاينة `deploy-preview-27` لأحدث تغيير ويب (`a63c70e`) صالحة.
+- `AUTH_COOKIE_MODE` غير مضبوط على Vercel (لا يزال السلوك القديم `off`)؛
+  لا يُفعّل `only` إلا بعد اجتياز `docs/F-6-Manual-Verification.md` على
+  staging حقيقي بـHTTPS ومطابقة بناء الويب (`NEXT_PUBLIC_AUTH_COOKIE_MODE=on`).

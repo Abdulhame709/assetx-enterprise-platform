@@ -183,6 +183,14 @@ flowchart LR
 | Container scanning | Image vulnerabilities |
 | Signed commits | Recommended |
 
+Secret scan runs `gitleaks/gitleaks-action@v3` on every push and PR. Its
+configuration is `.gitleaks.toml` at the repository root: default rules stay
+enabled, and only dummy credentials inside test fixtures
+(`backend/test/**/*.spec.ts`, `web/src/**/*.test.ts[x]`) are allowlisted.
+Application, deployment and documentation files are still scanned by every
+default rule. Add new fixture paths there only when the value is clearly a test
+password — never a real token.
+
 ---
 
 ## 12. Monitoring & Feedback
