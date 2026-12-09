@@ -1931,6 +1931,25 @@ for (const locale of ['en', 'ar'] as Locale[]) {
   Object.assign(TRANSLATIONS[locale], REPORTS_WORKSPACE_TRANSLATIONS[locale]);
 }
 
+/**
+ * Accessibility labels for shared components (tables, listboxes). Kept in one
+ * small block so adding a screen never means editing the two large literals.
+ */
+const A11Y_TRANSLATIONS: Record<Locale, Record<string, string>> = {
+  en: {
+    'table.label': 'Data table',
+    'select.options': 'Options',
+  },
+  ar: {
+    'table.label': 'جدول البيانات',
+    'select.options': 'الخيارات',
+  },
+};
+
+for (const locale of ['en', 'ar'] as Locale[]) {
+  Object.assign(TRANSLATIONS[locale], A11Y_TRANSLATIONS[locale]);
+}
+
 export const AR_LABELS: Record<string, string> = {
   // default tenant data names (statuses, asset types, root location, roles)
   'New': 'جديد',

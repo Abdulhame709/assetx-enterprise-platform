@@ -318,6 +318,7 @@ function AssetLocationsTab({ assetId }: { assetId: string }) {
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[44rem] text-sm">
+                      <caption className="sr-only">{t('assetDetail.inventorySightings')}</caption>
                       <thead>
                         <tr className="border-b border-line text-xs text-ink-muted">
                           <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.cycle')}</th>
@@ -354,6 +355,7 @@ function AssetLocationsTab({ assetId }: { assetId: string }) {
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[38rem] text-sm">
+                      <caption className="sr-only">{t('assetDetail.movementHistory')}</caption>
                       <thead>
                         <tr className="border-b border-line text-xs text-ink-muted">
                           <th scope="col" className="px-2 py-2 text-start">{t('assetDetail.movementType')}</th>

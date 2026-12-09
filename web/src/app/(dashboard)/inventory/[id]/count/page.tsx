@@ -661,8 +661,8 @@ export default function InventoryCountPage() {
         <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-surface-raised">
           <div className="max-h-[calc(100vh-20rem)] overflow-auto">
             <table className="w-full border-collapse text-sm">
-              <thead className="sticky top-0 z-10 bg-surface-muted text-[11px] uppercase tracking-wide text-ink-muted shadow-[0_1px_0_rgb(var(--ax-line))]">
-                <tr>
+              <caption className="sr-only">{t('nav.inventory')}</caption>
+              <thead className="sticky top-0 z-10 bg-surface-muted text-[11px] uppercase tracking-wide text-ink-muted shadow-[0_1px_0_rgb(var(--ax-line))]">                <tr>
                   <th className="w-8 px-2 py-2" aria-hidden="true" />
                   <th scope="col" className="px-3 py-2 text-start">{t('inventory.asset')}</th>
                   <th scope="col" className="hidden px-3 py-2 text-start md:table-cell">{t('inventory.categoryColumn')}</th>

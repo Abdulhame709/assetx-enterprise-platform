@@ -62,6 +62,7 @@ export function MaintenanceOrderPanel({ assetId, assetName, orders, onChanged, c
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line">
           <table className="min-w-full divide-y divide-line text-sm">
+            <caption className="sr-only">{t('maintenance.ordersTitle')}</caption>
             <thead className="bg-surface-muted text-start text-xs font-medium text-ink-muted">
               <tr>
                 {!assetId && <th scope="col" className="px-3 py-3">{t('maintenance.asset')}</th>}
