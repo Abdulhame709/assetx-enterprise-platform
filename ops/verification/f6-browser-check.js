@@ -79,7 +79,23 @@ async function cookieSnapshot(context) {
 
   // ---------- 1. Login ----------
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
-  await sleep(4000); // let hydration attach the submit handler
+  const envInfo = await page.evaluate(() => ({ protocol: location.protocol, secure: window.isSecureContext }));
+  record(
+    '0a',
+    'origin is a secure context',
+    envInfo.secure,
+    `protocol=${envInfo.protocol} isSecureContext=${envInfo.secure}`,
+  );
+  // Wait for React to attach before clicking: over a tunnel the first paint can
+  // arrive well before hydration, and a native form submit would never log in.
+  await page.waitForFunction(
+    () => {
+      const form = document.querySelector('form');
+      return !!form && Object.keys(form).some((key) => key.startsWith('__react'));
+    },
+    null,
+    { timeout: 60_000 },
+  );
   await page.fill('input[autocomplete="username"]', USER);
   await page.fill('input[type="password"]', PASS);
   await Promise.all([
@@ -93,7 +109,7 @@ async function cookieSnapshot(context) {
   const setCookie = loginResponse?.headers?.['set-cookie'] || '';
 
   // A separate browser-shaped API login proves the body contract.
-  const webApi = await request.newContext({ baseURL: BASE });
+  const webApi = await request.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
   const webLogin = await webApi.post('/api/auth/login', {
     headers: { 'Content-Type': 'application/json', Origin: BASE },
     data: { username: USER, password: PASS },
@@ -234,7 +250,7 @@ async function cookieSnapshot(context) {
   await page.screenshot({ path: path.join(EVIDENCE, '06-after-logout.png') });
 
   // ---------- 7. Mobile contract ----------
-  const mobileApi = await request.newContext({ baseURL: BASE });
+  const mobileApi = await request.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
   const mobileHeaders = { 'X-Client': 'mobile', 'Content-Type': 'application/json', Origin: BASE };
   const mobileLogin = await mobileApi.post('/api/auth/login', {
     headers: mobileHeaders,

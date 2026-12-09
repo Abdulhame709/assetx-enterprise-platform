@@ -6,11 +6,12 @@
 
 ## 0. نتيجة التنفيذ الآلي — 2026-12-09
 
-نُفّذ الفحص في **Chrome حقيقي** عبر Playwright، بسكربت محفوظ في المستودع:
-`ops/verification/f6-browser-check.js`.
+نُفّذ الفحص في **Chrome حقيقي** عبر Playwright، والسكربت محفوظ في المستودع:
+`ops/verification/f6-browser-check.js` (يقبل `BASE_URL` و`EVIDENCE_DIR`).
 
 | البند | النتيجة |
 |---|---:|
+| الأصل سياق آمن (`https:` + `isSecureContext`) | ✅ |
 | عقد تسجيل الدخول (201، بلا `refreshToken`، `no-store`) | ✅ |
 | خصائص كوكي refresh: `__Host-` + `HttpOnly` + `Secure` + `SameSite=Lax` + `Path=/` | ✅ |
 | كوكي CSRF مقروء من JS بلا `HttpOnly` | ✅ |
@@ -22,30 +23,49 @@
 | الخروج يمسح الكوكيز ويُبطل الجلسة (`401` بعدها) | ✅ |
 | عقد الجوال: `refreshToken` في الجسم و`X-Client: mobile` بلا كوكيز | ✅ |
 
-**الإجمالي: 22/22 ناجح.** البيئة: خلفية `AUTH_COOKIE_MODE=only` و
-`AUTH_COOKIE_SECURE=true` على قاعدة PGlite في الذاكرة (بيانات fixture فقط)،
-وويب `NEXT_PUBLIC_AUTH_COOKIE_MODE=on` مع rewrite إلى الخلفية على نفس الأصل.
+### 0.1 تشغيل HTTPS حقيقي (same-site) — **23/23**
+
+البيئة: **بناء ويب إنتاجي** (`npm run build` مع `NEXT_PUBLIC_AUTH_COOKIE_MODE=on`)
+يعمل عبر `npm start` (standalone)، ومكشوف بـ**HTTPS بشهادة عامة** عبر
+Cloudflare Tunnel، وخلفية `AUTH_COOKIE_MODE=only` و`AUTH_COOKIE_SECURE=true`
+على PGlite في الذاكرة، مع `CORS_ORIGIN` مساوٍ لرابط النفق بالضبط.
+
+بذلك مُرّرت `Secure` و`__Host-` و`SameSite=Lax` عبر TLS حقيقي وشهادة موثوقة،
+وليس عبر استثناء `localhost` فقط، والويب والـAPI على نفس الأصل عبر rewrite.
 
 **إعادة التنفيذ:**
 ```bash
-# 1) الخلفية (قاعدة مؤقتة في الذاكرة، لا تلمس أي قاعدة حقيقية)
+# 1) الخلفية — CORS على رابط النفق نفسه
 cd backend
 AUTH_COOKIE_MODE=only AUTH_COOKIE_SECURE=true \
-CORS_ORIGIN=http://localhost:3000 PORT=3001 npm run dev:offline
+CORS_ORIGIN=https://<tunnel> PORT=3001 npm run dev:offline
 
-# 2) الويب
+# 2) بناء الويب وتشغيله (الوضع الإنتاجي، لا next dev)
 cd web
-NEXT_PUBLIC_AUTH_COOKIE_MODE=on API_PROXY_TARGET=http://127.0.0.1:3001 \
-npx next dev -p 3000
+NEXT_PUBLIC_AUTH_COOKIE_MODE=on API_PROXY_TARGET=http://127.0.0.1:3001 npm run build
+PORT=3000 npm start
 
-# 3) الفحص (يتطلب playwright-core + Chrome)
-node ops/verification/f6-browser-check.js
+# 3) نافذة ثالثة: نفق بشهادة موثوقة
+cloudflared tunnel --url http://127.0.0.1:3000
+
+# 4) الفحص
+BASE_URL=https://<tunnel> node ops/verification/f6-browser-check.js
 ```
 
-> **حدود هذه النتيجة:** استُخدم `http://localhost`، وهو أصل موثوق في Chrome، لذا
-> قُبلت كوكيز `Secure` و`__Host-` كما في HTTPS. مسار TLS الفعلي خلف reverse proxy
-> مُثبت في F-10 (Caddy) وفي بروكسي Netlify (`/api/health`). يبقى تنفيذ قائمة
-> الفحص اليدوية أدناه على staging حقيقي شرطًا قبل تفعيل `only` في الإنتاج.
+> **ملاحظتان من التشغيل:** (أ) `next dev` خلف نفق يمنع تحميل موارد التطوير
+> (`allowedDevOrigins`)، ولهذا استُخدم بناء إنتاجي — وهو الأقرب للإنتاج أصلًا.
+> (ب) حواجز مكافحة الفيروسات مثل Kaspersky تحجب الشهادات الذاتية بـ`499`،
+> لذا استُخدم نفق بشهادة موثوقة بدل شهادة محلية.
+
+### 0.2 تشغيل localhost — **22/22**
+
+نفس السيناريو على `http://localhost:3000` (سياق موثوق في Chrome) مع `next dev`،
+ونجح 22/22. هذا التشغيل أسرع للتكرار اليومي، لكنه لا يثبت مسار TLS؛ التشغيل
+0.1 هو الدليل المعتمد لشرط ADR-017.
+
+> **الحد المتبقي:** اجتياز نفس السيناريو على **نطاق staging الإنتاجي** بعد
+> دمج الكود ونشر الخلفية والويب، ثم تفعيل `AUTH_COOKIE_MODE=only`. خطوات
+> التفعيل في `docs/F-6-Activation-Runbook.md`.
 
 ## 1. المتطلبات قبل البدء
 

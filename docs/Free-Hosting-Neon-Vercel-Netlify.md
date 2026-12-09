@@ -253,3 +253,6 @@ netlify deploy --build --context production --prod
 - `AUTH_COOKIE_MODE` غير مضبوط على Vercel (لا يزال السلوك القديم `off`)؛
   لا يُفعّل `only` إلا بعد اجتياز `docs/F-6-Manual-Verification.md` على
   staging حقيقي بـHTTPS ومطابقة بناء الويب (`NEXT_PUBLIC_AUTH_COOKIE_MODE=on`).
+- **إصلاحات اليومين الماضيين لا تظهر على `assets-dlp.netlify.app`** لأنها على
+  `feat/reports-workspace` (PR #27) و`main` لم يُدمج بعد؛ المعاينة
+  `deploy-preview-27` تُظهرها. خطوات الإطلاق في `docs/F-6-Activation-Runbook.md`.
