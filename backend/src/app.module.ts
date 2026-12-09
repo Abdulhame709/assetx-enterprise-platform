@@ -37,6 +37,8 @@ import { DatabasePort } from './core/ports/database.port';
 import { AssetService } from './application/asset.service';
 import { AssetRepository } from './infrastructure/repositories/asset.repository';
 import { AssetController } from './api/assets/asset.controller';
+import { AssetIntegrityController } from './api/assets/asset-integrity.controller';
+import { AssetIntegrityService } from './application/asset-integrity.service';
 import { AssetImportController } from './api/assets/asset-import.controller';
 import { AssetImportService } from './application/asset-import.service';
 import { MasterDataImportController } from './api/imports/master-data-import.controller';
@@ -233,6 +235,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
       useClass: AssetRepository,
     },
     AssetService,
+    AssetIntegrityService,
     AssetImportService,
     MasterDataImportService,
     { provide: LOCATION_PORT, useClass: LocationRepository },
@@ -365,7 +368,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     },
   ],
   controllers: [
-    HealthController, AuthController, UsersController, TenantController, AssetController, AssetImportController, AssetAnalyticsController, LifecycleController,
+    HealthController, AuthController, UsersController, TenantController, AssetController, AssetIntegrityController, AssetImportController, AssetAnalyticsController, LifecycleController,
     LocationController, LocationTypeController, CategoryController, ModelController, EmployeeController,
     StatusController, MasterDataImportController,
     InventoryController, MovementController, MaintenanceController, DashboardController, AuditController, ComplianceController,

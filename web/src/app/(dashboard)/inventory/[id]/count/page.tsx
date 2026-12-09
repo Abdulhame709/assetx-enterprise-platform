@@ -15,11 +15,11 @@
  *
  * The asset master is never rewritten by counting; movements stay pending.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
-  ArrowLeft, ArrowRight, CloudUpload, Download, Link2,
+  ArrowLeft, ArrowRight, ChevronDown, CloudUpload, Columns3, Download, Link2,
   PackagePlus, Search, Undo2,
 } from 'lucide-react';
 import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
@@ -75,6 +75,23 @@ const TAB_LABEL: Record<CountTab, string> = {
   added: 'inventory.tabAdded',
 };
 
+/** Columns the counter can show/hide in the asset list. */
+type CountColumnKey = 'category' | 'location' | 'serial' | 'status' | 'custodian' | 'expected' | 'actual' | 'result';
+
+const COUNT_COLUMNS: { key: CountColumnKey; labelKey: string; align?: 'end' }[] = [
+  { key: 'category', labelKey: 'inventory.categoryColumn' },
+  { key: 'location', labelKey: 'inventory.locationColumn' },
+  { key: 'serial', labelKey: 'inventory.serialColumn' },
+  { key: 'status', labelKey: 'inventory.statusColumn' },
+  { key: 'custodian', labelKey: 'inventory.custodianColumn' },
+  { key: 'expected', labelKey: 'inventory.expectedColumn', align: 'end' },
+  { key: 'actual', labelKey: 'inventory.actualColumn', align: 'end' },
+  { key: 'result', labelKey: 'inventory.resultColumn' },
+];
+
+const DEFAULT_COLUMNS: CountColumnKey[] = ['category', 'location', 'expected', 'result'];
+const SPLIT_KEY = 'assetx.inventory.split';
+
 export default function InventoryCountPage() {
   const { id } = useParams<{ id: string }>();
   const state = useCycleDetail(id);
@@ -100,6 +117,56 @@ export default function InventoryCountPage() {
   const [patched, setPatched] = useState<Record<string, InventoryRecordRow>>({});
   const [attached, setAttached] = useState<InventoryRecordRow[]>([]);
   const [online, setOnline] = useState(true);
+  const [columns, setColumns] = useState<CountColumnKey[]>(() => {
+    if (typeof window === 'undefined') return DEFAULT_COLUMNS;
+    try {
+      const raw = JSON.parse(localStorage.getItem('assetx.inventory.columns') ?? 'null') as CountColumnKey[] | null;
+      if (Array.isArray(raw) && raw.every((key) => COUNT_COLUMNS.some((column) => column.key === key))) return raw;
+    } catch {
+      // Ignore malformed preferences; fall back to the defaults.
+    }
+    return DEFAULT_COLUMNS;
+  });
+  const [split, setSplit] = useState<number>(() => {
+    if (typeof window === 'undefined') return 66;
+    const stored = Number(localStorage.getItem(SPLIT_KEY));
+    return Number.isFinite(stored) && stored >= 35 && stored <= 85 ? stored : 66;
+  });
+  const splitRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startX: number; start: number } | null>(null);
+
+  const toggleColumn = (key: CountColumnKey) => {
+    setColumns((current) => {
+      const next = current.includes(key) ? current.filter((item) => item !== key) : [...current, key];
+      // Keep the chosen order stable and store it for the next session.
+      const ordered = COUNT_COLUMNS.map((column) => column.key).filter((item) => next.includes(item));
+      try { localStorage.setItem('assetx.inventory.columns', JSON.stringify(ordered)); } catch { /* private mode */ }
+      return ordered;
+    });
+  };
+
+  const startSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    dragRef.current = { startX: event.clientX, start: split };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const moveSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const element = splitRef.current;
+    if (!drag || !element) return;
+    const width = element.getBoundingClientRect().width;
+    if (width <= 0) return;
+    const delta = ((event.clientX - drag.startX) / width) * 100;
+    const next = Math.min(85, Math.max(35, drag.start + (locale === 'ar' ? -delta : delta)));
+    setSplit(next);
+  };
+
+  const endSplitDrag = () => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    try { localStorage.setItem(SPLIT_KEY, String(Math.round(split))); } catch { /* private mode */ }
+  };
 
   const pendingMutations = useMemo(
     () => listPendingInventoryMutations(id),
@@ -447,8 +514,9 @@ export default function InventoryCountPage() {
   const BackIcon = locale === 'ar' ? ArrowRight : ArrowLeft;
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-0 z-20 rounded-xl border border-line bg-surface-raised/95 p-3 shadow-sm backdrop-blur">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface text-ink">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="shrink-0 border-b border-line bg-surface-raised px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/inventory/${id}`}
@@ -460,7 +528,7 @@ export default function InventoryCountPage() {
           </Link>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-lg font-semibold text-ink">
+              <h1 className="truncate text-base font-semibold text-ink">
                 {t('inventory.countStation')} · {cycle.year}
               </h1>
               <Badge tone={cycle.status === 'closed' ? 'success' : cycle.status === 'in_progress' ? 'warning' : 'neutral'}>
@@ -531,7 +599,7 @@ export default function InventoryCountPage() {
           <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${percent}%` }} />
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1 rounded-lg border border-line bg-surface-muted/50 p-0.5">
             {COUNT_TABS.map((item) => (
               <button
@@ -629,6 +697,27 @@ export default function InventoryCountPage() {
               placeholder={t('inventory.employeeFilter')}
             />
           </div>
+          <details className="relative">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-medium text-ink-muted hover:bg-surface-muted [&::-webkit-details-marker]:hidden">
+              <Columns3 className="h-3.5 w-3.5" />
+              {t('inventory.columnsTitle')}
+              <ChevronDown className="h-3 w-3" />
+            </summary>
+            <div className="absolute end-0 z-40 mt-1 w-60 rounded-lg border border-line bg-surface-raised p-2 shadow-pop">
+              <p className="px-1 pb-1 text-[10px] text-ink-faint">{t('inventory.columnsHint')}</p>
+              {COUNT_COLUMNS.map((column) => (
+                <label key={column.key} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-xs text-ink hover:bg-surface-muted">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5"
+                    checked={columns.includes(column.key)}
+                    onChange={() => toggleColumn(column.key)}
+                  />
+                  {t(column.labelKey)}
+                </label>
+              ))}
+            </div>
+          </details>
           {hasFilters && (
             <Button
               variant="ghost"
@@ -649,32 +738,38 @@ export default function InventoryCountPage() {
               .replace('{total}', String(records.length))}
           </span>
         </div>
-      </div>
-
-      {!writable && (
-        <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-ink">
-          {t('inventory.stationReadOnly')}
         </div>
-      )}
 
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
-        <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-surface-raised">
-          <div className="max-h-[calc(100vh-20rem)] overflow-auto">
+        {!writable && (
+          <div className="shrink-0 border-b border-warning/30 bg-warning/10 px-3 py-2 text-sm text-ink">
+            {t('inventory.stationReadOnly')}
+          </div>
+        )}
+
+        <div
+          ref={splitRef}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden md:grid"
+          style={{ gridTemplateColumns: `${split}% 10px minmax(0, 1fr)` }}
+        >
+          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden border-line md:border-e">
+            <div className="min-h-0 flex-1 overflow-auto">
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">{t('nav.inventory')}</caption>
-              <thead className="sticky top-0 z-10 bg-surface-muted text-[11px] uppercase tracking-wide text-ink-muted shadow-[0_1px_0_rgb(var(--ax-line))]">                <tr>
+              <thead className="sticky top-0 z-10 bg-surface-muted text-[11px] uppercase tracking-wide text-ink-muted shadow-[0_1px_0_rgb(var(--ax-line))]">
+                <tr>
                   <th className="w-8 px-2 py-2" aria-hidden="true" />
                   <th scope="col" className="px-3 py-2 text-start">{t('inventory.asset')}</th>
-                  <th scope="col" className="hidden px-3 py-2 text-start md:table-cell">{t('inventory.categoryColumn')}</th>
-                  <th scope="col" className="hidden px-3 py-2 text-start lg:table-cell">{t('inventory.locationColumn')}</th>
-                  <th scope="col" className="px-3 py-2 text-end">{t('inventory.expectedColumn')}</th>
-                  <th scope="col" className="px-3 py-2 text-start">{t('inventory.resultColumn')}</th>
+                  {COUNT_COLUMNS.filter((column) => columns.includes(column.key)).map((column) => (
+                    <th key={column.key} scope="col" className={cn('whitespace-nowrap px-3 py-2', column.align === 'end' ? 'text-end' : 'text-start')}>
+                      {t(column.labelKey)}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {visible.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-sm text-ink-muted">
+                    <td colSpan={2 + columns.length} className="px-4 py-12 text-center text-sm text-ink-muted">
                       {records.length === 0 ? t('inventory.snapshotNoAssets') : t('inventory.noMatchingRecords')}
                     </td>
                   </tr>
@@ -713,7 +808,7 @@ export default function InventoryCountPage() {
                           aria-hidden="true"
                         />
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td className="max-w-56 px-3 py-1.5">
                         <p className="truncate text-[13px] font-medium text-ink">
                           <bdi dir="auto">{record._assetName}</bdi>
                         </p>
@@ -722,42 +817,61 @@ export default function InventoryCountPage() {
                           {record._serialNumber ? ` · ${record._serialNumber}` : ''}
                         </p>
                       </td>
-                      <td className="hidden max-w-40 truncate px-3 py-1.5 text-xs text-ink-muted md:table-cell">
-                        {record._subTypeName ?? record._categoryName ?? '—'}
-                      </td>
-                      <td className="hidden max-w-48 px-3 py-1.5 text-xs text-ink-muted lg:table-cell">
-                        <span className="block truncate">{record._expectedLocation ?? '—'}</span>
-                        {moved && (
-                          <span className="block truncate text-warning">→ {record._actualLocation ?? '—'}</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-1.5 text-end text-xs tabular-nums text-ink-muted">
-                        {record.expected_quantity ?? '—'}
-                        {record.actual_quantity != null && (
-                          <span className="ms-1 font-semibold text-ink">/ {record.actual_quantity}</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-1.5">
-                        <div className="flex flex-wrap items-center gap-1">
-                          <Badge tone={RESULT_TONE[record.result]}>{label(record.result)}</Badge>
-                          {record.added_during_cycle && (
-                            <Badge tone="info">{t('inventory.addedDuringCycle')}</Badge>
+                      {COUNT_COLUMNS.filter((column) => columns.includes(column.key)).map((column) => (
+                        <td
+                          key={column.key}
+                          className={cn('px-3 py-1.5 text-xs', column.align === 'end' ? 'text-end tabular-nums text-ink-muted' : 'text-start text-ink-muted')}
+                        >
+                          {column.key === 'category' && (
+                            <span className="block max-w-40 truncate"><bdi dir="auto">{record._subTypeName ?? record._categoryName ?? '—'}</bdi></span>
                           )}
-                        </div>
-                      </td>
+                          {column.key === 'location' && (
+                            <span className="block max-w-48">
+                              <span className="block truncate"><bdi dir="auto">{record._expectedLocation ?? '—'}</bdi></span>
+                              {moved && <span className="block truncate text-warning"><bdi dir="auto">→ {record._actualLocation ?? '—'}</bdi></span>}
+                            </span>
+                          )}
+                          {column.key === 'serial' && <span className="font-mono" dir="ltr">{record._serialNumber || '—'}</span>}
+                          {column.key === 'status' && <bdi dir="auto">{record._actualStatus ?? record._expectedStatus ?? '—'}</bdi>}
+                          {column.key === 'custodian' && <span className="block max-w-40 truncate"><bdi dir="auto">{record._actualEmployee ?? record._expectedEmployee ?? '—'}</bdi></span>}
+                          {column.key === 'expected' && (record.expected_quantity ?? '—')}
+                          {column.key === 'actual' && (record.actual_quantity ?? '—')}
+                          {column.key === 'result' && (
+                            <span className="flex flex-wrap items-center gap-1">
+                              <Badge tone={RESULT_TONE[record.result]}>{label(record.result)}</Badge>
+                              {record.added_during_cycle && (
+                                <Badge tone="info">{t('inventory.addedDuringCycle')}</Badge>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                      ))}
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-[11px] text-ink-faint">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-[11px] text-ink-faint">
             <span>{t('inventory.keyboardShortcuts')}</span>
-            <span>{t('inventory.stationHint')}</span>
+            <span className="hidden sm:inline">{t('inventory.resizeHint')}</span>
           </div>
         </section>
 
-        <aside className="min-w-0 rounded-xl border border-line bg-surface-raised p-3 xl:sticky xl:top-56 xl:max-h-[calc(100vh-16rem)] xl:overflow-y-auto">
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('inventory.resizeHint')}
+          className="hidden cursor-col-resize touch-none select-none items-center justify-center bg-line/40 transition-colors hover:bg-brand/30 md:flex"
+          onPointerDown={startSplitDrag}
+          onPointerMove={moveSplitDrag}
+          onPointerUp={endSplitDrag}
+          onPointerCancel={endSplitDrag}
+        >
+          <span className="h-10 w-1 rounded-full bg-ink-faint/50" />
+        </div>
+
+        <aside className="min-h-0 min-w-0 overflow-y-auto border-t border-line bg-surface-raised p-3 md:border-t-0">
           {selectedRecord ? (
             <CountEditor
               key={selectedRecord.id}
@@ -781,6 +895,7 @@ export default function InventoryCountPage() {
             </div>
           )}
         </aside>
+      </div>
       </div>
 
       <NewCountAssetModal

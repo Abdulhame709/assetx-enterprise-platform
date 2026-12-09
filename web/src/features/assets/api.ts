@@ -230,8 +230,13 @@ export interface UpdateAssetInput {
   model_id?: string | null;
   location_id?: string;
   quantity?: number;
+  status_id?: string;
   employee_id?: string | null;
   purchase_price?: number;
+  purchase_date?: string | null;
+  serial_number?: string | null;
+  barcode?: string | null;
+  reference_number?: string | null;
   notes?: string;
 }
 
@@ -324,6 +329,67 @@ export async function downloadAssetExport(format: 'csv' | 'xlsx' | 'pdf' = 'csv'
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+// ---- Integrity report (deactivated / incomplete assets) ----
+
+export type IntegrityMissingField = 'purchase_price' | 'purchase_date' | 'serial_number' | 'barcode';
+
+export interface IntegrityItem {
+  id: string;
+  name: string;
+  base_asset_code: string | null;
+  full_asset_code: string | null;
+  quantity: number | null;
+  purchase_price: string | null;
+  purchase_date: string | null;
+  serial_number: string | null;
+  barcode: string | null;
+  category_name: string | null;
+  location_name: string | null;
+  status_name: string | null;
+  updated_at: string | null;
+  missing_fields: IntegrityMissingField[];
+  reason?: 'deleted' | 'disabled_without_audit';
+  last_action?: string | null;
+  last_action_at?: string | null;
+}
+
+export interface IntegrityReport {
+  counts: {
+    inactive_total: number;
+    deleted_total: number;
+    disabled_without_audit: number;
+    missing_price: number;
+    missing_date: number;
+    missing_serial: number;
+    missing_barcode: number;
+    missing_any: number;
+  };
+  inactive: { total: number; page: number; limit: number; items: IntegrityItem[] };
+  missing: { total: number; page: number; limit: number; items: IntegrityItem[]; field: IntegrityMissingField | null };
+}
+
+export async function getAssetIntegrityReport(params: {
+  inactivePage?: number;
+  missingPage?: number;
+  limit?: number;
+  field?: IntegrityMissingField | null;
+  token?: string | null;
+} = {}): Promise<IntegrityReport> {
+  if (AUTH_MODE !== 'real') {
+    return {
+      counts: { inactive_total: 0, deleted_total: 0, disabled_without_audit: 0, missing_price: 0, missing_date: 0, missing_serial: 0, missing_barcode: 0, missing_any: 0 },
+      inactive: { total: 0, page: 1, limit: params.limit ?? 50, items: [] },
+      missing: { total: 0, page: 1, limit: params.limit ?? 50, items: [], field: params.field ?? null },
+    };
+  }
+  const query = new URLSearchParams();
+  query.set('inactive_page', String(params.inactivePage ?? 1));
+  query.set('missing_page', String(params.missingPage ?? 1));
+  query.set('limit', String(params.limit ?? 50));
+  if (params.field) query.set('field', params.field);
+  return http.get<IntegrityReport>(`/asset-integrity/report?${query}`, params.token);
 }
 
 // ---- Mock data (no backend running) ----

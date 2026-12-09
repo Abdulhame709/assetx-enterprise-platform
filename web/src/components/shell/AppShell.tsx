@@ -21,6 +21,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [mobileNav, setMobileNav] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(false);
+
+  useEffect(() => {
+    try { setNavCollapsed(localStorage.getItem('assetx.nav.collapsed') === '1'); } catch { /* private mode */ }
+  }, []);
+
+  const toggleNav = () => setNavCollapsed((current) => {
+    const next = !current;
+    try { localStorage.setItem('assetx.nav.collapsed', next ? '1' : '0'); } catch { /* private mode */ }
+    return next;
+  });
 
   // Orientation for assistive tech: announce the new section and give the tab a
   // real title (the app is client-rendered, so the document title otherwise
@@ -89,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SkipLink />
       {/* Desktop sidebar */}
       <div className="print-hide hidden lg:block">
-        <Sidebar />
+        <Sidebar collapsed={navCollapsed} onToggleCollapsed={toggleNav} />
       </div>
       {/* Mobile sidebar */}
       <div className="lg:hidden">
@@ -100,7 +111,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setMobileNav(true)} />
-        <main ref={mainRef} id="main-content" key={pathname} tabIndex={0} className="ax-workspace flex-1 overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30 md:p-5 lg:p-6 xl:p-8">
+        <main ref={mainRef} id="main-content" key={pathname} tabIndex={0} className="ax-workspace flex-1 overflow-y-auto p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30 md:p-4 lg:p-5">
           {children}
         </main>
       </div>

@@ -147,11 +147,20 @@ export class AssetRepository implements AssetPort {
     }
     add('description', 'description', input.description ?? null);
     add('category_id', 'category_id', input.category_id ?? null);
+    add('sub_type_id', 'sub_type_id', input.sub_type_id ?? null);
     add('model_id', 'model_id', input.model_id ?? null);
     add('location_id', 'location_id', input.location_id ?? null);
     add('quantity', 'quantity', input.quantity ?? null);
+    add('status_id', 'status_id', input.status_id ?? null);
     add('employee_id', 'employee_id', input.employee_id ?? null);
     add('purchase_price', 'purchase_price', input.purchase_price ?? null);
+    add('purchase_date', 'purchase_date', input.purchase_date ?? null);
+    add('depreciation_rate', 'depreciation_rate', input.depreciation_rate ?? null);
+    add('useful_life', 'useful_life', input.useful_life ?? null);
+    add('serial_number', 'serial_number', input.serial_number ?? null);
+    add('barcode', 'barcode', input.barcode ?? null);
+    add('reference_number', 'reference_number', input.reference_number ?? null);
+    add('inventory_year', 'inventory_year', input.inventory_year ?? null);
     add('notes', 'notes', input.notes ?? null);
 
     if (assignments.length === 0) {

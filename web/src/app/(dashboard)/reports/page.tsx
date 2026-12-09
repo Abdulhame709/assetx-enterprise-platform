@@ -2,10 +2,11 @@
 'use client';
 
 import { intlLocale } from '@/lib/format';
-import { Archive, ArrowDown, ArrowLeftRight, ArrowUp, BrainCircuit, Check, ChevronDown, ChevronLeft, CircleCheckBig, ClipboardCheck, ClipboardList, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FileSpreadsheet, FileText, FileType2, FolderOpen, Gauge, Hourglass, LayoutDashboard, Layers3, Link2, ListFilter, MapPin, PackageCheck, Plus, Printer, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Star, Table2, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeftRight, ArrowUp, BrainCircuit, Check, ChevronDown, ChevronLeft, CircleCheckBig, ClipboardCheck, ClipboardList, Columns3, Copy, Download, Eye, FileQuestion, FileSearch, FileSpreadsheet, FileText, FileType2, FileWarning, FolderOpen, Gauge, Hourglass, LayoutDashboard, Layers3, Link2, ListFilter, MapPin, PackageCheck, Plus, Printer, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Star, Table2, Tags, Trash2, TriangleAlert, Users, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import Link from 'next/link';
 import { AsyncBoundary } from '@/components/ui/AsyncBoundary';
 import { ActionMenu, type ActionItem } from '@/components/ui/ActionMenu';
 import { Button } from '@/components/ui/Button';
@@ -2154,6 +2155,21 @@ export default function ReportsPage() {
                                 </Button>
                               </div>
                             )}
+
+                            <Link
+                              href="/reports/broken-assets"
+                              className="flex flex-wrap items-center gap-3 rounded-xl border border-danger/25 bg-danger/5 p-3 transition-colors hover:border-danger/40 hover:bg-danger/10"
+                            >
+                              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-danger/10 text-danger"><FileWarning className="h-4 w-4" aria-hidden="true" /></span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-ink">{t('module.integrityTitle')}</span>
+                                <span className="mt-0.5 block text-xs text-ink-muted">{t('module.integritySubtitle')}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-danger">
+                                {t('module.integrityView')}
+                                <ChevronLeft className="h-3.5 w-3.5 ltr:rotate-180" aria-hidden="true" />
+                              </span>
+                            </Link>
                           </div>
                         );
                       }}

@@ -138,8 +138,10 @@ export class AssetController {
   update(@Param('id') id: string, @Body() dto: UpdateAssetDto, @CurrentUser() user: RequestUser) {
     assertUuid(id);
     assertOptionalUuid(dto.category_id);
+    assertOptionalUuid(dto.sub_type_id);
     assertOptionalUuid(dto.model_id);
     assertOptionalUuid(dto.location_id);
+    assertOptionalUuid(dto.status_id);
     assertOptionalUuid(dto.employee_id);
     return this.assets.update(id, user.tenant_id, dto, user.sub);
   }

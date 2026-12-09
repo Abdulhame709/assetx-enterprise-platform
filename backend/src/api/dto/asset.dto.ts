@@ -28,11 +28,20 @@ export interface UpdateAssetDto {
   name?: string;
   description?: string;
   category_id?: string;
+  sub_type_id?: string;
   model_id?: string;
   location_id?: string;
   quantity?: number;
+  status_id?: string;
   employee_id?: string;
   purchase_price?: number;
+  purchase_date?: string;
+  depreciation_rate?: number;
+  useful_life?: number;
+  serial_number?: string;
+  barcode?: string;
+  reference_number?: string;
+  inventory_year?: number;
   notes?: string;
 }
 

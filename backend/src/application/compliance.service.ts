@@ -74,13 +74,31 @@ export class ComplianceService {
 
     // 7. Assets without a barcode (Phase 11 — Compliance Expansion)
     const noBarcode = await this.db.query<{ c: string }>(
-      `SELECT count(*) AS c FROM assets WHERE tenant_id=$1 AND is_active=true AND (barcode IS NULL OR barcode = '')`, [tenantId]);
+      `SELECT count(*) AS c FROM assets WHERE tenant_id=$1 AND is_active=true AND (barcode IS NULL OR btrim(barcode) = '')`, [tenantId]);
     checks.push(this.warn('assets_without_barcode', Number(noBarcode.rows[0]?.c ?? 0)));
 
     // 8. Assets without a category (Phase 11 — Compliance Expansion)
     const noCategory = await this.db.query<{ c: string }>(
       `SELECT count(*) AS c FROM assets WHERE tenant_id=$1 AND is_active=true AND category_id IS NULL`, [tenantId]);
     checks.push(this.warn('assets_without_category', Number(noCategory.rows[0]?.c ?? 0)));
+
+    // 9. Core register fields used by the field-inventory team. A zero purchase
+    // price is treated as missing because legacy imports wrote 0.00 defaults.
+    const noPrice = await this.db.query<{ c: string }>(
+      `SELECT count(*) AS c FROM assets WHERE tenant_id=$1 AND is_active=true
+         AND (purchase_price IS NULL OR purchase_price = 0)`, [tenantId]);
+    checks.push(this.warn('assets_without_purchase_price', Number(noPrice.rows[0]?.c ?? 0)));
+
+    // 10. Assets without a purchase date
+    const noPurchaseDate = await this.db.query<{ c: string }>(
+      `SELECT count(*) AS c FROM assets WHERE tenant_id=$1 AND is_active=true AND purchase_date IS NULL`, [tenantId]);
+    checks.push(this.warn('assets_without_purchase_date', Number(noPurchaseDate.rows[0]?.c ?? 0)));
+
+    // 11. Assets without a serial number
+    const noSerial = await this.db.query<{ c: string }>(
+      `SELECT count(*) AS c FROM assets WHERE tenant_id=$1 AND is_active=true
+         AND (serial_number IS NULL OR btrim(serial_number) = '')`, [tenantId]);
+    checks.push(this.warn('assets_without_serial', Number(noSerial.rows[0]?.c ?? 0)));
 
     const overall = checks.some((c) => c.status === 'WARNING') ? 'WARNING' : 'OK';
     if (overall === 'WARNING') {

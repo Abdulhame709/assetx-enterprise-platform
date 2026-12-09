@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ArrowLeft, Pencil, Trash2, ArrowRightLeft, Archive } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
@@ -43,6 +43,12 @@ export default function AssetDetailPage() {
   const { label, t, locale } = useI18n();
   const toast = useToast();
   const can = useCan();
+  // Deep link from the broken-assets report: /assets/:id?edit=1 opens the form.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('edit') === '1' && can(PERMISSIONS.ASSET_UPDATE)) setEditOpen(true);
+  }, [can]);
   const tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: t('assetDetail.overview') },
     { id: 'locations', label: t('assetDetail.locations') },
