@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { DomainError } from '../common/http/domain-error';
-import { BACKUP_TASK_NAME, BackupTarget, canRunBackupScripts, repoRoot, scriptExists } from './backup-settings';
+import { BACKUP_TASK_NAME, BackupTarget, ScheduledTaskInfo, canRunBackupScripts, parseTaskSchedule, repoRoot, scriptExists } from './backup-settings';
 
 export interface BackupRunOptions {
   folder: string;
@@ -89,20 +89,33 @@ export class BackupRunnerService {
     }
   }
 
-  /** Whether the Windows scheduled task exists (self-hosted only). */
-  async taskRegistered(): Promise<boolean> {
-    if (!canRunBackupScripts()) return false;
-    return new Promise((resolve) => {
-      const child = spawn('schtasks.exe', ['/Query', '/TN', BACKUP_TASK_NAME], { windowsHide: true, stdio: 'ignore' });
-      child.on('error', () => resolve(false));
-      child.on('close', (code) => resolve(code === 0));
+  /** The registered Windows task, or null when it does not exist (self-hosted only). */
+  async taskStatus(): Promise<ScheduledTaskInfo | null> {
+    if (!canRunBackupScripts()) return null;
+    const xml = await new Promise<string | null>((resolve) => {
+      const child = spawn('schtasks.exe', ['/Query', '/TN', BACKUP_TASK_NAME, '/XML'], { windowsHide: true });
+      const chunks: Buffer[] = [];
+      child.stdout?.on('data', (chunk: Buffer) => { chunks.push(chunk); });
+      child.on('error', () => resolve(null));
+      child.on('close', (code) => resolve(code === 0 ? decodeXml(Buffer.concat(chunks)) : null));
     });
+    return xml ? parseTaskSchedule(xml) : null;
   }
 
-  /** Apply a new daily time to an existing scheduled task; failures are non-fatal. */
+  /** Whether the Windows scheduled task exists (self-hosted only). */
+  async taskRegistered(): Promise<boolean> {
+    return (await this.taskStatus()) !== null;
+  }
+
+  /**
+   * Apply a new time to an existing daily task. A legacy weekly task is left
+   * alone: the screen tells the owner to re-run db-backup-setup.ps1 instead,
+   * because /Change cannot turn a weekly trigger into a daily one.
+   */
   async syncSchedule(schedule: string): Promise<boolean> {
-    if (!canRunBackupScripts()) return false;
-    if (!(await this.taskRegistered())) return false;
+    const status = await this.taskStatus();
+    if (!status || !status.daily) return false;
+    if (status.start_time === schedule) return true;
     return new Promise((resolve) => {
       const child = spawn('schtasks.exe', ['/Change', '/TN', BACKUP_TASK_NAME, '/ST', schedule], {
         windowsHide: true,
@@ -112,4 +125,14 @@ export class BackupRunnerService {
       child.on('close', (code) => resolve(code === 0));
     });
   }
+}
+
+/** `schtasks /XML` says UTF-16 but usually prints UTF-8; accept both. */
+function decodeXml(buffer: Buffer): string {
+  if (buffer.length > 2 && buffer[0] === 0xff && buffer[1] === 0xfe) return buffer.subarray(2).toString('utf16le');
+  const sample = Math.min(buffer.length, 400);
+  let zeros = 0;
+  for (let index = 1; index < sample; index += 2) if (buffer[index] === 0) zeros += 1;
+  if (zeros > sample / 4) return buffer.toString('utf16le');
+  return buffer.toString('utf8');
 }

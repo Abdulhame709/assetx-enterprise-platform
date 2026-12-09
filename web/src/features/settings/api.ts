@@ -211,6 +211,8 @@ export interface BackupSettings {
     config_path: string;
     scripts: { local: boolean; cloud: boolean };
     task_registered: boolean;
+    task_daily: boolean;
+    task_time: string | null;
   };
   local: {
     enabled: boolean;
@@ -290,6 +292,8 @@ export function mapBackupSettings(raw: unknown): BackupSettings {
       config_path: String(capabilities.config_path ?? ''),
       scripts: { local: scripts.local === true, cloud: scripts.cloud === true },
       task_registered: capabilities.task_registered === true,
+      task_daily: capabilities.task_daily === true,
+      task_time: typeof capabilities.task_time === 'string' && capabilities.task_time ? capabilities.task_time : null,
     },
     local: {
       enabled: local.enabled !== false,

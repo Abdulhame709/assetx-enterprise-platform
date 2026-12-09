@@ -58,6 +58,21 @@ export interface HostBackupConfig {
   cloud: CloudBackupSettings;
 }
 
+/** The parts of the Windows task the screen needs: is it daily, and at what time. */
+export interface ScheduledTaskInfo {
+  daily: boolean;
+  start_time: string | null;
+}
+
+/** Parse the XML printed by `schtasks /Query /XML` (daily vs weekly, first start time). */
+export function parseTaskSchedule(xml: string): ScheduledTaskInfo | null {
+  if (!/<Task[\s>]/i.test(xml)) return null;
+  const daily = /<ScheduleByDay>/.test(xml);
+  const boundary = /<StartBoundary>([^<]+)<\/StartBoundary>/i.exec(xml)?.[1] ?? '';
+  const time = /T(\d{2}):(\d{2})/.exec(boundary);
+  return { daily, start_time: time ? `${time[1]}:${time[2]}` : null };
+}
+
 export const BACKUP_LIMITS = { minKeep: 1, maxKeep: 365, maxFolderLength: 260 } as const;
 export const DEFAULT_LOCAL_KEEP = 14;
 export const DEFAULT_CLOUD_KEEP = 10;
@@ -109,7 +124,7 @@ export function detectDatabase(env: NodeJS.ProcessEnv = process.env): {
   try {
     host = env.DATABASE_URL?.trim() ? new URL(env.DATABASE_URL.trim()).hostname : '';
   } catch {
-    host = '';
+    // A malformed URL is treated as "no host": the mode stays local.
   }
   const enforced = env.ASSETX_BACKUP_MODE === 'local' || env.ASSETX_BACKUP_MODE === 'cloud' ? env.ASSETX_BACKUP_MODE : null;
   const localHosts = new Set(['localhost', '127.0.0.1', '::1', 'host.docker.internal']);
@@ -203,7 +218,6 @@ export async function readBackupFolder(
   let last: BackupFileInfo | null = null;
   try {
     const entries = await readdir(folder, { withFileTypes: true });
-    exists = true;
     let newest = 0;
     for (const entry of entries) {
       if (!entry.isFile() || !pattern.test(entry.name)) continue;
@@ -213,8 +227,9 @@ export async function readBackupFolder(
         last = { name: entry.name, bytes: info.size, modified_at: new Date(info.mtimeMs).toISOString() };
       }
     }
+    exists = true;
   } catch {
-    exists = false;
+    // A missing or unreadable folder is reported as "does not exist" with no last dump.
   }
   return { exists, last_backup: last, log_tail: await readLogTail(logPath) };
 }

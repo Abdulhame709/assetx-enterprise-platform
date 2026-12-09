@@ -10,6 +10,7 @@ import {
   parseEnabled,
   parseKeep,
   parseSchedule,
+  parseTaskSchedule,
   storedKeep,
   storedSchedule,
 } from '../src/application/backup-settings';
@@ -71,5 +72,23 @@ describe('backup settings rules', () => {
     expect(isServerless({ VERCEL: '1' })).toBe(true);
     expect(isServerless({ AWS_LAMBDA_FUNCTION_NAME: 'fn' })).toBe(true);
     expect(isServerless({})).toBe(false);
+  });
+
+  it('reads the scheduled task trigger from schtasks XML', () => {
+    const daily = `<?xml version="1.0" encoding="UTF-16"?>
+      <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+        <Triggers><CalendarTrigger><StartBoundary>2026-12-03T13:30:00+03:00</StartBoundary>
+          <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
+      </Task>`;
+    expect(parseTaskSchedule(daily)).toEqual({ daily: true, start_time: '13:30' });
+
+    const weekly = `<Task version="1.3"><Triggers><CalendarTrigger>
+        <StartBoundary>2026-12-03T09:30:00+03:00</StartBoundary>
+        <ScheduleByWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek>
+      </CalendarTrigger></Triggers></Task>`;
+    expect(parseTaskSchedule(weekly)).toEqual({ daily: false, start_time: '09:30' });
+
+    expect(parseTaskSchedule('ERROR: The system cannot find the file specified.')).toBeNull();
+    expect(parseTaskSchedule('<Task version="1.3"></Task>')).toEqual({ daily: false, start_time: null });
   });
 });

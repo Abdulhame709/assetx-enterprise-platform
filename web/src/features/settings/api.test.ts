@@ -54,6 +54,7 @@ describe('mapBackupSettings', () => {
       capabilities: {
         serverless: false, platform: 'win32', can_run: true, config_writable: true,
         config_path: 'C:\\Users\\x\\.assetx\\backup.json', scripts: { local: true, cloud: true }, task_registered: true,
+        task_daily: true, task_time: '13:30',
       },
       local: {
         enabled: true, folder: 'D:\\Backups', keep: 21, schedule: '01:05', folder_exists: true,
@@ -67,7 +68,7 @@ describe('mapBackupSettings', () => {
       running: 'local',
     });
     expect(backup.database).toMatchObject({ mode: 'cloud', provider: 'neon', reachable: true });
-    expect(backup.capabilities).toMatchObject({ can_run: true, scripts: { local: true, cloud: true } });
+    expect(backup.capabilities).toMatchObject({ can_run: true, scripts: { local: true, cloud: true }, task_daily: true, task_time: '13:30' });
     expect(backup.local).toMatchObject({ folder: 'D:\\Backups', keep: 21, schedule: '01:05' });
     expect(backup.local.last_backup?.name).toBe('assetx-20261209.dump');
     expect(backup.cloud.enabled).toBe(false);
@@ -79,6 +80,8 @@ describe('mapBackupSettings', () => {
     expect(backup.database.mode).toBe('local');
     expect(backup.database.reachable).toBe(false);
     expect(backup.capabilities.can_run).toBe(false);
+    expect(backup.capabilities.task_daily).toBe(false);
+    expect(backup.capabilities.task_time).toBeNull();
     expect(backup.local).toMatchObject({ enabled: true, keep: 14, schedule: '13:30', last_backup: null, log_tail: [] });
     expect(backup.cloud).toMatchObject({ enabled: true, keep: 10, connection_configured: false });
     expect(backup.running).toBeNull();

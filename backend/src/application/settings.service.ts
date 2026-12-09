@@ -80,6 +80,9 @@ export interface BackupSettingsView {
     config_path: string;
     scripts: { local: boolean; cloud: boolean };
     task_registered: boolean;
+    /** True only for a daily trigger; a legacy weekly task cannot be retimed by /Change. */
+    task_daily: boolean;
+    task_time: string | null;
   };
   local: LocalBackupSettings & {
     folder_exists: boolean;
@@ -263,12 +266,12 @@ export class SettingsService {
     const database = detectDatabase(env);
     const serverless = isServerless(env);
     const configPath = defaultBackupConfigPath(env);
-    const [localStatus, cloudStatus, localScript, cloudScript, taskRegistered, server] = await Promise.all([
+    const [localStatus, cloudStatus, localScript, cloudScript, task, server] = await Promise.all([
       readBackupFolder('local', values.local.folder, configPath),
       readBackupFolder('cloud', values.cloud.folder, configPath),
       scriptExists('local'),
       scriptExists('cloud'),
-      this.backupRunner ? this.backupRunner.taskRegistered() : Promise.resolve(false),
+      this.backupRunner ? this.backupRunner.taskStatus() : Promise.resolve(null),
       this.databaseServerInfo(),
     ]);
     return {
@@ -280,7 +283,9 @@ export class SettingsService {
         config_writable: !serverless,
         config_path: configPath,
         scripts: { local: localScript, cloud: cloudScript },
-        task_registered: taskRegistered,
+        task_registered: task !== null,
+        task_daily: task?.daily === true,
+        task_time: task?.start_time ?? null,
       },
       local: {
         ...values.local,

@@ -236,6 +236,11 @@ function BackupForm({ initial, onRefresh }: { initial: BackupSettings; onRefresh
               {t('backup.taskMissing')}
             </p>
           )}
+          {canRun && initial.capabilities.task_registered && !initial.capabilities.task_daily && (
+            <p className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-ink-muted">
+              {t('backup.taskLegacy')}
+            </p>
+          )}
 
           <Checkbox
             checked={localEnabled}
