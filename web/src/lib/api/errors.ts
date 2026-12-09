@@ -127,6 +127,17 @@ const MESSAGES: Record<string, string> = {
   FIELD_INVENTORY_LOCATION_NOT_FOUND: 'One of the selected locations is not available.',
   FIELD_INVENTORY_TOO_MANY_ASSETS: 'This plan has too many assets to print at once. Remove locations or turn off sub-locations.',
   INVALID_UUID: 'One of the selected values is not valid.',
+  BACKUP_FOLDER_INVALID: 'Enter a full backup folder path, for example D:\\Backups\\AssetX.',
+  BACKUP_KEEP_INVALID: 'Choose how many copies to keep: a whole number from 1 to 365.',
+  BACKUP_SCHEDULE_INVALID: 'Enter the daily backup time as HH:MM.',
+  BACKUP_TARGET_INVALID: 'Choose a backup type: local or cloud.',
+  BACKUP_NOT_AVAILABLE: 'Backups can only run on the server computer, not from the cloud site.',
+  BACKUP_ALREADY_RUNNING: 'A backup is already running. Wait for it to finish.',
+  BACKUP_SCRIPT_MISSING: 'The backup script was not found on the server.',
+  BACKUP_CLOUD_NOT_CONFIGURED: 'The cloud database connection is not configured on this computer.',
+  BACKUP_CONFIG_WRITE_FAILED: 'Could not save the backup settings file on the server.',
+  BACKUP_START_FAILED: 'The backup could not be started on the server.',
+  BACKUP_TIMEOUT: 'The backup took too long and was stopped. Check the log.',
 };
 
 const MESSAGES_AR: Record<string, string> = {
@@ -247,6 +258,17 @@ const MESSAGES_AR: Record<string, string> = {
   FIELD_INVENTORY_LOCATION_NOT_FOUND: 'أحد المواقع المختارة غير متاح.',
   FIELD_INVENTORY_TOO_MANY_ASSETS: 'الخطة تحتوي أصولًا أكثر من حد الطباعة. قلّل المواقع أو أوقف تضمين الفروع.',
   INVALID_UUID: 'إحدى القيم المحددة غير صحيحة.',
+  BACKUP_FOLDER_INVALID: 'أدخل مساراً كاملاً لمجلد النسخ، مثل D:\\Backups\\AssetX.',
+  BACKUP_KEEP_INVALID: 'اختر عدد النسخ المحفوظة: عدد صحيح من 1 إلى 365.',
+  BACKUP_SCHEDULE_INVALID: 'أدخل وقت النسخ اليومي بصيغة HH:MM.',
+  BACKUP_TARGET_INVALID: 'اختر نوع النسخة: محلية أو سحابية.',
+  BACKUP_NOT_AVAILABLE: 'تُنفَّذ النسخ على حاسوب الخادم فقط، وليس من الموقع السحابي.',
+  BACKUP_ALREADY_RUNNING: 'توجد نسخة قيد التشغيل بالفعل. انتظر حتى تنتهي.',
+  BACKUP_SCRIPT_MISSING: 'لم يُعثر على سكربت النسخ على الخادم.',
+  BACKUP_CLOUD_NOT_CONFIGURED: 'اتصال قاعدة البيانات السحابية غير مهيّأ على هذا الحاسوب.',
+  BACKUP_CONFIG_WRITE_FAILED: 'تعذّر حفظ ملف إعدادات النسخ على الخادم.',
+  BACKUP_START_FAILED: 'تعذّر بدء النسخة على الخادم.',
+  BACKUP_TIMEOUT: 'استغرقت النسخة وقتاً أطول من المسموح وأُوقفت. راجع السجل.',
 };
 
 const FALLBACK = {

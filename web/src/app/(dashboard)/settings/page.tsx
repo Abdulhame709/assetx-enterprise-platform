@@ -6,7 +6,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { ThemePicker } from '@/components/settings/ThemePicker';
 import { OrganizationSettingsCard } from '@/components/settings/OrganizationSettingsCard';
-import { BackupInfoCard } from '@/components/settings/BackupInfoCard';
+import { BackupSettingsCard } from '@/components/settings/BackupSettingsCard';
 import { ReportDesignerCard } from '@/components/settings/ReportDesignerCard';
 import { ReportSignaturesCard } from '@/components/settings/ReportSignaturesCard';
 import { LocationTypeManager } from '@/features/location-types/components/LocationTypeManager';
@@ -23,7 +23,7 @@ export default function SettingsPage() {
       {can(PERMISSIONS.SETTINGS_VIEW) && (
         <div className="grid gap-4 xl:grid-cols-2">
           <OrganizationSettingsCard />
-          <BackupInfoCard />
+          <div className="xl:col-span-2"><BackupSettingsCard /></div>
           <div className="xl:col-span-2"><ReportDesignerCard /></div>
           <div className="xl:col-span-2"><ReportSignaturesCard /></div>
         </div>

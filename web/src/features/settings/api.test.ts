@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapReportDesigner, mapSettings } from './api';
+import { mapBackupSettings, mapReportDesigner, mapSettings } from './api';
 
 describe('mapSettings', () => {
   it('maps a full settings payload', () => {
@@ -44,5 +44,43 @@ describe('mapReportDesigner', () => {
       rows_per_page: 0, show_totals: true, row_numbers: false, columns: {}, widths: {},
       row_heights: {}, font_sizes: {}, catalog: {}, labels: {}, titles: {},
     });
+  });
+});
+
+describe('mapBackupSettings', () => {
+  it('maps folders, statuses and capabilities', () => {
+    const backup = mapBackupSettings({
+      database: { mode: 'cloud', provider: 'neon', server: 'neondb', version: 'PostgreSQL 17', reachable: true, checked_at: '2026-12-09T10:00:00Z' },
+      capabilities: {
+        serverless: false, platform: 'win32', can_run: true, config_writable: true,
+        config_path: 'C:\\Users\\x\\.assetx\\backup.json', scripts: { local: true, cloud: true }, task_registered: true,
+      },
+      local: {
+        enabled: true, folder: 'D:\\Backups', keep: 21, schedule: '01:05', folder_exists: true,
+        last_backup: { name: 'assetx-20261209.dump', bytes: 2048, modified_at: '2026-12-09T01:05:00Z' },
+        log_tail: ['OK assetx-20261209.dump'],
+      },
+      cloud: {
+        enabled: false, folder: 'E:\\Neon', keep: 6, connection_configured: true, folder_exists: false,
+        last_backup: null, log_tail: [],
+      },
+      running: 'local',
+    });
+    expect(backup.database).toMatchObject({ mode: 'cloud', provider: 'neon', reachable: true });
+    expect(backup.capabilities).toMatchObject({ can_run: true, scripts: { local: true, cloud: true } });
+    expect(backup.local).toMatchObject({ folder: 'D:\\Backups', keep: 21, schedule: '01:05' });
+    expect(backup.local.last_backup?.name).toBe('assetx-20261209.dump');
+    expect(backup.cloud.enabled).toBe(false);
+    expect(backup.running).toBe('local');
+  });
+
+  it('falls back safely on an empty payload', () => {
+    const backup = mapBackupSettings(null);
+    expect(backup.database.mode).toBe('local');
+    expect(backup.database.reachable).toBe(false);
+    expect(backup.capabilities.can_run).toBe(false);
+    expect(backup.local).toMatchObject({ enabled: true, keep: 14, schedule: '13:30', last_backup: null, log_tail: [] });
+    expect(backup.cloud).toMatchObject({ enabled: true, keep: 10, connection_configured: false });
+    expect(backup.running).toBeNull();
   });
 });

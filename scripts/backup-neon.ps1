@@ -8,19 +8,45 @@
 # The connection string is read from %USERPROFILE%\.assetx\neon-url.txt
 # (or the ASSETX_NEON_URL environment variable). It is never written to the repo.
 param(
-  [int]$Keep = 10,
+  [int]$Keep = 0,
   [int]$MinAgeDays = 0,
+  [string]$BackupDir = '',
+  [string]$ConfigPath = '',
   [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
-$backupDir = Join-Path $env:USERPROFILE 'Documents\assetx-backups\neon'
-$logFile   = Join-Path $backupDir 'backup.log'
-New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+
+# Folder, retention and the on/off flag are written by the web settings screen.
+if (-not $ConfigPath) {
+  $ConfigPath = $env:ASSETX_BACKUP_CONFIG
+  if (-not $ConfigPath) { $ConfigPath = Join-Path $env:USERPROFILE '.assetx\backup.json' }
+}
+$config = $null
+if (Test-Path $ConfigPath) {
+  try { $config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $config = $null }
+}
+if (-not $BackupDir) {
+  if ($config -and $config.cloud -and $config.cloud.folder) { $BackupDir = [string]$config.cloud.folder }
+  else { $BackupDir = Join-Path $env:USERPROFILE 'Documents\assetx-backups\neon' }
+}
+if ($Keep -le 0) {
+  if ($config -and $config.cloud -and $config.cloud.keep) { $Keep = [int]$config.cloud.keep }
+  else { $Keep = 10 }
+}
+$logDir    = Split-Path -Parent $ConfigPath
+$logFile   = Join-Path $logDir 'backup.log'
+New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 function Write-Log([string]$message) {
   $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message
   Add-Content -Path $logFile -Value $line
   Write-Host $line
+}
+
+if (-not $Force -and $config -and $config.cloud -and $config.cloud.enabled -eq $false) {
+  Write-Log 'SKIP  cloud backups are disabled in settings'
+  exit 0
 }
 
 $urlFile = Join-Path $env:USERPROFILE '.assetx\neon-url.txt'

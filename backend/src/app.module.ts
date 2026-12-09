@@ -116,6 +116,7 @@ import { ExportPipelineService } from './application/export/export-pipeline.serv
 import { ExportProfileRegistry } from './application/export/export-profile.registry';
 import { ExportMetricsService } from './application/export/export-metrics.service';
 import { SettingsService } from './application/settings.service';
+import { BackupRunnerService } from './application/backup-runner.service';
 import { SettingsController } from './api/settings/settings.controller';
 import { ReportMetaService } from './application/export/report-meta.service';
 import { CsvExportStrategy } from './infrastructure/export/strategies/csv-export.strategy';
@@ -304,6 +305,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     ExportProfileRegistry,
     ExportMetricsService,
     SettingsService,
+    BackupRunnerService,
     ReportMetaService,
     ExportPipelineService,
     ExportService,

@@ -71,6 +71,18 @@ export const ERROR_CODES: Record<string, { http: number; code: string }> = {
   ORGANIZATION_NAME_INVALID: { http: 400, code: 'VALIDATION_ERROR' },
   SETTING_VALUE_INVALID:     { http: 400, code: 'VALIDATION_ERROR' },
   LOGO_INVALID:              { http: 400, code: 'VALIDATION_ERROR' },
+  // Backups
+  BACKUP_FOLDER_INVALID:     { http: 400, code: 'VALIDATION_ERROR' },
+  BACKUP_KEEP_INVALID:       { http: 400, code: 'VALIDATION_ERROR' },
+  BACKUP_SCHEDULE_INVALID:   { http: 400, code: 'VALIDATION_ERROR' },
+  BACKUP_TARGET_INVALID:     { http: 400, code: 'VALIDATION_ERROR' },
+  BACKUP_NOT_AVAILABLE:      { http: 409, code: 'CONFLICT' },
+  BACKUP_ALREADY_RUNNING:    { http: 409, code: 'CONFLICT' },
+  BACKUP_SCRIPT_MISSING:     { http: 409, code: 'CONFLICT' },
+  BACKUP_CLOUD_NOT_CONFIGURED: { http: 409, code: 'CONFLICT' },
+  BACKUP_CONFIG_WRITE_FAILED: { http: 500, code: 'INTERNAL_ERROR' },
+  BACKUP_START_FAILED:       { http: 500, code: 'INTERNAL_ERROR' },
+  BACKUP_TIMEOUT:            { http: 504, code: 'GATEWAY_TIMEOUT' },
   // Inventory
   INVALID_YEAR:              { http: 400, code: 'VALIDATION_ERROR' },
   CYCLE_YEAR_EXISTS:         { http: 409, code: 'CONFLICT' },

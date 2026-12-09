@@ -634,19 +634,23 @@
     <h2>16. النسخ الاحتياطي والاستعادة</h2>
     <h3>16.1 السياسة الحالية</h3>
     <ul>
-      <li><strong>نسخة أسبوعية</strong> تلقائية من قاعدة Neon.</li>
-      <li><strong>نسخة عند فتح النظام</strong> أو خلال الأسبوع.</li>
-      <li>لا يوجد نسخ يومي (قرار لتقليل الاستهلاك على الطبقة المجانية).</li>
+      <li><strong>نسخة محلية يومية</strong> من قاعدة PostgreSQL المحلية عبر مهمة Windows (<code>AssetX-DB-Backup</code>).</li>
+      <li><strong>نسخة أسبوعية</strong> تلقائية من قاعدة Neon، ونسخة عند فتح النظام أو خلال الأسبوع.</li>
+      <li>لا يوجد نسخ يومي للسحابة (قرار لتقليل الاستهلاك على الطبقة المجانية).</li>
     </ul>
-    <h3>16.2 السكربتات</h3>
+    <h3>16.2 السكربتات وشاشة الإعدادات</h3>
     <table>
-      <thead><tr><th>السكربت</th><th>الغرض</th></tr></thead>
+      <thead><tr><th>المصدر</th><th>الغرض</th></tr></thead>
       <tbody>
-        <tr><td><code>scripts\backup-neon.ps1</code></td><td>أخذ نسخة.</td></tr>
-        <tr><td><code>scripts\backup-neon.cmd</code></td><td>تشغيل النسخة بنقرة.</td></tr>
-        <tr><td>مهمة Windows الأسبوعية</td><td>تشغيل تلقائي.</td></tr>
+        <tr><td><strong>الإعدادات ← النسخ الاحتياطي</strong></td><td>تحديد مجلد الحفظ والاحتفاظ والوقت، وأخذ نسخة الآن، وعرض آخر نسخة والسجل وحالة Neon.</td></tr>
+        <tr><td><code>scripts\db-backup.ps1</code></td><td>نسخة قاعدة PostgreSQL المحلية (يقرأ الإعدادات من <code>%USERPROFILE%\.assetx\backup.json</code>).</td></tr>
+        <tr><td><code>scripts\db-backup-setup.ps1</code></td><td>تهيئة المهمة اليومية وكلمة المرور مرة واحدة.</td></tr>
+        <tr><td><code>scripts\backup-neon.ps1</code></td><td>أخذ نسخة من قاعدة Neon.</td></tr>
+        <tr><td><code>scripts\backup-neon.cmd</code></td><td>تشغيل نسخة Neon بنقرة.</td></tr>
+        <tr><td>مهمة Windows الأسبوعية</td><td>تشغيل نسخ Neon تلقائياً.</td></tr>
       </tbody>
     </table>
+    <p>من الموقع السحابي (Netlify/Vercel) لا يمكن الكتابة في مجلد جهازك؛ تُنفَّذ النسخ من نسخة AssetX المحلية أو من جهاز العمليات. البطاقة تعرض الحالة والتعليمات هناك.</p>
     <h3>16.3 الاستعادة</h3>
     <ul>
       <li>استعد فقط عند الحاجة الفعلية.</li>
@@ -899,6 +903,9 @@ API_PROXY_TARGET=http://127.0.0.1:3001 npm run dev</code></pre>
         <tr><td><code>POST /auth/login</code></td><td>الدخول.</td></tr>
         <tr><td><code>GET /settings/report-designer</code></td><td>قراءة تخطيط التقارير.</td></tr>
         <tr><td><code>PUT /settings/report-designer</code></td><td>حفظ تخطيط التقارير.</td></tr>
+        <tr><td><code>GET /settings/backup</code></td><td>قراءة إعدادات النسخ وحالة آخر نسخة.</td></tr>
+        <tr><td><code>PUT /settings/backup</code></td><td>حفظ مجلد النسخ والاحتفاظ والوقت.</td></tr>
+        <tr><td><code>POST /settings/backup/run</code></td><td>أخذ نسخة الآن (محلية أو سحابية) من خادم AssetX.</td></tr>
         <tr><td><code>GET /field-inventory-plans</code></td><td>قائمة خطط الجرد.</td></tr>
         <tr><td><code>POST /field-inventory-plans</code></td><td>إنشاء خطة.</td></tr>
         <tr><td><code>POST /field-inventory-plans/:id/approve</code></td><td>اعتماد الخطة.</td></tr>

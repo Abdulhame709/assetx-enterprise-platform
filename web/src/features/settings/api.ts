@@ -1,4 +1,4 @@
-import { http } from '@/lib/api/client';
+import { apiFetch, http } from '@/lib/api/client';
 
 export type ReportOrientation = 'auto' | 'portrait' | 'landscape';
 
@@ -179,4 +179,160 @@ export async function getReportSignatures(): Promise<ReportSignatureLabels> {
 /** An empty list (or null) resets that report to its default signature strip. */
 export async function updateReportSignatures(labels: Record<string, string[] | null>): Promise<ReportSignatureLabels> {
   return mapSignatureLabels(await http.put<unknown>('/settings/report-signatures', { labels }));
+}
+
+// ---------------------------------------------------------------------------
+// Backups
+// ---------------------------------------------------------------------------
+
+export type BackupTarget = 'local' | 'cloud';
+export type DatabaseMode = 'local' | 'cloud';
+
+export interface BackupFileInfo {
+  name: string;
+  bytes: number;
+  modified_at: string;
+}
+
+export interface BackupSettings {
+  database: {
+    mode: DatabaseMode;
+    provider: string | null;
+    server: string | null;
+    version: string | null;
+    reachable: boolean;
+    checked_at: string | null;
+  };
+  capabilities: {
+    serverless: boolean;
+    platform: string;
+    can_run: boolean;
+    config_writable: boolean;
+    config_path: string;
+    scripts: { local: boolean; cloud: boolean };
+    task_registered: boolean;
+  };
+  local: {
+    enabled: boolean;
+    folder: string;
+    keep: number;
+    schedule: string;
+    folder_exists: boolean;
+    last_backup: BackupFileInfo | null;
+    log_tail: string[];
+  };
+  cloud: {
+    enabled: boolean;
+    folder: string;
+    keep: number;
+    connection_configured: boolean;
+    folder_exists: boolean;
+    last_backup: BackupFileInfo | null;
+    log_tail: string[];
+  };
+  running: BackupTarget | null;
+}
+
+export interface BackupSettingsPatch {
+  local_enabled?: boolean;
+  local_folder?: string;
+  local_keep?: number;
+  local_schedule?: string;
+  cloud_enabled?: boolean;
+  cloud_folder?: string;
+  cloud_keep?: number;
+}
+
+export interface BackupRunResult {
+  ok: boolean;
+  target: BackupTarget;
+  output: string;
+  duration_ms: number;
+}
+
+function backupFile(raw: unknown): BackupFileInfo | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const name = typeof value.name === 'string' ? value.name : '';
+  if (!name) return null;
+  return {
+    name,
+    bytes: Number.isFinite(Number(value.bytes)) ? Number(value.bytes) : 0,
+    modified_at: typeof value.modified_at === 'string' ? value.modified_at : '',
+  };
+}
+
+function textList(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.map((item) => String(item)).filter(Boolean) : [];
+}
+
+export function mapBackupSettings(raw: unknown): BackupSettings {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  const database = (value.database ?? {}) as Record<string, unknown>;
+  const capabilities = (value.capabilities ?? {}) as Record<string, unknown>;
+  const scripts = (capabilities.scripts ?? {}) as Record<string, unknown>;
+  const local = (value.local ?? {}) as Record<string, unknown>;
+  const cloud = (value.cloud ?? {}) as Record<string, unknown>;
+  return {
+    database: {
+      mode: database.mode === 'cloud' ? 'cloud' : 'local',
+      provider: typeof database.provider === 'string' ? database.provider : null,
+      server: typeof database.server === 'string' ? database.server : null,
+      version: typeof database.version === 'string' ? database.version : null,
+      reachable: database.reachable === true,
+      checked_at: typeof database.checked_at === 'string' ? database.checked_at : null,
+    },
+    capabilities: {
+      serverless: capabilities.serverless === true,
+      platform: String(capabilities.platform ?? ''),
+      can_run: capabilities.can_run === true,
+      config_writable: capabilities.config_writable === true,
+      config_path: String(capabilities.config_path ?? ''),
+      scripts: { local: scripts.local === true, cloud: scripts.cloud === true },
+      task_registered: capabilities.task_registered === true,
+    },
+    local: {
+      enabled: local.enabled !== false,
+      folder: String(local.folder ?? ''),
+      keep: Number.isFinite(Number(local.keep)) ? Number(local.keep) : 14,
+      schedule: typeof local.schedule === 'string' && local.schedule ? local.schedule : '13:30',
+      folder_exists: local.folder_exists === true,
+      last_backup: backupFile(local.last_backup),
+      log_tail: textList(local.log_tail),
+    },
+    cloud: {
+      enabled: cloud.enabled !== false,
+      folder: String(cloud.folder ?? ''),
+      keep: Number.isFinite(Number(cloud.keep)) ? Number(cloud.keep) : 10,
+      connection_configured: cloud.connection_configured === true,
+      folder_exists: cloud.folder_exists === true,
+      last_backup: backupFile(cloud.last_backup),
+      log_tail: textList(cloud.log_tail),
+    },
+    running: value.running === 'local' || value.running === 'cloud' ? value.running : null,
+  };
+}
+
+export async function getBackupSettings(): Promise<BackupSettings> {
+  return mapBackupSettings(await http.get<unknown>('/settings/backup'));
+}
+
+export async function updateBackupSettings(patch: BackupSettingsPatch): Promise<BackupSettings> {
+  return mapBackupSettings(await http.put<unknown>('/settings/backup', patch));
+}
+
+/** A manual run can take minutes, so it uses a longer per-request timeout. */
+export async function runBackup(target: BackupTarget): Promise<BackupRunResult> {
+  const raw = await apiFetch<unknown>('/settings/backup/run', {
+    method: 'POST',
+    body: { target },
+    timeoutMs: 21 * 60 * 1000,
+  });
+  const value = (raw ?? {}) as Record<string, unknown>;
+  return {
+    ok: value.ok === true,
+    target: value.target === 'cloud' ? 'cloud' : 'local',
+    output: String(value.output ?? ''),
+    duration_ms: Number(value.duration_ms ?? 0),
+  };
 }
