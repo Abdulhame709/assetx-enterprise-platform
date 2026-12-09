@@ -27,11 +27,11 @@
 
 ### 1.1 Purpose
 
-Defines the **physical/logical database design** for AssetX: entity-relationship model, tables, columns, keys, indexes, RLS policies, audit tables, and database functions. It translates the domain model (AAB §11A) into a PostgreSQL schema implemented via Prisma migrations on Supabase.
+Defines the **physical/logical database design** for AssetX: entity-relationship model, tables, columns, keys, indexes, RLS policies, audit tables, and database functions. It translates the domain model (AAB §11A) into a PostgreSQL schema implemented as versioned SQL migrations in `db/migrations`.
 
 ### 1.2 Scope
 
-PostgreSQL/Supabase; UUID PKs; `tenant_id` + RLS; standard audit columns; materialized path for hierarchies; append-only audit.
+PostgreSQL (Neon in production, PGlite for local/test); UUID PKs; `tenant_id` + RLS; standard audit columns; materialized path for hierarchies; append-only audit.
 
 ---
 
@@ -42,8 +42,8 @@ PostgreSQL/Supabase; UUID PKs; `tenant_id` + RLS; standard audit columns; materi
 | Item | Choice |
 |---|---|
 | Database | PostgreSQL |
-| Provider | Supabase |
-| ORM | Prisma |
+| Provider | Neon (production); PGlite (local/test) |
+| Data access | Direct SQL (`pg` / PGlite) with versioned SQL migrations |
 | Keys | UUID (ADR-001) |
 | Isolation | `tenant_id` + RLS (ADR-004) |
 | Hierarchy | Materialized Path LTREE (ADR-005) |
@@ -463,7 +463,7 @@ Where `current_tenant_id()` is resolved from the authenticated session context.
 
 ## 10. Migration & Seeding
 
-- Prisma migrations versioned in repo.
+- SQL migrations are versioned in `db/migrations` and applied in order.
 - Legacy data migration per AAB §11M (7-stage pipeline).
 - Seed data for statuses, reference data, default roles/permissions.
 

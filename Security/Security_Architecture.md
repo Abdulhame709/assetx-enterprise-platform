@@ -29,7 +29,7 @@ Defines the **security architecture** of AssetX: security principles, identity &
 
 ### 1.2 Scope
 
-Covers the Web Portal, REST APIs (NestJS), Mobile app, database (PostgreSQL/Supabase), AI layer, and operations — per the approved stack and OWASP ASVS.
+Covers the Web Portal, REST APIs (NestJS), Mobile app, database (PostgreSQL/Neon), AI layer, and operations — per the approved stack and OWASP ASVS.
 
 ---
 
@@ -64,7 +64,7 @@ Covers the Web Portal, REST APIs (NestJS), Mobile app, database (PostgreSQL/Supa
 
 | Component | Implementation |
 |---|---|
-| Identity provider | Supabase Auth |
+| Identity provider | In-house JWT auth service (NestJS; ADR-017 cookie mode) |
 | Tokens | JWT (15 min) + Refresh (7 days) |
 | MFA | Ready (OTP/app) — V2 |
 | SSO | Ready (OAuth2/SAML) — V3 |
@@ -93,7 +93,7 @@ Administrator · Asset Manager · Auditor · Department Manager · Inventory Tea
 |---|---|
 | Input validation | Zod / class-validator |
 | Output encoding | Framework defaults |
-| Authentication | JWT (Supabase) |
+| Authentication | JWT (in-house auth service) |
 | Authorization | RBAC + RLS |
 | Session mgmt | Secure, revocable |
 | Access control | Least privilege |
@@ -200,7 +200,7 @@ Administrator · Asset Manager · Auditor · Department Manager · Inventory Tea
 | Local DB encryption | SQLite at rest |
 | Offline data | Minimal retention; wipe on revoke |
 | Device mgmt | Register/revoke + wipe queue |
-| Auth | Supabase Auth + JWT + MFA-ready |
+| Auth | In-house JWT auth (ADR-017) + MFA-ready |
 
 ---
 
