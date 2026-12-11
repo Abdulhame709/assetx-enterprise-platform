@@ -8,19 +8,31 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AuditService } from './audit.service';
 import { DatabasePort } from '../core/ports/database.port';
 import { FieldInventoryPlanPort } from '../core/ports/field-inventory-plan.port';
+import { CyclePort, RecordPort } from '../core/ports/inventory.port';
 import {
   FieldInventoryOrientation,
   FieldInventoryPlan,
   FieldInventoryPlanCounts,
+  FieldInventoryPlanLocationConflict,
   FieldInventoryPlanPresentation,
   FieldInventoryLocationRef,
   FieldInventoryRowHeight,
 } from '../core/entities/field-inventory-plan.entity';
 import { AUDIT_EVENTS } from '../core/constants/audit-events';
 import { REPORT_CATALOG } from '../core/constants/report-catalog';
-import { DATABASE_PORT, FIELD_INVENTORY_PLAN_PORT } from '../core/ports/tokens';
+import { CYCLE_PORT, DATABASE_PORT, FIELD_INVENTORY_PLAN_PORT, RECORD_PORT } from '../core/ports/tokens';
 
 export const MAX_PLAN_LOCATIONS = 100;
+export const MIN_FONT_SIZE = 7;
+export const MAX_FONT_SIZE = 16;
+export const MIN_ROW_HEIGHT_POINTS = 16;
+export const MAX_ROW_HEIGHT_POINTS = 64;
+export const MIN_COLUMN_WIDTH = 3;
+export const MAX_COLUMN_WIDTH = 60;
+export const MAX_BLANK_ROWS_PER_LOCATION = 50;
+/** 0 = the plan never chose a value, so the tenant/report-designer default applies. */
+export const EMPTY_FONT_SIZE = 0;
+export const EMPTY_ROW_HEIGHT_POINTS = 0;
 
 /** Upper bound for one printed plan; a larger plan is refused, never cut silently. */
 export function maxPlanAssets(): number {
@@ -46,10 +58,26 @@ export interface FieldInventoryPlanSummary {
   warnings: FieldInventoryPlanWarning[];
 }
 
+/** Result of approving a plan into the annual inventory cycle. */
+export interface FieldInventoryPlanApproval {
+  plan: FieldInventoryPlan;
+  cycle: {
+    id: string;
+    year: number;
+    status: string;
+  };
+  /** Snapshot rows added by this approval (assets already in the cycle are skipped). */
+  added_assets: number;
+  /** True when the plan had already been approved (the call is idempotent). */
+  already_approved: boolean;
+}
+
 @Injectable()
 export class FieldInventoryPlanService {
   constructor(
     @Inject(FIELD_INVENTORY_PLAN_PORT) private readonly plans: FieldInventoryPlanPort,
+    @Inject(CYCLE_PORT) private readonly cycles: CyclePort,
+    @Inject(RECORD_PORT) private readonly records: RecordPort,
     @Inject(DATABASE_PORT) private readonly db: DatabasePort,
     private readonly audit: AuditService,
   ) {}
@@ -57,6 +85,12 @@ export class FieldInventoryPlanService {
   async list(tenantId: string): Promise<FieldInventoryPlan[]> {
     await this.db.setTenant(tenantId);
     return this.plans.list(tenantId);
+  }
+
+  /** Plans merged into one annual cycle, in approval order. */
+  async listByCycle(tenantId: string, cycleId: string): Promise<FieldInventoryPlan[]> {
+    await this.db.setTenant(tenantId);
+    return this.plans.listByCycle(tenantId, cycleId);
   }
 
   /**
@@ -155,6 +189,15 @@ export class FieldInventoryPlanService {
     await this.db.setTenant(tenantId);
     const existing = await this.plans.findById(id, tenantId);
     if (!existing) throw new Error('FIELD_INVENTORY_PLAN_NOT_FOUND');
+    // Once approved, the plan is the evidence of what was snapshotted into the
+    // cycle. Its date, scope and locations are frozen; layout and notes are not.
+    if (existing.status === 'approved' && (
+      input.location_ids !== undefined
+      || input.include_sub_locations !== undefined
+      || input.planned_date !== undefined
+    )) {
+      throw new Error('FIELD_INVENTORY_PLAN_APPROVED_IMMUTABLE');
+    }
 
     let locations: FieldInventoryLocationRef[] | undefined;
     if (input.location_ids !== undefined) {
@@ -204,6 +247,97 @@ export class FieldInventoryPlanService {
     return { deleted: true };
   }
 
+  /**
+   * Approve a plan into the annual inventory cycle.
+   *
+   * The schema already allows one cycle per tenant/year, so approving several
+   * plans for 2026 merges them into the same cycle. Each plan's assets are
+   * snapshotted with ON CONFLICT DO NOTHING, which keeps overlapping locations
+   * from creating duplicate records. Approval is idempotent and audited.
+   */
+  async approve(tenantId: string, userId: string | null, id: string): Promise<FieldInventoryPlanApproval> {
+    await this.db.setTenant(tenantId);
+    const plan = await this.plans.findById(id, tenantId);
+    if (!plan) throw new Error('FIELD_INVENTORY_PLAN_NOT_FOUND');
+
+    const locations = plan.locations ?? [];
+    if (locations.length === 0) throw new Error('FIELD_INVENTORY_LOCATIONS_REQUIRED');
+    const year = Number(plan.planned_date.slice(0, 4));
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error('FIELD_INVENTORY_DATE_INVALID');
+
+    if (plan.status === 'approved') {
+      const cycle = plan.cycle_id
+        ? await this.cycles.findById(plan.cycle_id, tenantId)
+        : await this.cycles.findByYear(tenantId, year);
+      if (!cycle) throw new Error('CYCLE_NOT_FOUND');
+      return {
+        plan,
+        cycle: { id: cycle.id, year: cycle.year, status: cycle.status },
+        added_assets: 0,
+        already_approved: true,
+      };
+    }
+
+    // One existing cycle per year is reused; otherwise the first approval for
+    // that year creates it. A multi-location plan is not a single cycle scope,
+    // so the cycle is marked "planned" (scope_all = false) rather than all assets.
+    let cycle = await this.cycles.findByYear(tenantId, year);
+    if (!cycle) {
+      const scope = locations.length === 1
+        ? { location_id: locations[0].location_id, include_descendants: plan.include_sub_locations }
+        : { all: false };
+      cycle = await this.cycles.create(tenantId, year, scope);
+    }
+    if (cycle.status === 'closed') throw new Error('CYCLE_CLOSED_CANNOT_APPROVE');
+
+    let added = 0;
+    for (const location of locations) {
+      added += await this.records.createSnapshot(tenantId, cycle.id, {
+        location_id: location.location_id,
+        include_descendants: plan.include_sub_locations,
+      });
+    }
+
+    const approved = await this.plans.approve(id, tenantId, {
+      cycle_id: cycle.id,
+      approved_by: userId,
+      approved_assets: added,
+    });
+    if (!approved) {
+      // A concurrent request approved it first; report its state, not a duplicate.
+      const current = await this.plans.findById(id, tenantId);
+      if (!current) throw new Error('FIELD_INVENTORY_PLAN_NOT_FOUND');
+      return {
+        plan: current,
+        cycle: { id: cycle.id, year: cycle.year, status: cycle.status },
+        added_assets: 0,
+        already_approved: true,
+      };
+    }
+
+    await this.audit.log({
+      tenant_id: tenantId,
+      userId,
+      action: AUDIT_EVENTS.FIELD_INVENTORY_PLAN_APPROVED,
+      entity: 'field_inventory_plan',
+      entityId: id,
+      metadata: {
+        title: plan.title,
+        year,
+        cycle_id: cycle.id,
+        locations: locations.length,
+        added_assets: added,
+      },
+    }).catch(() => undefined);
+
+    return {
+      plan: approved,
+      cycle: { id: cycle.id, year: cycle.year, status: cycle.status },
+      added_assets: added,
+      already_approved: false,
+    };
+  }
+
   /** Live counters for locations picked on screen, before the plan is saved. */
   async counts(
     tenantId: string,
@@ -251,6 +385,26 @@ export class FieldInventoryPlanService {
     const summary = await this.summary(tenantId, id);
     if (summary.exceeds_limit) throw new Error('FIELD_INVENTORY_TOO_MANY_ASSETS');
     return summary;
+  }
+
+  /**
+   * Other plans that already select any of these exact locations. The current
+   * plan is excluded when editing. An overlap is a warning, never a refusal.
+   */
+  async locationConflicts(
+    tenantId: string,
+    locationIdsInput: unknown,
+    excludePlanIdInput: unknown,
+  ): Promise<FieldInventoryPlanLocationConflict[]> {
+    await this.db.setTenant(tenantId);
+    if (!Array.isArray(locationIdsInput) || locationIdsInput.length === 0) return [];
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const locationIds = [...new Set(locationIdsInput.map((item) => String(item ?? '')).filter((id) => uuid.test(id)))];
+    if (locationIds.length === 0) return [];
+    const exclude = typeof excludePlanIdInput === 'string' && uuid.test(excludePlanIdInput)
+      ? excludePlanIdInput
+      : null;
+    return this.plans.findLocationConflicts(tenantId, locationIds, exclude);
   }
 
   async recordExported(tenantId: string, userId: string | null, id: string, format: string): Promise<void> {
@@ -369,6 +523,40 @@ export class FieldInventoryPlanService {
     const showTotals = raw.show_totals ?? false;
     if (typeof showTotals !== 'boolean') throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
 
+    // Optional Phase 4 formatting. Legacy plans keep 0 so the designer default applies.
+    const fontSize = raw.font_size === undefined ? EMPTY_FONT_SIZE : raw.font_size;
+    if (!Number.isInteger(fontSize)
+      || ((fontSize as number) !== 0 && ((fontSize as number) < MIN_FONT_SIZE || (fontSize as number) > MAX_FONT_SIZE))) {
+      throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+    }
+    const rowHeightPoints = raw.row_height_points === undefined ? EMPTY_ROW_HEIGHT_POINTS : raw.row_height_points;
+    if (!Number.isInteger(rowHeightPoints)
+      || ((rowHeightPoints as number) !== 0
+        && ((rowHeightPoints as number) < MIN_ROW_HEIGHT_POINTS || (rowHeightPoints as number) > MAX_ROW_HEIGHT_POINTS))) {
+      throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+    }
+    const columnWidths: Record<string, number> = {};
+    if (raw.column_widths !== undefined) {
+      if (!raw.column_widths || typeof raw.column_widths !== 'object' || Array.isArray(raw.column_widths)) {
+        throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+      }
+      for (const [key, value] of Object.entries(raw.column_widths as Record<string, unknown>)) {
+        if (!allowed.has(key)) continue;
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < MIN_COLUMN_WIDTH || value > MAX_COLUMN_WIDTH) continue;
+        columnWidths[key] = Math.round(value * 10) / 10;
+      }
+    }
+    const blankRows: Record<string, number> = {};
+    if (raw.blank_rows !== undefined) {
+      if (!raw.blank_rows || typeof raw.blank_rows !== 'object' || Array.isArray(raw.blank_rows)) {
+        throw new Error('FIELD_INVENTORY_PRESENTATION_INVALID');
+      }
+      for (const [key, value] of Object.entries(raw.blank_rows as Record<string, unknown>)) {
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_BLANK_ROWS_PER_LOCATION) continue;
+        blankRows[key] = value;
+      }
+    }
+
     return {
       version: 1,
       columns,
@@ -376,6 +564,10 @@ export class FieldInventoryPlanService {
       orientation: orientation as FieldInventoryOrientation,
       rows_per_page: rowsPerPage as number,
       show_totals: showTotals,
+      font_size: fontSize as number,
+      row_height_points: rowHeightPoints as number,
+      column_widths: columnWidths,
+      blank_rows: blankRows,
     };
   }
 

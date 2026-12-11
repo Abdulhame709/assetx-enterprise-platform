@@ -32,7 +32,7 @@ import { actionTone } from '@/features/audit/badge-tones';
 
 /** Backend action catalog (mirrors backend/src/core/constants/audit-events.ts). */
 const ACTION_KEYS = [
-  'AUTH_LOGIN_SUCCESS', 'AUTH_LOGIN_FAILED', 'AUTH_LOGOUT', 'AUTH_TOKEN_REFRESH', 'AUTH_REGISTER', 'AUTH_PASSWORD_RESET',
+  'AUTH_LOGIN_SUCCESS', 'AUTH_LOGIN_FAILED', 'AUTH_LOGOUT', 'AUTH_TOKEN_REFRESH', 'AUTH_REGISTER', 'AUTH_PASSWORD_RESET', 'AUTH_PASSWORD_CHANGED',
   'PERMISSION_GRANTED', 'PERMISSION_DENIED', 'PERMISSION_CHANGED',
   'ASSET_CREATED', 'ASSET_UPDATED', 'ASSET_DELETED', 'ASSET_STATUS_CHANGED',
   'MOVEMENT_CREATED', 'MOVEMENT_APPROVED', 'MOVEMENT_REJECTED',
@@ -163,6 +163,7 @@ export default function AuditPage() {
           ]}
           value={tab}
           onChange={(k) => { setTab(k as AuditTab); setPage(1); }}
+          ariaLabel={t('nav.audit')}
         />
       </div>
 

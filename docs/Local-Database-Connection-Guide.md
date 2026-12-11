@@ -147,6 +147,21 @@ psql "$DATABASE_URL" -Atc "SELECT count(*) FROM schema_migrations;"
 psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public';"
 ```
 
+### على Windows (قاعدة `assetx` المحلية)
+
+على أجهزة Windows تُدار قاعدة التطوير المحلية بدور `assetx_migrator`. إذا كان دخوله محفوظاً في `%APPDATA%\postgresql\pgpass.conf` (انظر `scripts/db-backup-setup.ps1`)، استخدم سكربت الترحيل الموحّد بدل تشغيل ملفات SQL يدوياً:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\db-migrate-local.ps1 -ListOnly -UseConfiguredLogin
+powershell -ExecutionPolicy Bypass -File scripts\db-migrate-local.ps1 -UseConfiguredLogin
+```
+
+- `-ListOnly` يعرض الترحيلات المعلقة فقط دون تعديل.
+- السكربت يقرأ `db/migrations/*.sql`، ويقارنها بسجل `schema_migrations`، ويأخذ نسخة احتياطية متحققاً من قراءتها، ثم يطبّق كل ترحيل معلّق في معاملة مستقلة ويسجّله.
+- يمكن تشغيله أكثر من مرة بأمان لأنه يتخطى النسخ المسجّلة مسبقاً.
+
+مهم: إذا تأخر مخطط القاعدة عن الشيفرة تظهر أخطاء `500`، ومنها تعذّر تحميل قائمة خطط الجرد الميداني (`GET /api/field-inventory-plans`) لأن الاستعلام يقرأ `sort_order` و`cycle_id` اللذين يضيفهما الترحيل `026`. بعد تطبيق الترحيلات أعد تشغيل Backend. للتشغيل السريع دون قاعدة PostgreSQL محلية استخدم `npm run dev:offline` في مجلد `backend`.
+
 ## تاسعاً: إنشاء tenant وبيانات البداية
 
 بعد نجاح الترحيلات، شغّل أداة seed الموجودة في المشروع:
@@ -185,6 +200,30 @@ curl -i http://127.0.0.1:3000/api/health
 ```
 
 قد تختلف المنافذ إذا كانت القوالب الحالية تحدد قيماً أخرى؛ استخدم `backend/.env.example` و`web/DEVELOPER_SETUP.md` كمصدر الحقيقة. يجب ألا يستخدم Web رابط Supabase عندما يكون الهدف اختبار PostgreSQL المحلي.
+
+### التشغيل بنقرة واحدة (اختصار سطح المكتب)
+
+بدلاً من فتح نافذتين يدوياً، شغّل `AssetX-Start.bat` من جذر المستودع أو من اختصاره على سطح المكتب. يستدعي هذا الملف `scripts/start-local.ps1` الذي:
+
+- يتحقق من خدمة `postgresql-x64-18` ويحاول تشغيلها إن كانت متوقفة.
+- يفتح Backend عبر `npm run start:dev` وWeb عبر `npm run dev` في نافذتين منفصلتين، ويتخطى أياً منهما إذا كان المنفذ `3001` أو `3000` مشغولاً بالفعل.
+- يفتح نافذة Expo للجوال إن كانت اعتماديات `Mobile/AssetXMobile` مثبتة، ويمكن تخطيها بالخيار `-NoMobile`.
+- ينتظر استجابة `/health` ثم يطبع عنوان Backend الذي يستخدمه الهاتف على الشبكة المحلية، ويفتح `http://localhost:3000` (يمكن تخطيه بالخيار `-NoBrowser`).
+
+**تحذير:** لا تستخدم `npm run dev:offline` مع البيانات الحقيقية؛ فهو يفرّغ `DATABASE_URL` ويشغّل PGlite في الذاكرة، فتظهر قاعدة فارغة. المشغّل أعلاه لا يفعل ذلك أبداً.
+
+عند فتح الواجهة استخدم `http://localhost:3000` أو `http://127.0.0.1:3000` بعد إعداد `allowedDevOrigins` في `web/next.config.mjs`؛ بدون ذلك يحجب خادم التطوير في Next موارده عند استخدام `127.0.0.1` فلا تعمل النماذج.
+
+### حسابات الدخول المحلية
+
+قاعدة `assetx` المحلية لا تحتوي حساب `demo_admin` المذكور في وثائق العرض؛ الحسابات الفعلية تُقرأ من جدول `users` (مثل `admin` و`abduh`). إذا لم تكن كلمة المرور معروفة، أعد ضبطها محلياً من نافذة طرفية تفاعلية:
+
+```bash
+cd backend
+npm run users:reset-local-password -- admin
+```
+
+تتطلب السياسة 10 أحرف على الأقل، مع حرف ورقم، وألا تطابق كلمة المرور اسم المستخدم.
 
 ## الحادي عشر: التحقق من RLS والاختبارات
 

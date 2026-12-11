@@ -42,10 +42,23 @@ const config: Config = {
           line: 'rgb(var(--ax-sidebar-line) / <alpha-value>)',
           hover: 'rgb(var(--ax-sidebar-hover) / <alpha-value>)',
         },
-        success: 'rgb(var(--ax-success) / <alpha-value>)',
-        warning: 'rgb(var(--ax-warning) / <alpha-value>)',
-        danger: 'rgb(var(--ax-danger) / <alpha-value>)',
-        info: 'rgb(var(--ax-info) / <alpha-value>)',
+        // 10% keeps `<tone>` text AA on the tinted chip in every theme.
+        success: {
+          DEFAULT: 'rgb(var(--ax-success) / <alpha-value>)',
+          soft: 'rgb(var(--ax-success) / 0.1)',
+        },
+        warning: {
+          DEFAULT: 'rgb(var(--ax-warning) / <alpha-value>)',
+          soft: 'rgb(var(--ax-warning) / 0.1)',
+        },
+        danger: {
+          DEFAULT: 'rgb(var(--ax-danger) / <alpha-value>)',
+          soft: 'rgb(var(--ax-danger) / 0.1)',
+        },
+        info: {
+          DEFAULT: 'rgb(var(--ax-info) / <alpha-value>)',
+          soft: 'rgb(var(--ax-info) / 0.1)',
+        },
       },
       fontFamily: {
         sans: ['var(--ax-font-sans)'],

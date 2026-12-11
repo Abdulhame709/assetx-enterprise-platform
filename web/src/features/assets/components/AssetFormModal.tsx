@@ -7,7 +7,7 @@
  */
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Info, Loader2 } from 'lucide-react';
+import { AlertTriangle, Info, Loader2, Pencil } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -17,7 +17,7 @@ import { humanError } from '@/lib/api/errors';
 import { getStatuses, getEmployees, getModels, ReferenceEmployee, ReferenceModel, ReferenceStatus } from '@/features/reference/api';
 import { getCategories } from '../api';
 import { getLocationsTree } from './reference-selects';
-import { createAsset, getSimilarAssets, updateAsset, AssetDetail } from '../api';
+import { createAsset, getAsset, getSimilarAssets, updateAsset, AssetDetail } from '../api';
 import type { SimilarAsset } from '../types';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useI18n } from '@/lib/i18n';
@@ -77,8 +77,15 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
   const [createdAsset, setCreatedAsset] = useState<AssetDetail | null>(null);
   const [similar, setSimilar] = useState<SimilarAsset[]>([]);
   const [similarLoading, setSimilarLoading] = useState(false);
+  // In create mode, picking a suggestion turns the form into an edit of that
+  // asset, so the user can correct the existing row instead of duplicating it.
+  const [linked, setLinked] = useState<AssetDetail | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
   const { t, locale, label } = useI18n();
   const debouncedName = useDebouncedValue(form.name.trim(), 350);
+
+  const isEdit = mode === 'edit' || linked !== null;
+  const target = mode === 'edit' ? asset ?? null : linked;
 
   useEffect(() => {
     let active = true;
@@ -88,18 +95,20 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
       return () => { active = false; };
     }
     setSimilarLoading(true);
-    getSimilarAssets(debouncedName, mode === 'edit' ? asset?.id : undefined)
+    getSimilarAssets(debouncedName, mode === 'edit' ? asset?.id : linked?.id)
       .then((items) => { if (active) setSimilar(items); })
       .catch(() => { if (active) setSimilar([]); })
       .finally(() => { if (active) setSimilarLoading(false); });
     return () => { active = false; };
-  }, [open, debouncedName, mode, asset?.id]);
+  }, [open, debouncedName, mode, asset?.id, linked?.id]);
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
     setServerError(null);
     setCreatedAsset(null);
+    setLinked(null);
+    setLinking(null);
     if (asset && (mode === 'edit' || mode === 'copy')) {
       const next = formFromAsset(asset);
       if (mode === 'copy') {
@@ -133,11 +142,11 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
   const validate = (): boolean => {
     const e: Record<string, string> = {};
     if (form.name.trim().length < 2) e.name = t('assetForm.nameTooShort');
-    if (mode !== 'edit') {
+    if (!isEdit) {
       if (!form.category_id) e.category_id = t('assetForm.chooseAssetType');
       if (!form.location_id) e.location_id = t('assetForm.chooseAssetLocation');
-      if (!form.status_id) e.status_id = t('assetForm.chooseAssetStatus');
     }
+    if (!form.status_id) e.status_id = t('assetForm.chooseAssetStatus');
     const qty = Number(form.quantity);
     if (!form.quantity || Number.isNaN(qty) || qty <= 0) e.quantity = t('assetForm.quantityInvalid');
     if (form.purchase_price && (Number.isNaN(Number(form.purchase_price)) || Number(form.purchase_price) < 0)) {
@@ -153,7 +162,7 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
     if (!validate()) return;
     setSaving(true);
     try {
-      if (mode !== 'edit') {
+      if (!isEdit) {
         const asset = await createAsset({
           name: form.name.trim(),
           description: form.description.trim() || undefined,
@@ -171,25 +180,44 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
         });
         setCreatedAsset(asset);
         onSaved(asset, 'created');
-      } else if (asset) {
-        const updated = await updateAsset(asset.id, {
+      } else if (target) {
+        const updated = await updateAsset(target.id, {
           name: form.name.trim(),
           description: form.description.trim() || undefined,
           category_id: form.category_id ?? undefined,
           location_id: form.location_id ?? undefined,
+          status_id: form.status_id,
           model_id: form.model_id ?? undefined,
           quantity: Number(form.quantity),
           employee_id: form.employee_id ?? null,
           purchase_price: form.purchase_price ? Number(form.purchase_price) : undefined,
+          purchase_date: form.purchase_date || null,
+          serial_number: form.serial_number.trim() || null,
+          barcode: form.barcode.trim() || null,
           notes: form.notes.trim() || undefined,
         });
         onSaved(updated, 'updated');
       }
-      if (mode === 'edit') onClose();
+      if (isEdit) onClose();
     } catch (err) {
       setServerError(humanError(err, t('common.genericError'), locale));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const pickSimilar = async (id: string) => {
+    setLinking(id);
+    try {
+      const detail = await getAsset(id);
+      setLinked(detail);
+      setForm(formFromAsset(detail));
+      setErrors({});
+      setServerError(null);
+    } catch (err) {
+      setServerError(humanError(err, t('common.genericError'), locale));
+    } finally {
+      setLinking(null);
     }
   };
 
@@ -201,7 +229,7 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={createdAsset ? t('assetForm.createdTitle') : mode === 'copy' ? `${t('assetForm.copyTitle')} ${asset?.name ?? ''}` : mode === 'create' ? t('assetForm.newTitle') : `${t('assetForm.editTitle')} ${asset?.name ?? ''}`} size="lg">
+    <Modal open={open} onClose={onClose} title={createdAsset ? t('assetForm.createdTitle') : mode === 'copy' ? `${t('assetForm.copyTitle')} ${asset?.name ?? ''}` : isEdit ? `${t('assetForm.editTitle')} ${target?.name ?? ''}` : t('assetForm.newTitle')} size="lg">
       {createdAsset ? (
         <div className="space-y-5">
           <div className="rounded-xl border border-success/25 bg-success/10 p-4">
@@ -223,12 +251,20 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
       ) : (
       <form onSubmit={submit} className="space-y-4">
         <p className="rounded-lg bg-brand-soft px-3 py-2 text-xs text-ink-muted">{t('assetForm.requiredHint')}</p>
+        {linked && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-xs">
+            <span className="font-medium text-ink">{`${t('assetForm.editingExisting')} ${linked.base_asset_code}`}</span>
+            <button type="button" className="font-semibold text-brand hover:underline" onClick={() => { setLinked(null); setForm(EMPTY); }}>
+              {t('assetForm.startNewInstead')}
+            </button>
+          </div>
+        )}
         {refError && <Alert tone="danger">{refError}</Alert>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t('assetForm.assetName')} error={errors.name} className="sm:col-span-2">
             <Input value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus minLength={2} required placeholder={t('assetForm.exampleName')} />
           </Field>
-          {(similarLoading || similar.length > 0) && form.name.trim().length >= 2 && (
+          {!isEdit && (similarLoading || similar.length > 0) && form.name.trim().length >= 2 && (
             <div className="rounded-lg border border-line bg-surface-subtle p-3 sm:col-span-2">
               <div className="flex items-center gap-2 text-xs font-medium text-ink-muted">
                 {similarLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Info className="h-3.5 w-3.5" />}
@@ -249,6 +285,15 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
                     <span className="text-xs text-ink-faint">
                       {item.warning ? t('assetForm.similarWarning') : t('assetForm.similarSuggestion')}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => pickSimilar(item.id)}
+                      disabled={linking === item.id}
+                      className="ms-auto inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-xs font-semibold text-brand hover:bg-brand-soft disabled:opacity-60"
+                    >
+                      {linking === item.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Pencil className="h-3 w-3" />}
+                      {t('assetForm.fillFromAsset')}
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -273,16 +318,14 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
           <Field label={t('assetForm.location')} error={errors.location_id}>
             <SearchableSelect options={locations} value={form.location_id} onChange={(v) => set('location_id', v)} placeholder={t('assetForm.chooseLocation')} />
           </Field>
-          {mode !== 'edit' && (
-            <Field label={t('assetForm.status')} error={errors.status_id}>
-              <Select value={form.status_id} onChange={(e) => set('status_id', e.target.value)} required>
-                <option value="">{t('assetForm.chooseStatus')}</option>
-                {statuses.map((s) => (
-                  <option key={s.id} value={s.id}>{label(s.name)}</option>
-                ))}
-              </Select>
-            </Field>
-          )}
+          <Field label={t('assetForm.status')} error={errors.status_id}>
+            <Select value={form.status_id} onChange={(e) => set('status_id', e.target.value)} required>
+              <option value="">{t('assetForm.chooseStatus')}</option>
+              {statuses.map((s) => (
+                <option key={s.id} value={s.id}>{label(s.name)}</option>
+              ))}
+            </Select>
+          </Field>
           <Field label={t('assetForm.custodian')}>
             <SearchableSelect
               options={employees.map((p) => ({ value: p.id, label: p.department ? `${p.name} · ${p.department}` : p.name }))}
@@ -315,8 +358,8 @@ export function AssetFormModal({ open, mode, asset, onClose, onSaved }: Props) {
         </div>
         {serverError && <Alert tone="danger">{serverError}</Alert>}
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap justify-end gap-2 border-t border-line bg-surface px-1 pt-3">
-          {mode === 'edit' && asset && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => setForm(formFromAsset(asset))}>{t('assetForm.revert')}</Button>
+          {isEdit && target && (
+            <Button type="button" variant="secondary" size="sm" onClick={() => setForm(formFromAsset(target))}>{t('assetForm.revert')}</Button>
           )}
           <Button type="button" variant="secondary" size="sm" onClick={onClose}>{t('assetForm.cancel')}</Button>
           <Button type="submit" variant="primary" size="sm" loading={saving}>

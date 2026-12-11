@@ -24,7 +24,18 @@ function mapSnapshot(value: unknown): MobileInventorySnapshot {
   return { cycle, records };
 }
 async function readResponse(response: Response): Promise<unknown> { const text = await response.text(); try { return text ? JSON.parse(text) : null; } catch { return { message: text }; } }
-async function request(baseUrl: string, path: string, init: RequestInit): Promise<Response> { try { return await fetch(`${baseUrl}${path}`, { ...init, headers: { Accept: "application/json", "Content-Type": "application/json", ...init.headers } }); } catch { throw new AssetXApiError("NETWORK_REQUEST_FAILED"); } }
+const REQUEST_TIMEOUT_MS = 30000;
+async function request(baseUrl: string, path: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(`${baseUrl}${path}`, { ...init, signal: controller.signal, headers: { Accept: "application/json", "Content-Type": "application/json", "X-Client": "mobile", ...init.headers } });
+  } catch {
+    throw new AssetXApiError("NETWORK_REQUEST_FAILED");
+  } finally {
+    clearTimeout(timer);
+  }
+}
 function errorFrom(status: number, payload: unknown) {
   const row = asRecord(payload);
   const nestedError = asRecord(row.error);

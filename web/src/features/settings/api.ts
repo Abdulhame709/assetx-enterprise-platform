@@ -1,4 +1,4 @@
-import { http } from '@/lib/api/client';
+import { apiFetch, http } from '@/lib/api/client';
 
 export type ReportOrientation = 'auto' | 'portrait' | 'landscape';
 
@@ -51,6 +51,21 @@ export async function clearLogo(): Promise<OrganizationSettings> {
 }
 
 export type ReportRowHeight = 'compact' | 'normal' | 'tall';
+/** A saved row height is either a named preset or explicit points (16–64). */
+export type ReportRowHeightValue = ReportRowHeight | number;
+
+export const ROW_HEIGHT_POINTS: Record<ReportRowHeight, number> = { compact: 22, normal: 26, tall: 34 };
+export const DEFAULT_ROW_HEIGHT_POINTS = 26;
+export const MIN_ROW_HEIGHT_POINTS = 16;
+export const MAX_ROW_HEIGHT_POINTS = 64;
+export const MIN_FONT_SIZE = 7;
+export const MAX_FONT_SIZE = 16;
+
+/** The points behind a saved preset or explicit number. */
+export function rowHeightPoints(value: ReportRowHeightValue | undefined): number {
+  if (value === undefined) return DEFAULT_ROW_HEIGHT_POINTS;
+  return typeof value === 'number' ? value : ROW_HEIGHT_POINTS[value];
+}
 
 /** Report Designer — column widths, row height and font size of each report, rows per page, totals and numbering. */
 export interface ReportDesigner {
@@ -61,8 +76,8 @@ export interface ReportDesigner {
   columns: Record<string, string[]>;
   /** width of a column as a percent of the page, per report; a column that is not listed is sized automatically */
   widths: Record<string, Record<string, number>>;
-  /** printed row height per report; a missing report keeps its built-in height */
-  row_heights: Record<string, ReportRowHeight>;
+  /** printed row height per report (preset or points); a missing report keeps its built-in height */
+  row_heights: Record<string, ReportRowHeightValue>;
   /** table font size in points per report; a missing report keeps its built-in size */
   font_sizes: Record<string, number>;
   /** every column a report can offer, and the ones shown by default */
@@ -74,8 +89,8 @@ export interface ReportDesigner {
 export type ReportDesignerPatch =
   Partial<Pick<ReportDesigner, 'rows_per_page' | 'show_totals' | 'row_numbers' | 'columns' | 'widths'>>
   & {
-    /** report → height; null resets that report to its built-in height */
-    row_heights?: Record<string, ReportRowHeight | null>;
+    /** report → height (preset or points); null resets that report to its built-in height */
+    row_heights?: Record<string, ReportRowHeightValue | null>;
     /** report → points; null resets that report to its built-in size */
     font_sizes?: Record<string, number | null>;
   };
@@ -111,9 +126,12 @@ export function mapReportDesigner(raw: unknown): ReportDesigner {
     }
     if (Object.keys(clean).length > 0) widths[resource] = clean;
   }
-  const rowHeights: Record<string, ReportRowHeight> = {};
+  const rowHeights: Record<string, ReportRowHeightValue> = {};
   for (const [resource, height] of Object.entries((value.row_heights ?? {}) as Record<string, unknown>)) {
     if (height === 'compact' || height === 'normal' || height === 'tall') rowHeights[resource] = height;
+    else if (typeof height === 'number' && Number.isFinite(height) && height >= MIN_ROW_HEIGHT_POINTS && height <= MAX_ROW_HEIGHT_POINTS) {
+      rowHeights[resource] = height;
+    }
   }
   const fontSizes: Record<string, number> = {};
   for (const [resource, size] of Object.entries((value.font_sizes ?? {}) as Record<string, unknown>)) {
@@ -140,4 +158,185 @@ export async function getReportDesigner(): Promise<ReportDesigner> {
 
 export async function updateReportDesigner(patch: ReportDesignerPatch): Promise<ReportDesigner> {
   return mapReportDesigner(await http.put<unknown>('/settings/report-designer', patch));
+}
+
+/** Signature slot labels saved per report (report resource → labels). */
+export type ReportSignatureLabels = Record<string, string[]>;
+
+function mapSignatureLabels(raw: unknown): ReportSignatureLabels {
+  const out: ReportSignatureLabels = {};
+  for (const [resource, value] of Object.entries((raw ?? {}) as Record<string, unknown>)) {
+    const labels = strings(value).map((label) => label.trim()).filter(Boolean);
+    if (labels.length > 0) out[resource] = labels;
+  }
+  return out;
+}
+
+export async function getReportSignatures(): Promise<ReportSignatureLabels> {
+  return mapSignatureLabels(await http.get<unknown>('/settings/report-signatures'));
+}
+
+/** An empty list (or null) resets that report to its default signature strip. */
+export async function updateReportSignatures(labels: Record<string, string[] | null>): Promise<ReportSignatureLabels> {
+  return mapSignatureLabels(await http.put<unknown>('/settings/report-signatures', { labels }));
+}
+
+// ---------------------------------------------------------------------------
+// Backups
+// ---------------------------------------------------------------------------
+
+export type BackupTarget = 'local' | 'cloud';
+export type DatabaseMode = 'local' | 'cloud';
+
+export interface BackupFileInfo {
+  name: string;
+  bytes: number;
+  modified_at: string;
+}
+
+export interface BackupSettings {
+  database: {
+    mode: DatabaseMode;
+    provider: string | null;
+    server: string | null;
+    version: string | null;
+    reachable: boolean;
+    checked_at: string | null;
+  };
+  capabilities: {
+    serverless: boolean;
+    platform: string;
+    can_run: boolean;
+    config_writable: boolean;
+    config_path: string;
+    scripts: { local: boolean; cloud: boolean };
+    task_registered: boolean;
+    task_daily: boolean;
+    task_time: string | null;
+  };
+  local: {
+    enabled: boolean;
+    folder: string;
+    keep: number;
+    schedule: string;
+    folder_exists: boolean;
+    last_backup: BackupFileInfo | null;
+    log_tail: string[];
+  };
+  cloud: {
+    enabled: boolean;
+    folder: string;
+    keep: number;
+    connection_configured: boolean;
+    folder_exists: boolean;
+    last_backup: BackupFileInfo | null;
+    log_tail: string[];
+  };
+  running: BackupTarget | null;
+}
+
+export interface BackupSettingsPatch {
+  local_enabled?: boolean;
+  local_folder?: string;
+  local_keep?: number;
+  local_schedule?: string;
+  cloud_enabled?: boolean;
+  cloud_folder?: string;
+  cloud_keep?: number;
+}
+
+export interface BackupRunResult {
+  ok: boolean;
+  target: BackupTarget;
+  output: string;
+  duration_ms: number;
+}
+
+function backupFile(raw: unknown): BackupFileInfo | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const name = typeof value.name === 'string' ? value.name : '';
+  if (!name) return null;
+  return {
+    name,
+    bytes: Number.isFinite(Number(value.bytes)) ? Number(value.bytes) : 0,
+    modified_at: typeof value.modified_at === 'string' ? value.modified_at : '',
+  };
+}
+
+function textList(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.map((item) => String(item)).filter(Boolean) : [];
+}
+
+export function mapBackupSettings(raw: unknown): BackupSettings {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  const database = (value.database ?? {}) as Record<string, unknown>;
+  const capabilities = (value.capabilities ?? {}) as Record<string, unknown>;
+  const scripts = (capabilities.scripts ?? {}) as Record<string, unknown>;
+  const local = (value.local ?? {}) as Record<string, unknown>;
+  const cloud = (value.cloud ?? {}) as Record<string, unknown>;
+  return {
+    database: {
+      mode: database.mode === 'cloud' ? 'cloud' : 'local',
+      provider: typeof database.provider === 'string' ? database.provider : null,
+      server: typeof database.server === 'string' ? database.server : null,
+      version: typeof database.version === 'string' ? database.version : null,
+      reachable: database.reachable === true,
+      checked_at: typeof database.checked_at === 'string' ? database.checked_at : null,
+    },
+    capabilities: {
+      serverless: capabilities.serverless === true,
+      platform: String(capabilities.platform ?? ''),
+      can_run: capabilities.can_run === true,
+      config_writable: capabilities.config_writable === true,
+      config_path: String(capabilities.config_path ?? ''),
+      scripts: { local: scripts.local === true, cloud: scripts.cloud === true },
+      task_registered: capabilities.task_registered === true,
+      task_daily: capabilities.task_daily === true,
+      task_time: typeof capabilities.task_time === 'string' && capabilities.task_time ? capabilities.task_time : null,
+    },
+    local: {
+      enabled: local.enabled !== false,
+      folder: String(local.folder ?? ''),
+      keep: Number.isFinite(Number(local.keep)) ? Number(local.keep) : 14,
+      schedule: typeof local.schedule === 'string' && local.schedule ? local.schedule : '13:30',
+      folder_exists: local.folder_exists === true,
+      last_backup: backupFile(local.last_backup),
+      log_tail: textList(local.log_tail),
+    },
+    cloud: {
+      enabled: cloud.enabled !== false,
+      folder: String(cloud.folder ?? ''),
+      keep: Number.isFinite(Number(cloud.keep)) ? Number(cloud.keep) : 10,
+      connection_configured: cloud.connection_configured === true,
+      folder_exists: cloud.folder_exists === true,
+      last_backup: backupFile(cloud.last_backup),
+      log_tail: textList(cloud.log_tail),
+    },
+    running: value.running === 'local' || value.running === 'cloud' ? value.running : null,
+  };
+}
+
+export async function getBackupSettings(): Promise<BackupSettings> {
+  return mapBackupSettings(await http.get<unknown>('/settings/backup'));
+}
+
+export async function updateBackupSettings(patch: BackupSettingsPatch): Promise<BackupSettings> {
+  return mapBackupSettings(await http.put<unknown>('/settings/backup', patch));
+}
+
+/** A manual run can take minutes, so it uses a longer per-request timeout. */
+export async function runBackup(target: BackupTarget): Promise<BackupRunResult> {
+  const raw = await apiFetch<unknown>('/settings/backup/run', {
+    method: 'POST',
+    body: { target },
+    timeoutMs: 21 * 60 * 1000,
+  });
+  const value = (raw ?? {}) as Record<string, unknown>;
+  return {
+    ok: value.ok === true,
+    target: value.target === 'cloud' ? 'cloud' : 'local',
+    output: String(value.output ?? ''),
+    duration_ms: Number(value.duration_ms ?? 0),
+  };
 }

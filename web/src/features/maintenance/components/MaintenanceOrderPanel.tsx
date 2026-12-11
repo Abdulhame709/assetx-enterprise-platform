@@ -62,15 +62,16 @@ export function MaintenanceOrderPanel({ assetId, assetName, orders, onChanged, c
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line">
           <table className="min-w-full divide-y divide-line text-sm">
+            <caption className="sr-only">{t('maintenance.ordersTitle')}</caption>
             <thead className="bg-surface-muted text-start text-xs font-medium text-ink-muted">
               <tr>
-                {!assetId && <th className="px-3 py-3">{t('maintenance.asset')}</th>}
-                <th className="px-3 py-3">{t('maintenance.code')}</th>
-                <th className="px-3 py-3">{t('maintenance.type')}</th>
-                <th className="px-3 py-3">{t('maintenance.priority')}</th>
-                <th className="px-3 py-3">{t('maintenance.status')}</th>
-                <th className="px-3 py-3">{t('maintenance.dueDate')}</th>
-                <th className="px-3 py-3" />
+                {!assetId && <th scope="col" className="px-3 py-3">{t('maintenance.asset')}</th>}
+                <th scope="col" className="px-3 py-3">{t('maintenance.code')}</th>
+                <th scope="col" className="px-3 py-3">{t('maintenance.type')}</th>
+                <th scope="col" className="px-3 py-3">{t('maintenance.priority')}</th>
+                <th scope="col" className="px-3 py-3">{t('maintenance.status')}</th>
+                <th scope="col" className="px-3 py-3">{t('maintenance.dueDate')}</th>
+                <th scope="col" className="px-3 py-3" />
               </tr>
             </thead>
             <tbody className="divide-y divide-line bg-surface">

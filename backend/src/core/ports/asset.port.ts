@@ -31,11 +31,20 @@ export interface UpdateAssetInput {
   name?: string;
   description?: string | null;
   category_id?: string | null;
+  sub_type_id?: string | null;
   model_id?: string | null;
   location_id?: string | null;
   quantity?: number;
+  status_id?: string | null;
   employee_id?: string | null;
   purchase_price?: number;
+  purchase_date?: string | null;
+  depreciation_rate?: number | null;
+  useful_life?: number | null;
+  serial_number?: string | null;
+  barcode?: string | null;
+  reference_number?: string | null;
+  inventory_year?: number | null;
   notes?: string | null;
 }
 

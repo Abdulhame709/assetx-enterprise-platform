@@ -4,7 +4,10 @@
  * - auto-injects the Bearer token from the token store.
  * - on 401 with a refresh token available, attempts a one-time refresh and retries.
  * - throws ApiError with status + message for structured handling.
+ * - ADR-017: in cookie mode every request may carry the HttpOnly session cookie
+ *   and mutating requests echo the readable CSRF cookie.
  */
+import { isCookieMode, readCsrfToken } from '../auth/cookie-mode';
 
 /**
  * Browser calls stay same-origin by default so that the Next.js proxy can
@@ -43,6 +46,18 @@ interface RequestOptions {
   headers?: Record<string, string>;
   /** set true to skip the automatic 401-refresh-retry */
   skipAuthRefresh?: boolean;
+  /** per-request timeout in milliseconds (default 30s) */
+  timeoutMs?: number;
+}
+
+/** Guarantee a request cannot hang forever on slow or broken networks. */
+const DEFAULT_TIMEOUT_MS = 30000;
+
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
+  return undefined;
 }
 
 async function readBody<T>(res: Response): Promise<T> {
@@ -56,20 +71,36 @@ export async function apiFetch<T = unknown>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { method = 'GET', body, token, headers, skipAuthRefresh } = options;
+  const { method = 'GET', body, token, headers, skipAuthRefresh, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
   const { tokenStore } = await import('../auth/token-store');
   const authToken = token !== undefined ? token : tokenStore.getAccess();
 
-  const doRequest = async (t: string | null): Promise<Response> =>
-    fetch(`${API_BASE_URL}${path}`, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(t ? { Authorization: `Bearer ${t}` } : {}),
-        ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+  const doRequest = async (t: string | null): Promise<Response> => {
+    const signal = timeoutSignal(timeoutMs);
+    const cookieMode = isCookieMode();
+    // The CSRF token is re-read per attempt: a previous 401 may have rotated it.
+    const csrfToken = cookieMode && method !== 'GET' ? readCsrfToken() : null;
+    try {
+      return await fetch(`${API_BASE_URL}${path}`, {
+        method,
+        ...(cookieMode ? { credentials: 'include' as const } : {}),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(t ? { Authorization: `Bearer ${t}` } : {}),
+          ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+          ...headers,
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        ...(signal ? { signal } : {}),
+      });
+    } catch (error) {
+      // Normalize aborts/timeouts so callers see the same error shape as HTTP failures.
+      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+        throw new ApiError(408, 'Request timed out', 'REQUEST_TIMEOUT');
+      }
+      throw error;
+    }
+  };
 
   let res = await doRequest(authToken);
 

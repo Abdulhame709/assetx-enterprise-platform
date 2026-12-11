@@ -18,7 +18,7 @@ import {
   LocationInventorySuggestion,
   InventoryResult,
 } from './api';
-import { getStoredSnapshot } from './offline-store';
+import { getStoredSnapshot, StoredInventorySnapshot } from './offline-store';
 
 /** Cycle + its computed summary for list rows. */
 export interface CycleWithSummary {
@@ -52,7 +52,7 @@ export interface CycleDetailData {
 }
 
 /** Match the database view's result classification for a locally changed row. */
-function deriveLocalResult(
+export function deriveLocalResult(
   expectedQuantity: number | null,
   actualQuantity: number | null,
   expectedLocationId: string | null,
@@ -66,14 +66,21 @@ function deriveLocalResult(
   return 'matched';
 }
 
-/** Overlay only the local field snapshot state; server data remains authoritative after sync. */
-export function mergeStoredRecords(id: string, records: InventoryRecordRow[]): InventoryRecordRow[] {
-  const snapshot = getStoredSnapshot(id);
+/**
+ * Overlay only unsynced local changes; server data stays authoritative after sync.
+ * A downloaded snapshot is stale by design, so applying its `synced` rows would
+ * hide counts saved from this or another device after the download.
+ */
+export function mergeStoredRecords(
+  id: string,
+  records: InventoryRecordRow[],
+  snapshot: StoredInventorySnapshot | null = getStoredSnapshot(id),
+): InventoryRecordRow[] {
   if (!snapshot) return records;
   const byId = new Map(snapshot.records.map((record) => [record.record_id, record]));
   return records.map((record) => {
     const local = byId.get(record.id);
-    if (!local) return record;
+    if (!local || (local.sync_state !== 'pending' && local.sync_state !== 'conflict')) return record;
     return {
       ...record,
       actual_location_id: local.actual_location_id,

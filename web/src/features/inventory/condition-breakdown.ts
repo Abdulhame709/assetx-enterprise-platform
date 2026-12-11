@@ -16,6 +16,19 @@ export interface ConditionCount { name: string; quantity: number }
 
 const LINE = /تفصيل الحالة:\s*([^\n]*)/;
 
+/** Older mobile builds wrote the condition names in English; newer ones write the
+ *  Arabic server status names. Normalise both to the canonical English keys so
+ *  editing in the web keeps pre-filling the known fields. */
+const CONDITION_ALIASES: Record<string, string> = {
+  'جديد': 'New',
+  'يحتاج صيانة': 'Needs Maintenance',
+  'تالف': 'Damaged',
+};
+
+export function canonicalConditionName(name: string): string {
+  return CONDITION_ALIASES[name.trim().toLowerCase()] ?? name.trim();
+}
+
 /** Splits stored notes into the breakdown and the remaining free-text notes. */
 export function parseConditionNotes(notes: string | null | undefined): { counts: ConditionCount[]; restNotes: string } {
   if (!notes) return { counts: [], restNotes: '' };
@@ -25,7 +38,7 @@ export function parseConditionNotes(notes: string | null | undefined): { counts:
   for (const part of match[1].split('|')) {
     const [rawName, rawQty] = part.split(':').map((value) => value.trim());
     const quantity = Number(rawQty);
-    if (rawName && Number.isFinite(quantity) && quantity > 0) counts.push({ name: rawName, quantity });
+    if (rawName && Number.isFinite(quantity) && quantity > 0) counts.push({ name: canonicalConditionName(rawName), quantity });
   }
   return { counts, restNotes: notes.replace(match[0], '').trim() };
 }

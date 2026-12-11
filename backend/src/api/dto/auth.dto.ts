@@ -75,10 +75,15 @@ export class LoginRequestDto {
 }
 
 export class RefreshRequestDto {
+  /**
+   * Optional: cookie-mode browsers send no body. A missing body token is a
+   * normal 401, never a validation error.
+   */
+  @IsOptional()
   @IsString()
   @MinLength(20)
   @MaxLength(4096)
-  refreshToken!: string;
+  refreshToken?: string;
 }
 
 export class ResetPasswordRequestDto {
@@ -91,4 +96,25 @@ export class ResetPasswordRequestDto {
   @MinLength(10)
   @MaxLength(128)
   newPassword!: string;
+}
+
+/** Body of PATCH /users/password — a signed-in user changes their own password. */
+export class ChangePasswordRequestDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  current_password!: string;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  new_password!: string;
+}
+
+/** Body of PATCH /users/admin/users/:id/password — an administrator resets a user's password. */
+export class SetUserPasswordRequestDto {
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  new_password!: string;
 }

@@ -41,8 +41,9 @@
 | TD-PLT-004 | **Permission version expiry token store** | Currently `settings` table; consider Redis for scale | Adequate for now | Low |
 | TD-PLT-005 | **Audit retention/archiving job** | Partition + archive `audit_events` (ADR-010 retention) | Volume not yet large | Medium |
 | TD-PLT-006 | **Reporting read-model / materialized views** | For >50k assets performance (ADR note) | Current queries fine | Medium |
-| TD-PLT-007 | **Notification templates i18n (locale column)** | Multi-language notifications | Not requested; needs schema decision | Low |
-| TD-PLT-008 | **Frontend (Web + Mobile)** | Next.js + Flutter clients | Backend-first roadmap | High |
+| TD-PLT-010 | **Web token storage → httpOnly cookies** | Access/refresh tokens live in `localStorage` (XSS exposure). Move refresh token to an httpOnly `SameSite` cookie + CSRF token; requires SSE auth rework and an ADR | Large cross-cutting change; CSP added as interim mitigation | High |
+| TD-PLT-007 | **Notification templates i18n (locale column)** | Per-locale template storage | Default seeded templates are now Arabic; a `locale` column is still needed for true multi-language tenants | Medium |
+| TD-PLT-008 | **Frontend (Web + Mobile)** | Next.js + Expo/React Native clients | Backend-first roadmap | High |
 | TD-PLT-009 | **Production cloud deploy (Supabase/CI-CD/backups)** | Move off local PGlite to managed infra | Not yet in release phase | High |
 
 ---

@@ -34,6 +34,8 @@ npm run build                    # → .next/ (standalone) or exported static
 | `PORT` | `3001` (or load-balanced port) |
 | `CORS_ORIGIN` | exact web origin, e.g. `https://app.assetx.example.com` (never `*`) |
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | from secret manager (Vault/KMS) — never committed |
+| `AUTH_COOKIE_MODE` | `only` for same-site production (`dual` during rollout, `off` = legacy) |
+| `AUTH_COOKIE_SECURE` | `true` (default in production; enables `__Host-` cookie names) |
 | `DATABASE_*` | managed PostgreSQL connection (Supabase/RDS) in production |
 
 ### Web
@@ -41,6 +43,7 @@ npm run build                    # → .next/ (standalone) or exported static
 |---|---|
 | `NEXT_PUBLIC_API_URL` | `https://api.assetx.example.com` |
 | `NEXT_PUBLIC_AUTH_MODE` | `real` |
+| `NEXT_PUBLIC_AUTH_COOKIE_MODE` | `on` when the backend runs `dual`/`only`, otherwise `off` |
 
 ## 3. Run
 
@@ -58,10 +61,17 @@ For serverless/static hosting (Vercel/Netlify), the web app is built with
 ## 4. HTTPS & cookies
 
 - Terminate TLS at the load balancer / edge (HTTPS only).
-- Currently tokens are stored in `localStorage` (JWT SPA). For higher-security
-  deployments, migrate to **httpOnly, Secure, SameSite** cookies on the backend
-  (see ADR-016 — documented future work).
-- Set a strict **CSP** on the web app to reduce XSS exposure of stored tokens.
+- ADR-017 is implemented: with `AUTH_COOKIE_MODE=only` the refresh token lives in
+  `__Host-ax_refresh` (`HttpOnly; Secure; SameSite=Lax; Path=/`) and the access
+  token stays in memory. The CSRF double-submit cookie is `__Host-ax_csrf` and the
+  web echoes it in `X-CSRF-Token`.
+- The web build flag `NEXT_PUBLIC_AUTH_COOKIE_MODE` **must match** the backend:
+  web `on` requires backend `dual` or `only`, and both must be same-site (Caddy or
+  the Next `/api` rewrite). A mismatch or a split-site deployment keeps users out.
+- `__Host-` requires HTTPS; plain-HTTP local dev drops the prefix. Split preview
+  deployments (separate web/API sites) stay on `AUTH_COOKIE_MODE=off`.
+- Set a strict **CSP** on the web app to reduce XSS exposure while the tab is open
+  (the refresh cookie itself is unreadable to scripts).
 
 ## 5. Security checklist (before production cutover)
 

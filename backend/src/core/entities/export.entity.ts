@@ -18,6 +18,7 @@ export type ExportResource =
   | 'asset-types'
   | 'duplicates'
   | 'inventory-form'
+  | 'employee-custody'
   | 'dq-duplicate-ids'
   | 'dq-missing-fields'
   | 'dq-naming'
@@ -74,6 +75,8 @@ export interface ExportMeta {
   fontSize?: number;
   /** report designer: share of the table width (percent) a column takes; unlisted columns share the rest */
   columnWidths?: Record<string, number>;
+  /** labels of the signature strip; when absent the generator's defaults are used */
+  signatureLabels?: string[];
 }
 
 export interface ExportOptions {
@@ -96,6 +99,10 @@ export interface ExportOptions {
   pageSize?: number;
   /** cancellation signal (Task T8; prepared extension point — not yet enforced) */
   signal?: AbortSignal;
+  /** field inventory plans: extra blank numbered lines after each selected location (full path → count) */
+  blankRowsByLocation?: Record<string, number>;
+  /** field inventory plans: restart row numbering for every selected location */
+  renumberByLocation?: boolean;
 }
 
 /** A single ordered export column (key + optional display label). */

@@ -60,11 +60,37 @@ export class FieldInventoryPlanController {
     return this.plans.counts(user.tenant_id, body.location_ids, body.include_sub_locations);
   }
 
+  /** Saved plans that already select these exact locations (duplicate warning). */
+  @Post('location-conflicts')
+  @RequirePermission('inventory.view')
+  locationConflicts(@Body() body: PlanBody, @CurrentUser() user: RequestUser) {
+    return this.plans.locationConflicts(user.tenant_id, body.location_ids, body.exclude_plan_id);
+  }
+
   /** Location picker; declared before `:id` so the literal path wins. */
   @Get('locations')
   @RequirePermission('inventory.view')
   locations(@CurrentUser() user: RequestUser) {
     return this.plans.locationOptions(user.tenant_id);
+  }
+
+  /** Plans merged into one annual cycle (detail page of the cycle). */
+  @Get('by-cycle/:cycleId')
+  @RequirePermission('inventory.view')
+  byCycle(@Param('cycleId') cycleId: string, @CurrentUser() user: RequestUser) {
+    assertUuid(cycleId);
+    return this.plans.listByCycle(user.tenant_id, cycleId);
+  }
+
+  /**
+   * Approve the plan into the tenant/year inventory cycle and snapshot its
+   * assets. Idempotent: approving an already-approved plan adds nothing.
+   */
+  @Post(':id/approve')
+  @RequirePermission('inventory.create')
+  approve(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    assertUuid(id);
+    return this.plans.approve(user.tenant_id, user.sub, id);
   }
 
   @Post()
@@ -136,7 +162,14 @@ export class FieldInventoryPlanController {
     const { rows, total } = await this.exports.preview({
       tenant_id: user.tenant_id,
       resource: 'inventory-form',
-      options: { limit: summary.max_assets, includeHeaders: true, columns, filters: { ...filters } },
+      options: {
+        limit: summary.max_assets,
+        includeHeaders: true,
+        columns,
+        filters: { ...filters },
+        blankRowsByLocation: planBlankRowsByPath(plan),
+        renumberByLocation: true,
+      },
     }, PREVIEW_ROWS);
     return previewResponse({
       resource: 'inventory-form',
@@ -148,8 +181,12 @@ export class FieldInventoryPlanController {
         .join('   |   '),
       orientation: meta.orientation,
       signatures: meta.signatures,
+      signatureLabels: meta.signatureLabels,
       userName: meta.userName,
       generatedAt: meta.generatedAt,
+      fontSize: meta.fontSize,
+      rowHeight: meta.rowHeight,
+      columnWidths: meta.columnWidths,
       rows,
       total,
       columns,
@@ -235,6 +272,8 @@ export class FieldInventoryPlanController {
         meta,
         columns,
         filters: { ...filters },
+        blankRowsByLocation: planBlankRowsByPath(plan),
+        renumberByLocation: true,
       },
     });
     await this.plans.recordExported(user.tenant_id, user.sub, id, format);
@@ -309,7 +348,27 @@ export const PLAN_ROW_HEIGHT_POINTS = { compact: 22, normal: 26, tall: 34 } as c
 export function applyPlanPresentation(meta: ExportMeta, plan: FieldInventoryPlan): void {
   const presentation = plan.presentation;
   if (!presentation) return;
-  meta.rowHeight = PLAN_ROW_HEIGHT_POINTS[presentation.row_height] ?? PLAN_ROW_HEIGHT_POINTS.normal;
+  meta.rowHeight = presentation.row_height_points > 0
+    ? presentation.row_height_points
+    : PLAN_ROW_HEIGHT_POINTS[presentation.row_height] ?? PLAN_ROW_HEIGHT_POINTS.normal;
   if (presentation.rows_per_page > 0) meta.rowsPerPage = presentation.rows_per_page;
   meta.showTotals = presentation.show_totals;
+  if (presentation.font_size > 0) meta.fontSize = presentation.font_size;
+  if (presentation.column_widths && Object.keys(presentation.column_widths).length > 0) {
+    meta.columnWidths = { ...presentation.column_widths };
+  }
+}
+
+/**
+ * Blank lines saved per selected location, keyed by the location's full path so
+ * the export pipeline can find the boundary between location groups.
+ */
+export function planBlankRowsByPath(plan: FieldInventoryPlan): Record<string, number> {
+  const out: Record<string, number> = {};
+  const counts = plan.presentation?.blank_rows ?? {};
+  for (const location of plan.locations ?? []) {
+    const count = counts[location.location_id];
+    if (typeof count === 'number' && count > 0) out[location.full_path] = count;
+  }
+  return out;
 }

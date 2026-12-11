@@ -321,7 +321,7 @@ export default function MovementsPage() {
         <Tabs items={[
           { id: 'pending', label: t('movements.pending') }, { id: 'all', label: t('movements.all') },
           { id: 'approved', label: t('movements.approved') }, { id: 'rejected', label: t('movements.rejected') },
-        ]} value={tab} onChange={onTab} />
+        ]} value={tab} onChange={onTab} ariaLabel={t('movements.status')} />
       </section>
 
       <Card className="overflow-hidden p-0 shadow-card">

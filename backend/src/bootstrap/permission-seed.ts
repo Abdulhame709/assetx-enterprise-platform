@@ -16,10 +16,11 @@ export const PERMISSION_CATALOG: Record<string, string[]> = {
     'dashboard.view',
     'export.assets', 'export.movements', 'export.inventory', 'export.audit', 'export.dashboard',
     'report.view', 'report.create', 'report.delete', 'report.export', 'ai.use', 'audit.export', // deprecated aliases (kept for backward-compat)
+    'analytics.view', 'import.view',
     'audit.view', 'compliance.view',
     'notification.view', 'notification.manage',
     'maintenance.view', 'maintenance.create', 'maintenance.manage',
-    'search.global', 'search.save',
+    'search.view', 'search.save',
     // Master Data
     'location.view', 'location.create', 'location.update', 'location.delete',
     'location_type.view', 'location_type.create', 'location_type.update', 'location_type.delete',
@@ -36,8 +37,8 @@ export const PERMISSION_CATALOG: Record<string, string[]> = {
     'movement.view', 'movement.create', 'movement.approve', 'movement.reject',
     'inventory.view', 'inventory.create', 'inventory.execute', 'inventory.close', 'dashboard.view',
     'export.assets', 'export.movements', 'export.inventory', 'export.dashboard',
-    'report.view', 'report.create', 'report.delete', 'ai.use',
-    'notification.view', 'search.global', 'search.save',
+    'report.view', 'report.create', 'report.delete', 'ai.use', 'analytics.view',
+    'notification.view', 'search.view', 'search.save',
     'maintenance.view', 'maintenance.create', 'maintenance.manage',
     // Master Data
     'location.view', 'location.create', 'location.update', 'location.delete',
@@ -53,20 +54,21 @@ export const PERMISSION_CATALOG: Record<string, string[]> = {
     'dashboard.view',
     'export.assets', 'export.movements', 'export.inventory', 'export.audit', 'export.dashboard',
     'report.view', 'report.export', 'ai.use', 'audit.export', // deprecated aliases (kept for backward-compat)
+    'analytics.view',
     'audit.view', 'compliance.view',
-    'notification.view', 'search.global', 'search.save',
+    'notification.view', 'search.view', 'search.save',
     // Master Data (read only)
     'location.view', 'location_type.view', 'category.view', 'model.view', 'employee.view', 'status.view',
   ],
   'Department Manager': [
     'asset.view', 'movement.view', 'inventory.view', 'dashboard.view',
-    'report.view', 'ai.use',
-    'notification.view', 'search.global', 'search.save',
+    'report.view', 'ai.use', 'analytics.view',
+    'notification.view', 'search.view', 'search.save',
     'location.view', 'location_type.view', 'category.view', 'model.view', 'employee.view', 'status.view',
   ],
-  'Inventory Team': ['inventory.view', 'inventory.create', 'inventory.execute', 'asset.view', 'location.view', 'location_type.view', 'status.view', 'notification.view', 'report.view', 'export.inventory', 'ai.use'],
-  Maintenance: ['asset.view', 'movement.view', 'location.view', 'location_type.view', 'status.view', 'notification.view', 'maintenance.view', 'maintenance.create', 'maintenance.manage'],
-  Employee: ['asset.view', 'location.view', 'location_type.view', 'status.view', 'notification.view'],
+  'Inventory Team': ['inventory.view', 'inventory.create', 'inventory.execute', 'asset.view', 'location.view', 'location_type.view', 'status.view', 'notification.view', 'search.view', 'report.view', 'export.inventory', 'ai.use'],
+  Maintenance: ['asset.view', 'movement.view', 'location.view', 'location_type.view', 'status.view', 'notification.view', 'search.view', 'maintenance.view', 'maintenance.create', 'maintenance.manage'],
+  Employee: ['asset.view', 'location.view', 'location_type.view', 'status.view', 'notification.view', 'search.view'],
 };
 
 /** Idempotently seed permission rows + role_permissions for a tenant. */

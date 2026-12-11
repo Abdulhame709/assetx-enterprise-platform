@@ -3,26 +3,111 @@
  * official name, logo (PNG/JPEG), and report defaults. Everything here is read by the
  * report generators and the web shell, so a change applies across the whole system.
  */
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DatabasePort } from '../core/ports/database.port';
 import { DATABASE_PORT } from '../core/ports/tokens';
 import { DomainError } from '../common/http/domain-error';
 import { ExportResource } from '../core/entities/export.entity';
 import { REPORT_CATALOG, ReportCatalogEntry, isDesignableResource } from '../core/constants/report-catalog';
 import { COLUMN_LABELS, ReportLang, RESOURCE_TITLES } from '../core/constants/export-labels';
+import { BackupRunnerService, BackupRunResult } from './backup-runner.service';
+import {
+  BackupFileInfo,
+  BackupSettingsPatch,
+  BackupTarget,
+  CloudBackupSettings,
+  DatabaseMode,
+  DEFAULT_CLOUD_KEEP,
+  DEFAULT_LOCAL_KEEP,
+  LocalBackupSettings,
+  canRunBackupScripts,
+  cloudConnectionConfigured,
+  defaultBackupConfigPath,
+  defaultBackupFolder,
+  detectDatabase,
+  isServerless,
+  parseBackupFolder,
+  parseEnabled,
+  parseKeep,
+  parseSchedule,
+  readBackupFolder,
+  scriptExists,
+  storedKeep,
+  storedSchedule,
+  writeHostBackupConfig,
+} from './backup-settings';
 
 export const SETTING_KEYS = {
   name: 'organization_name',
   logo: 'organization_logo',
   signatures: 'report_signatures',
+  signatureLabels: 'report_signature_labels',
   orientation: 'report_orientation',
   designer: 'report_designer',
+  backupLocalEnabled: 'backup_local_enabled',
+  backupLocalFolder: 'backup_local_folder',
+  backupLocalKeep: 'backup_local_keep',
+  backupLocalSchedule: 'backup_local_schedule',
+  backupCloudEnabled: 'backup_cloud_enabled',
+  backupCloudFolder: 'backup_cloud_folder',
+  backupCloudKeep: 'backup_cloud_keep',
 } as const;
+
+const BACKUP_SETTING_KEYS: string[] = [
+  SETTING_KEYS.backupLocalEnabled,
+  SETTING_KEYS.backupLocalFolder,
+  SETTING_KEYS.backupLocalKeep,
+  SETTING_KEYS.backupLocalSchedule,
+  SETTING_KEYS.backupCloudEnabled,
+  SETTING_KEYS.backupCloudFolder,
+  SETTING_KEYS.backupCloudKeep,
+];
+
+export interface BackupSettingsView {
+  database: {
+    mode: DatabaseMode;
+    provider: string | null;
+    server: string | null;
+    version: string | null;
+    reachable: boolean;
+    checked_at: string | null;
+  };
+  capabilities: {
+    serverless: boolean;
+    platform: NodeJS.Platform;
+    can_run: boolean;
+    config_writable: boolean;
+    config_path: string;
+    scripts: { local: boolean; cloud: boolean };
+    task_registered: boolean;
+    /** True only for a daily trigger; a legacy weekly task cannot be retimed by /Change. */
+    task_daily: boolean;
+    task_time: string | null;
+  };
+  local: LocalBackupSettings & {
+    folder_exists: boolean;
+    last_backup: BackupFileInfo | null;
+    log_tail: string[];
+  };
+  cloud: CloudBackupSettings & {
+    connection_configured: boolean;
+    folder_exists: boolean;
+    last_backup: BackupFileInfo | null;
+    log_tail: string[];
+  };
+  running: BackupTarget | null;
+}
 
 export type ReportOrientation = 'auto' | 'portrait' | 'landscape';
 const ORIENTATIONS: ReportOrientation[] = ['auto', 'portrait', 'landscape'];
 const MAX_NAME = 120;
 export const MAX_LOGO_BYTES = 300 * 1024;
+
+/** Signature strip labels, per report. A missing report keeps the generator defaults. */
+export type ReportSignatureLabels = Partial<Record<ExportResource, string[]>>;
+export const MAX_SIGNATURE_SLOTS = 5;
+export const MIN_SIGNATURE_LABEL = 1;
+export const MAX_SIGNATURE_LABEL = 40;
 
 export interface OrganizationSettings {
   organization_name: string;
@@ -32,9 +117,13 @@ export interface OrganizationSettings {
 }
 
 export type ReportRowHeight = 'compact' | 'normal' | 'tall';
+/** A row height is either a named preset or an explicit height in points (16–64). */
+export type ReportRowHeightValue = ReportRowHeight | number;
 
 /** Row height options, in points, shared by the PDF and Excel generators. */
 export const REPORT_ROW_HEIGHT_POINTS: Record<ReportRowHeight, number> = { compact: 22, normal: 26, tall: 34 };
+export const MIN_ROW_HEIGHT_POINTS = 16;
+export const MAX_ROW_HEIGHT_POINTS = 64;
 export const MIN_FONT_SIZE = 7;
 export const MAX_FONT_SIZE = 16;
 /** The generators' own default when a report has no saved font size. */
@@ -50,8 +139,8 @@ export interface ReportDesignerSettings {
   columns: Partial<Record<ExportResource, string[]>>;
   /** per report: column key → share of the table width in percent; a column not listed is sized automatically */
   widths: Partial<Record<ExportResource, Record<string, number>>>;
-  /** per report: printed row height; a missing report keeps the generator default */
-  row_heights: Partial<Record<ExportResource, ReportRowHeight>>;
+  /** per report: printed row height (preset or points); a missing report keeps the generator default */
+  row_heights: Partial<Record<ExportResource, ReportRowHeightValue>>;
   /** per report: table font size in points (7–16); a missing report keeps the generator default */
   font_sizes: Partial<Record<ExportResource, number>>;
 }
@@ -64,7 +153,7 @@ export interface ReportDesignerPatch {
   columns?: unknown;
   /** report → { column: percent }; the map replaces that report's widths, an empty map resets it to automatic */
   widths?: unknown;
-  /** report → compact|normal|tall; a null value clears that report's row height */
+  /** report → compact|normal|tall or points (16–64); a null value clears that report's row height */
   row_heights?: unknown;
   /** report → 7–16; a null value clears that report's font size */
   font_sizes?: unknown;
@@ -87,8 +176,16 @@ function isColumnWidth(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= MIN_COLUMN_WIDTH && value <= MAX_COLUMN_WIDTH;
 }
 
-export function isReportRowHeight(value: unknown): value is ReportRowHeight {
+export function isReportRowHeight(value: unknown): value is ReportRowHeightValue {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= MIN_ROW_HEIGHT_POINTS && value <= MAX_ROW_HEIGHT_POINTS;
+  }
   return value === 'compact' || value === 'normal' || value === 'tall';
+}
+
+/** The row height in points behind a saved preset or an explicit number. */
+export function rowHeightPoints(value: ReportRowHeightValue): number {
+  return typeof value === 'number' ? value : REPORT_ROW_HEIGHT_POINTS[value];
 }
 
 export function isFontSize(value: unknown): value is number {
@@ -116,7 +213,10 @@ export function decodeLogo(value: string): { bytes: Buffer; mime: 'image/png' | 
 
 @Injectable()
 export class SettingsService {
-  constructor(@Inject(DATABASE_PORT) private readonly db: DatabasePort) {}
+  constructor(
+    @Inject(DATABASE_PORT) private readonly db: DatabasePort,
+    @Optional() private readonly backupRunner?: BackupRunnerService,
+  ) {}
 
   async get(tenantId: string): Promise<OrganizationSettings> {
     const { rows } = await this.db.queryAsTenant<{ setting_key: string; setting_value: string | null }>(
@@ -159,6 +259,160 @@ export class SettingsService {
     return this.get(tenantId);
   }
 
+  /** Backup settings plus the live status of the host folder and the database. */
+  async getBackup(tenantId: string): Promise<BackupSettingsView> {
+    const values = await this.readBackupValues(tenantId);
+    const env = process.env;
+    const database = detectDatabase(env);
+    const serverless = isServerless(env);
+    const configPath = defaultBackupConfigPath(env);
+    const [localStatus, cloudStatus, localScript, cloudScript, task, server] = await Promise.all([
+      readBackupFolder('local', values.local.folder, configPath),
+      readBackupFolder('cloud', values.cloud.folder, configPath),
+      scriptExists('local'),
+      scriptExists('cloud'),
+      this.backupRunner ? this.backupRunner.taskStatus() : Promise.resolve(null),
+      this.databaseServerInfo(),
+    ]);
+    return {
+      database: { mode: database.mode, provider: database.provider, ...server },
+      capabilities: {
+        serverless,
+        platform: process.platform,
+        can_run: canRunBackupScripts(env),
+        config_writable: !serverless,
+        config_path: configPath,
+        scripts: { local: localScript, cloud: cloudScript },
+        task_registered: task !== null,
+        task_daily: task?.daily === true,
+        task_time: task?.start_time ?? null,
+      },
+      local: {
+        ...values.local,
+        folder_exists: localStatus.exists,
+        last_backup: localStatus.last_backup,
+        log_tail: localStatus.log_tail,
+      },
+      cloud: {
+        ...values.cloud,
+        connection_configured: cloudConnectionConfigured(database, env),
+        folder_exists: cloudStatus.exists,
+        last_backup: cloudStatus.last_backup,
+        log_tail: cloudStatus.log_tail,
+      },
+      running: this.backupRunner?.isRunning() ?? null,
+    };
+  }
+
+  /** Save backup settings and mirror them to the host config read by the scripts. */
+  async updateBackup(tenantId: string, patch: BackupSettingsPatch): Promise<BackupSettingsView> {
+    const current = await this.readBackupValues(tenantId);
+    const local: LocalBackupSettings = { ...current.local };
+    const cloud: CloudBackupSettings = { ...current.cloud };
+
+    if (patch.local_enabled !== undefined) local.enabled = parseEnabled(patch.local_enabled);
+    if (patch.local_folder !== undefined) local.folder = parseBackupFolder(patch.local_folder);
+    if (patch.local_keep !== undefined) local.keep = parseKeep(patch.local_keep);
+    if (patch.local_schedule !== undefined) local.schedule = parseSchedule(patch.local_schedule);
+    if (patch.cloud_enabled !== undefined) cloud.enabled = parseEnabled(patch.cloud_enabled);
+    if (patch.cloud_folder !== undefined) cloud.folder = parseBackupFolder(patch.cloud_folder);
+    if (patch.cloud_keep !== undefined) cloud.keep = parseKeep(patch.cloud_keep);
+
+    const env = process.env;
+    // Serverless hosts (Vercel) have no folder to write; the settings remain informational there.
+    if (!isServerless(env)) {
+      await writeHostBackupConfig(defaultBackupConfigPath(env), { version: 1, local, cloud });
+      if (this.backupRunner && local.schedule !== current.local.schedule) {
+        await this.backupRunner.syncSchedule(local.schedule);
+      }
+    }
+
+    const entries: [string, string][] = [
+      [SETTING_KEYS.backupLocalEnabled, String(local.enabled)],
+      [SETTING_KEYS.backupLocalFolder, local.folder],
+      [SETTING_KEYS.backupLocalKeep, String(local.keep)],
+      [SETTING_KEYS.backupLocalSchedule, local.schedule],
+      [SETTING_KEYS.backupCloudEnabled, String(cloud.enabled)],
+      [SETTING_KEYS.backupCloudFolder, cloud.folder],
+      [SETTING_KEYS.backupCloudKeep, String(cloud.keep)],
+    ];
+    for (const [key, value] of entries) await this.upsert(tenantId, key, value);
+    return this.getBackup(tenantId);
+  }
+
+  /** Run a manual backup on the self-hosted backend. Serverless hosts reject it. */
+  async runBackup(tenantId: string, target: BackupTarget): Promise<BackupRunResult> {
+    if (!this.backupRunner) throw new DomainError('BACKUP_NOT_AVAILABLE');
+    const values = await this.readBackupValues(tenantId);
+    const env = process.env;
+    const database = detectDatabase(env);
+    if (target === 'cloud' && !cloudConnectionConfigured(database, env)) {
+      throw new DomainError('BACKUP_CLOUD_NOT_CONFIGURED');
+    }
+    const configPath = defaultBackupConfigPath(env);
+    // The script must read exactly the values shown on the screen.
+    await writeHostBackupConfig(configPath, { version: 1, local: values.local, cloud: values.cloud });
+    return this.backupRunner.run(target, {
+      folder: target === 'local' ? values.local.folder : values.cloud.folder,
+      keep: target === 'local' ? values.local.keep : values.cloud.keep,
+      configPath,
+      databaseUrl: target === 'cloud' && database.mode === 'cloud' ? env.DATABASE_URL : undefined,
+    });
+  }
+
+  private async readBackupValues(tenantId: string): Promise<{ local: LocalBackupSettings; cloud: CloudBackupSettings }> {
+    const { rows } = await this.db.queryAsTenant<{ setting_key: string; setting_value: string | null }>(
+      tenantId,
+      `SELECT setting_key, setting_value FROM settings WHERE tenant_id = $1 AND setting_key = ANY($2::text[])`,
+      [tenantId, BACKUP_SETTING_KEYS],
+    );
+    const map = new Map(rows.map((row) => [row.setting_key, row.setting_value ?? '']));
+    return {
+      local: {
+        enabled: (map.get(SETTING_KEYS.backupLocalEnabled) ?? 'true') !== 'false',
+        folder: this.storedFolder(map.get(SETTING_KEYS.backupLocalFolder), 'local'),
+        keep: storedKeep(map.get(SETTING_KEYS.backupLocalKeep), DEFAULT_LOCAL_KEEP),
+        schedule: storedSchedule(map.get(SETTING_KEYS.backupLocalSchedule)),
+      },
+      cloud: {
+        enabled: (map.get(SETTING_KEYS.backupCloudEnabled) ?? 'true') !== 'false',
+        folder: this.storedFolder(map.get(SETTING_KEYS.backupCloudFolder), 'cloud'),
+        keep: storedKeep(map.get(SETTING_KEYS.backupCloudKeep), DEFAULT_CLOUD_KEEP),
+      },
+    };
+  }
+
+  private storedFolder(value: string | undefined, target: BackupTarget): string {
+    if (!value?.trim()) return defaultBackupFolder(target);
+    try {
+      return parseBackupFolder(value);
+    } catch {
+      return defaultBackupFolder(target);
+    }
+  }
+
+  private async databaseServerInfo(): Promise<{
+    server: string | null;
+    version: string | null;
+    reachable: boolean;
+    checked_at: string | null;
+  }> {
+    try {
+      const { rows } = await this.db.query<{ database: string; version: string }>(
+        `SELECT current_database() AS database, version() AS version`,
+      );
+      const row = rows[0];
+      return {
+        server: row?.database ?? null,
+        version: row?.version ? row.version.slice(0, 160) : null,
+        reachable: true,
+        checked_at: new Date().toISOString(),
+      };
+    } catch {
+      return { server: null, version: null, reachable: false, checked_at: null };
+    }
+  }
+
   async setLogo(tenantId: string, dataUri: unknown): Promise<OrganizationSettings> {
     if (typeof dataUri !== 'string') throw new DomainError('LOGO_INVALID');
     const decoded = decodeLogo(dataUri);
@@ -170,6 +424,60 @@ export class SettingsService {
   async clearLogo(tenantId: string): Promise<OrganizationSettings> {
     await this.upsert(tenantId, SETTING_KEYS.logo, '');
     return this.get(tenantId);
+  }
+
+  /** Saved signature labels per report (report → slot labels). */
+  async getSignatureLabels(tenantId: string): Promise<ReportSignatureLabels> {
+    const { rows } = await this.db.queryAsTenant<{ setting_value: string | null }>(
+      tenantId,
+      `SELECT setting_value FROM settings WHERE tenant_id = $1 AND setting_key = $2`,
+      [tenantId, SETTING_KEYS.signatureLabels],
+    );
+    let parsed: Record<string, unknown> = {};
+    try {
+      const value = JSON.parse(rows[0]?.setting_value || '{}');
+      if (value && typeof value === 'object' && !Array.isArray(value)) parsed = value as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+    const labels: ReportSignatureLabels = {};
+    for (const [resource, value] of Object.entries(parsed)) {
+      if (!isDesignableResource(resource) || !Array.isArray(value)) continue;
+      const clean = value
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter((item) => item.length >= MIN_SIGNATURE_LABEL && item.length <= MAX_SIGNATURE_LABEL)
+        .slice(0, MAX_SIGNATURE_SLOTS);
+      if (clean.length > 0) labels[resource] = clean;
+    }
+    return labels;
+  }
+
+  /**
+   * Replace the signature labels of the reports named in `patch`. An empty list
+   * (or null) resets that report to the generator's default strip.
+   */
+  async updateSignatureLabels(tenantId: string, patch: unknown): Promise<ReportSignatureLabels> {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels' });
+    }
+    const next = await this.getSignatureLabels(tenantId);
+    for (const [resource, value] of Object.entries(patch as Record<string, unknown>)) {
+      if (!isDesignableResource(resource)) throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels', resource });
+      if (value === null || value === undefined) { delete next[resource]; continue; }
+      if (!Array.isArray(value)) throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels', resource });
+      const labels = value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
+      if (labels.length === 0) { delete next[resource]; continue; }
+      if (labels.length > MAX_SIGNATURE_SLOTS) {
+        throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels', resource, max: MAX_SIGNATURE_SLOTS });
+      }
+      if (labels.some((item) => item.length > MAX_SIGNATURE_LABEL)) {
+        throw new DomainError('SETTING_VALUE_INVALID', { field: 'signature_labels', resource, max_length: MAX_SIGNATURE_LABEL });
+      }
+      next[resource] = labels;
+    }
+    await this.upsert(tenantId, SETTING_KEYS.signatureLabels, JSON.stringify(next));
+    return next;
   }
 
   /** Saved designer settings, sanitised: a corrupt or outdated value falls back to the defaults. */
@@ -298,7 +606,9 @@ export class SettingsService {
         // null / "" = back to the generator's automatic row height
         if (value === null || value === '') { delete next.row_heights[resource]; continue; }
         if (!isReportRowHeight(value)) {
-          throw new DomainError('SETTING_VALUE_INVALID', { field: 'row_heights', resource, values: 'compact|normal|tall' });
+          throw new DomainError('SETTING_VALUE_INVALID', {
+            field: 'row_heights', resource, values: 'compact|normal|tall', min: MIN_ROW_HEIGHT_POINTS, max: MAX_ROW_HEIGHT_POINTS,
+          });
         }
         next.row_heights[resource] = value;
       }

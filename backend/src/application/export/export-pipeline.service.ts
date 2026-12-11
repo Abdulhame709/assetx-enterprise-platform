@@ -25,7 +25,8 @@ import { ExportDataAdapter, ExportRow } from './adapters/export-data.adapter';
 import { ExportMetricsService } from './export-metrics.service';
 import { ReportBuilderService } from '../report-builder.service';
 import { ReportDefinition } from '../../core/entities/report.entity';
-import { insertLocationBands, isGroupRow, sortByLocation } from '../../core/constants/report-groups';
+import { insertFlatBands, insertLocationBands, isBlankRow, isGroupRow, LOCATION_SEPARATOR, sortByFlatKey, sortByLocation } from '../../core/constants/report-groups';
+import { ADDITIVE_KEYS } from '../../core/constants/export-labels';
 
 /** Row key holding the location's full path ("Main / Sub"). */
 const LOCATION_KEY = 'location_name';
@@ -152,16 +153,54 @@ export class ExportPipelineService {
     const { rows, total } = await args.provider.getData(args.tenant, options);
     const adapted: ExportRow[] = this.adapter.toRows(rows);
     let reportRows = this.applyReportDefinition(adapted, args.resource, args.format, options);
-    const byLocation = this.wantsLocationGroups(reportRows, options);
-    if (byLocation) reportRows = sortByLocation(reportRows);
+    const spec = this.groupSpec(options);
+    // A selected location with no assets still prints its writing lines: add
+    // them as blank rows before sorting so the band and the lines land in order.
+    let blankOwners = options.blankRowsByLocation ?? {};
+    let perLocationBlanks = 0;
+    if (spec?.key === LOCATION_KEY) {
+      const filled = this.fillEmptyLocations(reportRows, blankOwners, options);
+      reportRows = filled.rows;
+      blankOwners = filled.remaining;
+      perLocationBlanks = filled.count;
+    }
+    const grouped = !!spec && reportRows.length > 0 && spec.key in reportRows[0];
+    if (grouped && spec) {
+      reportRows = spec.flat ? sortByFlatKey(reportRows, spec.key) : sortByLocation(reportRows, spec.key);
+    }
+    if (grouped && spec && options.renumberByLocation) reportRows = this.renumberByGroup(reportRows, spec.key);
     reportRows = this.addRowNumbers(reportRows, options);
     this.dropColumnsMissingFromRows(reportRows, options);
-    if (byLocation) reportRows = this.groupByLocation(reportRows, options);
+    if (grouped && spec?.key === LOCATION_KEY && Object.keys(blankOwners).length > 0) {
+      const inserted = this.insertBlankRowsByLocation(reportRows, blankOwners);
+      reportRows = inserted.rows;
+      perLocationBlanks += inserted.count;
+    }
+    if (grouped && spec) reportRows = this.insertBands(reportRows, spec, options);
     // Extra empty numbered lines after the selected locations' assets (field counts).
     const blankRows = this.requestedBlankRows(options);
     if (blankRows > 0) reportRows = this.appendBlankRows(reportRows, blankRows, options);
     const details = reportRows.filter((row) => !isGroupRow(row)).length;
-    return { rows: reportRows, total: Math.max(total, details - blankRows) + blankRows };
+    const extraBlanks = blankRows + perLocationBlanks;
+    return { rows: reportRows, total: Math.max(total, details - extraBlanks) + extraBlanks };
+  }
+
+  /**
+   * Which key the printed bands group on. A report definition with its own
+   * grouping rules never falls back to bands.
+   */
+  private groupSpec(options: ExportOptions): { key: string; sums: string[]; flat: boolean } | null {
+    if (this.hasReportGrouping(options)) return null;
+    const groupBy = options.filters?.group_by;
+    if (groupBy === 'location') return { key: LOCATION_KEY, sums: [], flat: false };
+    // Custody: one flat band per employee, with quantity/value totals on the band.
+    if (groupBy === 'employee') return { key: 'employee_name', sums: this.additiveKeys(options), flat: true };
+    return null;
+  }
+
+  /** Additive columns shown in the table, totalled in each band. */
+  private additiveKeys(options: ExportOptions): string[] {
+    return (options.columns ?? []).map((column) => column.key).filter((key) => ADDITIVE_KEYS.has(key));
   }
 
   /** Capped number of empty lines a report asked to append (0 = none). */
@@ -195,28 +234,154 @@ export class ExportPipelineService {
     return [...rows, ...blanks];
   }
 
+  /**
+   * Re-number detail rows per printed location: every location starts at 1.
+   * Runs before the location bands are inserted.
+   */
+  /**
+   * Re-number detail rows per printed group: every location (or employee) starts at 1.
+   * Runs before the bands are inserted.
+   */
+  private renumberByGroup(rows: ExportRow[], key: string): ExportRow[] {
+    let current: string | null = null;
+    let next = 0;
+    return rows.map((row) => {
+      const path = String((row as Record<string, unknown>)[key] ?? '');
+      if (path !== current) {
+        current = path;
+        next = 0;
+      }
+      next += 1;
+      const renumbered = { ...row, row_no: next };
+      // The writing-line marker is non-enumerable; spreading would drop it.
+      if (isBlankRow(row)) Object.defineProperty(renumbered, '__blank', { value: true, enumerable: false });
+      return renumbered;
+    });
+  }
+
+  /**
+   * Selected locations that produced no detail rows (an empty location) get their
+   * writing lines as blank rows. Returns the rows with the injected lines and the
+   * map without the handled paths, so the lines are not added twice.
+   */
+  private fillEmptyLocations(
+    rows: ExportRow[],
+    byPath: Record<string, number>,
+    options: ExportOptions,
+  ): { rows: ExportRow[]; remaining: Record<string, number>; count: number } {
+    const owners = Object.keys(byPath).filter((path) => byPath[path] > 0);
+    if (owners.length === 0) return { rows, remaining: byPath, count: 0 };
+    const paths = rows.map((row) => String((row as Record<string, unknown>).location_name ?? ''));
+    const covered = (owner: string) =>
+      paths.some((path) => path === owner || path.startsWith(owner + LOCATION_SEPARATOR));
+    const empty = owners.filter((owner) => !covered(owner));
+    if (empty.length === 0) return { rows, remaining: byPath, count: 0 };
+
+    const template = rows.find((row) => !isGroupRow(row));
+    const keys = template
+      ? Object.keys(template)
+      : (options.columns ?? []).map((column) => column.key);
+    if (keys.length === 0) return { rows, remaining: byPath, count: 0 };
+
+    const blanks: ExportRow[] = [];
+    for (const owner of empty) {
+      for (let number = 1; number <= byPath[owner]; number += 1) {
+        const row = Object.fromEntries(keys.map((key) => [key, ''])) as ExportRow;
+        row.location_name = owner;
+        row.row_no = number;
+        Object.defineProperty(row, '__blank', { value: true, enumerable: false });
+        blanks.push(row);
+      }
+    }
+    const remaining = { ...byPath };
+    for (const owner of empty) delete remaining[owner];
+    return { rows: [...rows, ...blanks], remaining, count: blanks.length };
+  }
+
+  /**
+   * Insert the plan's blank numbered lines at the end of every selected location
+   * group. The map is keyed by the selected location's full path; with
+   * "include sub-locations" a descendant row belongs to the longest matching
+   * selected path, so the lines still come after the whole group.
+   */
+  private insertBlankRowsByLocation(
+    rows: ExportRow[],
+    byPath: Record<string, number>,
+  ): { rows: ExportRow[]; count: number } {
+    const owners = Object.keys(byPath)
+      .filter((path) => byPath[path] > 0)
+      .sort((a, b) => b.length - a.length);
+    if (owners.length === 0) return { rows, count: 0 };
+    const first = rows.find((row) => !isGroupRow(row));
+    const keys = first ? Object.keys(first) : [];
+    if (keys.length === 0) return { rows, count: 0 };
+
+    const ownerOf = (path: string): string | null =>
+      owners.find((owner) => path === owner || path.startsWith(owner + LOCATION_SEPARATOR)) ?? null;
+    const lastNumber = new Map<string, number>();
+    const out: ExportRow[] = [];
+    let currentOwner: string | null = null;
+    let count = 0;
+
+    const flush = () => {
+      if (!currentOwner) return;
+      const blanks = byPath[currentOwner] ?? 0;
+      let number = lastNumber.get(currentOwner) ?? 0;
+      for (let index = 0; index < blanks; index += 1) {
+        number += 1;
+        const row = Object.fromEntries(keys.map((key) => [key, key === 'location_name' ? currentOwner : ''])) as ExportRow;
+        row.row_no = number;
+        Object.defineProperty(row, '__blank', { value: true, enumerable: false });
+        out.push(row);
+        count += 1;
+      }
+      lastNumber.set(currentOwner, number);
+    };
+
+    for (const row of rows) {
+      const path = String((row as Record<string, unknown>).location_name ?? '');
+      const owner = ownerOf(path);
+      if (owner !== currentOwner) {
+        flush();
+        currentOwner = owner;
+      }
+      out.push(row);
+      if (owner) {
+        const number = Number((row as Record<string, unknown>).row_no);
+        if (Number.isFinite(number)) lastNumber.set(owner, Math.max(lastNumber.get(owner) ?? 0, number));
+      }
+    }
+    flush();
+    return { rows: out, count };
+  }
+
   /** `group_by=location` only applies to detail rows that carry their location. */
   private wantsLocationGrouping(options: ExportOptions): boolean {
     return options.filters?.group_by === 'location';
   }
 
-  private wantsLocationGroups(rows: ExportRow[], options: ExportOptions): boolean {
+  /** A report definition with its own grouping never falls back to location bands. */
+  private hasReportGrouping(options: ExportOptions): boolean {
     const report = options.filters?.__report as { grouping?: unknown[] } | undefined;
-    if (Array.isArray(report?.grouping) && report.grouping.length > 0) return false;
-    return this.wantsLocationGrouping(options) && rows.length > 0 && LOCATION_KEY in rows[0];
+    return Array.isArray(report?.grouping) && report.grouping.length > 0;
   }
 
   /**
-   * Adds the location bands and takes the location column out of the table (the
-   * band says it). Without an explicit column list the rows' own columns are used,
-   * so the band rows never decide the columns.
+   * Adds the bands and takes the group column out of the table (the band says it).
    */
-  private groupByLocation(rows: ExportRow[], options: ExportOptions): ExportRow[] {
-    const grouped = insertLocationBands(rows, LOCATION_KEY) as ExportRow[];
+  private insertBands(
+    rows: ExportRow[],
+    spec: { key: string; sums: string[]; flat: boolean },
+    options: ExportOptions,
+  ): ExportRow[] {
+    const grouped = (spec.flat
+      ? insertFlatBands(rows, spec.key, { sums: spec.sums })
+      : insertLocationBands(rows, spec.key, { sums: spec.sums })) as ExportRow[];
+    const first = grouped.find((row) => !isGroupRow(row));
     const columns = options.columns && options.columns.length > 0
       ? options.columns
-      : Object.keys(rows[0] ?? {}).map((key, order) => ({ key, order }));
-    options.columns = columns.filter((column) => column.key !== LOCATION_KEY);
+      : Object.keys(first ?? {}).map((key, order) => ({ key, order }));
+    options.columns = columns.filter((column) => column.key !== spec.key);
     return grouped;
   }
 
@@ -227,7 +392,9 @@ export class ExportPipelineService {
    */
   private dropColumnsMissingFromRows(rows: ExportRow[], options: ExportOptions): void {
     if (!options.columns || options.columns.length === 0 || rows.length === 0) return;
-    const present = new Set(Object.keys(rows[0]));
+    const first = rows.find((row) => !isGroupRow(row));
+    if (!first) return;
+    const present = new Set(Object.keys(first));
     const kept = options.columns.filter((c) => present.has(c.key));
     if (kept.length === options.columns.length) return;
     if (kept.length === 0) delete options.columns;

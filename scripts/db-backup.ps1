@@ -5,18 +5,45 @@
 # Uses the saved login in %APPDATA%\postgresql\pgpass.conf, so it never asks for a password.
 # Keeps the newest $Keep daily files and verifies every dump before it counts as a success.
 param(
-  [int]$Keep = 14,
+  [int]$Keep = 0,
+  [string]$BackupDir = '',
+  [string]$ConfigPath = '',
   [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
-$backupDir = Join-Path $env:USERPROFILE 'Documents\assetx-backups\daily'
-$logFile   = Join-Path $env:USERPROFILE 'Documents\assetx-backups\backup.log'
-New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+
+# Settings saved from the web screen are written to this JSON file. A parameter
+# still wins, so the scheduled task can be pointed at a folder manually.
+if (-not $ConfigPath) {
+  $ConfigPath = $env:ASSETX_BACKUP_CONFIG
+  if (-not $ConfigPath) { $ConfigPath = Join-Path $env:USERPROFILE '.assetx\backup.json' }
+}
+$config = $null
+if (Test-Path $ConfigPath) {
+  try { $config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $config = $null }
+}
+if (-not $BackupDir) {
+  if ($config -and $config.local -and $config.local.folder) { $BackupDir = [string]$config.local.folder }
+  else { $BackupDir = Join-Path $env:USERPROFILE 'Documents\assetx-backups\daily' }
+}
+if ($Keep -le 0) {
+  if ($config -and $config.local -and $config.local.keep) { $Keep = [int]$config.local.keep }
+  else { $Keep = 14 }
+}
+$logDir    = Split-Path -Parent $ConfigPath
+$logFile   = Join-Path $logDir 'backup.log'
+New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 function Write-Log([string]$message) {
   $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message
   Add-Content -Path $logFile -Value $line
   Write-Host $line
+}
+
+if (-not $Force -and $config -and $config.local -and $config.local.enabled -eq $false) {
+  Write-Log 'SKIP  automatic backups are disabled in settings'
+  exit 0
 }
 
 $dump = Join-Path $backupDir ('assetx-{0}.dump' -f (Get-Date -Format 'yyyyMMdd'))

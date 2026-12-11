@@ -26,6 +26,7 @@ function useBreadcrumbs(): Crumb[] {
     search: 'nav.search', administration: 'nav.administrationPage', notifications: 'nav.notifications',
     employees: 'nav.employees', settings: 'nav.settings', 'import-data': 'nav.importData',
     locations: 'nav.locations', 'asset-types': 'nav.assetTypes', statuses: 'nav.statuses', models: 'nav.models',
+    count: 'inventory.countStation',
   };
   const crumbs: Crumb[] = [{ label: t('common.home'), href: '/dashboard' }];
   let acc = '';
@@ -53,7 +54,7 @@ export function Topbar({ onMenu }: TopbarProps) {
   const isCrumbable = crumbs.length > 1;
 
   return (
-    <header className="print-hide flex h-[72px] items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur-sm md:px-6">
+    <header className="print-hide flex h-14 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur-sm md:px-6">
       {onMenu && (
           <button className="min-h-10 min-w-10 rounded-lg p-2 text-ink-muted hover:bg-surface-muted lg:hidden" onClick={onMenu} aria-label={t('common.toggleNavigation')}>
           <Menu className="h-5 w-5" />
@@ -72,12 +73,13 @@ export function Topbar({ onMenu }: TopbarProps) {
 
       <div className="ms-auto flex items-center gap-1">
         <button
+          type="button"
           onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-          className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
-          aria-label={t('common.toggleLanguage')}
+          className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          aria-label={`${t('common.toggleLanguage')}: ${locale === 'en' ? 'عربي' : 'EN'}`}
           title={locale === 'en' ? t('common.arabic') : t('common.english')}
         >
-          <Languages className="h-4 w-4" />
+          <Languages className="h-4 w-4" aria-hidden="true" />
           <span className="hidden sm:inline">{locale === 'en' ? 'عربي' : 'EN'}</span>
         </button>
         <UserMenu />

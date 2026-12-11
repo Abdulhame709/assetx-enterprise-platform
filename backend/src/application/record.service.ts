@@ -4,9 +4,12 @@
  */
 import { Inject, Injectable } from '@nestjs/common';
 import { DatabasePort } from '../core/ports/database.port';
-import { CyclePort, RecordPort, RecordInput } from '../core/ports/inventory.port';
+import { AssetPort } from '../core/ports/asset.port';
+import { AttachRecordInput, CyclePort, RecordPort, RecordInput } from '../core/ports/inventory.port';
 import { InventoryRecord, InventoryRecordResult, InventoryCycle } from '../core/entities/inventory.entity';
-import { CYCLE_PORT, DATABASE_PORT, RECORD_PORT } from '../core/ports/tokens';
+import { ASSET_PORT, CYCLE_PORT, DATABASE_PORT, RECORD_PORT } from '../core/ports/tokens';
+import { AUDIT_EVENTS } from '../core/constants/audit-events';
+import { AuditService } from './audit.service';
 import { InventoryProposalService } from './inventory-proposal.service';
 
 @Injectable()
@@ -14,8 +17,10 @@ export class RecordService {
   constructor(
     @Inject(CYCLE_PORT) private readonly cycles: CyclePort,
     @Inject(RECORD_PORT) private readonly records: RecordPort,
+    @Inject(ASSET_PORT) private readonly assets: AssetPort,
     @Inject(DATABASE_PORT) private readonly db: DatabasePort,
     private readonly proposals: InventoryProposalService,
+    private readonly audit: AuditService,
   ) {}
 
   private async assertWritable(cycle: InventoryCycle): Promise<void> {
@@ -49,6 +54,56 @@ export class RecordService {
     const updated = await this.records.updateRecord(rec.id, tenantId, normalizedInput, userId);
     if (!updated) throw new Error('RECORD_NOT_FOUND');
     return updated;
+  }
+
+  /**
+   * Link an active asset to a running cycle after the snapshot was created.
+   * The record is marked `added_during_cycle` and uses expected_quantity = 0,
+   * so a counted quantity is reported as a surplus rather than rewriting the
+   * original snapshot. The operation is idempotent per (cycle, asset).
+   */
+  async attach(
+    cycleId: string,
+    tenantId: string,
+    input: AttachRecordInput,
+    userId: string,
+  ): Promise<{ record: InventoryRecord; created: boolean }> {
+    await this.db.setTenant(tenantId);
+    const cycle = await this.cycles.findById(cycleId, tenantId);
+    if (!cycle) throw new Error('CYCLE_NOT_FOUND');
+    await this.assertWritable(cycle);
+
+    if (input.actual_quantity != null && (!Number.isInteger(input.actual_quantity) || input.actual_quantity < 0)) {
+      throw new Error('QUANTITY_INVALID');
+    }
+
+    const existing = await this.records.findByAsset(cycleId, input.asset_id, tenantId);
+    if (existing) return { record: existing, created: false };
+
+    const asset = await this.assets.findById(input.asset_id, tenantId);
+    if (!asset) throw new Error('ASSET_NOT_FOUND');
+
+    const record = await this.records.attachRecord(cycleId, tenantId, input, userId);
+    if (!record) {
+      // A concurrent request won the unique (cycle, asset) insert; return it.
+      const raced = await this.records.findByAsset(cycleId, input.asset_id, tenantId);
+      if (raced) return { record: raced, created: false };
+      throw new Error('ATTACH_FAILED');
+    }
+
+    await this.audit.log({
+      tenant_id: tenantId, userId,
+      action: AUDIT_EVENTS.INVENTORY_RECORD_ADDED,
+      entity: 'inventory', entityId: record.id,
+      metadata: {
+        cycle_id: cycleId,
+        asset_id: input.asset_id,
+        expected_quantity: 0,
+        added_during_cycle: true,
+      },
+    }).catch(() => undefined);
+
+    return { record, created: true };
   }
 
   /**

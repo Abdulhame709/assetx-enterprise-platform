@@ -17,6 +17,7 @@ import { isAssetSortKey } from '../../application/export/export-sort';
 import { DataQualityService, MAX_DAYS } from '../../application/export/data-quality.service';
 import { contentDisposition } from './content-disposition';
 import { ExportColumn, ExportFormat, ExportOptions, ExportResource } from '../../core/entities/export.entity';
+import { parseLayoutOverrides } from './layout-overrides';
 import { ReportAggregation, ReportGroup, ReportSort } from '../../core/entities/report.entity';
 import { ExportProfileId } from '../../core/entities/export-profile.entity';
 import { ReportLang } from '../../core/constants/export-labels';
@@ -39,6 +40,7 @@ type FilterKey = keyof ReportFilterInput;
 const FILTER_KEYS: Partial<Record<ExportResource, FilterKey[]>> = {
   assets: ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
   'inventory-form': ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'no_employee', 'q', 'blank_rows', 'group_by', 'sort_by', 'sort_dir'],
+  'employee-custody': ['location_id', 'location_ids', 'include_sub_locations', 'location_from_id', 'location_to_id', 'category_id', 'status_id', 'employee_id', 'q', 'group_by', 'sort_by', 'sort_dir'],
   'asset-locations': ['location_id', 'location_scope'],
   'asset-types': ['location_id', 'status_id'],
   duplicates: ['category_id'],
@@ -144,6 +146,12 @@ export class ExportController {
     return this.stream('inventory-form', q, u, res);
   }
 
+  @Get('employee-custody')
+  @RequirePermission('export.assets')
+  employeeCustody(@Query() q: QueryParams, @CurrentUser() u: RequestUser, @Res() res: Response) {
+    return this.stream('employee-custody', q, u, res);
+  }
+
   @Get('movements')
   @RequirePermission('export.movements')
   movements(@Query() q: QueryParams, @CurrentUser() u: RequestUser, @Res() res: Response) {
@@ -192,6 +200,7 @@ export class ExportController {
         filtersText: meta.filtersText,
         orientation: meta.orientation,
         signatures: meta.signatures,
+        signatureLabels: meta.signatureLabels,
         userName: meta.userName,
         generatedAt: meta.generatedAt,
         rows,
@@ -249,6 +258,11 @@ export class ExportController {
     const sorting = this.parseSorting(str(q.sorting));
     const grouping = this.parseGrouping(str(q.grouping));
     const filters = this.parseFilters(resource, q);
+    // The custody report is always laid out employee by employee.
+    if (resource === 'employee-custody') {
+      filters.group_by = 'employee';
+      if (!filters.sort_by) filters.sort_by = 'employee';
+    }
     const summary = this.parseSummary(q.summary);
     const orientation = this.parseOrientation(str(q.orientation));
     const meta = await this.reportMeta.build({
@@ -264,6 +278,12 @@ export class ExportController {
       summary,
       orientation,
     });
+    // The Reports workspace prints exactly what its layout sliders show, even
+    // before the layout is saved: the request carries the live values.
+    const layout = parseLayoutOverrides({ font_size: q.font_size, row_height: q.row_height, widths: q.widths });
+    if (layout.fontSize !== undefined) meta.fontSize = layout.fontSize;
+    if (layout.rowHeight !== undefined) meta.rowHeight = layout.rowHeight;
+    if (layout.columnWidths) meta.columnWidths = layout.columnWidths;
     // No columns named (and no summary-style grouping): print the ones set in the Report Designer.
     if (!columns && !profile && !(grouping && grouping.length > 0)) {
       columns = await this.reportMeta.defaultColumns(u.tenant_id, resource);
@@ -273,7 +293,7 @@ export class ExportController {
       // Filtering by type/status/employee: list the assets location by location unless told otherwise.
       if (!filters.sort_by && !(sorting && sorting.length > 0) && this.filtersByOtherThanLocation(filters)) filters.sort_by = 'location';
     }
-    const report = this.buildReportMetadata(columns, sorting, grouping, filters.group_by === 'location');
+    const report = this.buildReportMetadata(columns, sorting, grouping, filters.group_by);
     const options: ExportOptions = {
       limit,
       includeHeaders: true,
@@ -338,12 +358,17 @@ export class ExportController {
     const includeSub = str(q.include_sub_locations);
     if (includeSub && allowed.includes('include_sub_locations')) {
       if (includeSub !== 'true' && includeSub !== 'false' && includeSub !== '1' && includeSub !== '0') throw bad();
-      if (out.location_ids) out.include_sub_locations = includeSub === 'true' || includeSub === '1';
+      // A range follows the same explicit grouping rule as an explicit set.
+      if (out.location_ids || out.location_from_id || out.location_to_id) {
+        out.include_sub_locations = includeSub === 'true' || includeSub === '1';
+      }
     }
     const employee = str(q.employee_id);
     if (employee && allowed.includes('employee_id')) {
-      if (employee === 'none') out.no_employee = true;
-      else if (UUID.test(employee)) out.employee_id = employee;
+      if (employee === 'none') {
+        // "Without a custodian" exists on asset lists, not on the custody report.
+        if (allowed.includes('no_employee')) out.no_employee = true;
+      } else if (UUID.test(employee)) out.employee_id = employee;
       else throw bad();
     }
     const search = str(q.q)?.trim();
@@ -370,8 +395,9 @@ export class ExportController {
     }
     const groupBy = str(q.group_by);
     if (groupBy && groupBy !== 'none' && allowed.includes('group_by')) {
-      if (groupBy !== 'location') throw bad();
-      out.group_by = 'location';
+      if (groupBy === 'location') out.group_by = 'location';
+      else if (groupBy === 'employee' && resource === 'employee-custody') out.group_by = 'employee';
+      else throw bad();
     }
     const sortBy = str(q.sort_by);
     if (sortBy && allowed.includes('sort_by')) {
@@ -434,12 +460,18 @@ export class ExportController {
     });
   }
 
-  private buildReportMetadata(columns?: ExportColumn[], sorting?: ReportSort[], grouping?: ReportGroup[], byLocation = false) {
+  private buildReportMetadata(
+    columns?: ExportColumn[],
+    sorting?: ReportSort[],
+    grouping?: ReportGroup[],
+    groupBy?: 'location' | 'employee',
+  ) {
     if (!sorting && !grouping) return undefined;
     const fallback = [...(sorting ?? []).map((s) => s.field), ...(grouping ?? []).flatMap((g) => [g.field, ...(g.valueField ? [g.valueField] : [])])];
     const fields = columns?.map((column) => column.key) ?? [...new Set(fallback)];
-    // The location bands are built from the location column, so it must survive the projection.
-    if (byLocation && !fields.includes('location_name')) fields.push('location_name');
+    // The bands are built from the group column, so it must survive the projection.
+    const groupColumn = groupBy === 'employee' ? 'employee_name' : groupBy === 'location' ? 'location_name' : undefined;
+    if (groupColumn && !fields.includes(groupColumn)) fields.push(groupColumn);
     return {
       columns: fields.map((field) => {
         const column = columns?.find((candidate) => candidate.key === field);

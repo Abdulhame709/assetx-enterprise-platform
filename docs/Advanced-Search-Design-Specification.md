@@ -121,7 +121,7 @@ All filters are **tenant-scoped** (RLS + `tenant_id`).
 
 - `GET /search/global?q=...` — searches across assets (name/code/serial/barcode), movements (reason/reference), and audit (action) in one call; returns grouped results.
 - Implemented as parallel queries through the resource providers; no new table.
-- Permission: `search.global`.
+- Permission: `search.view`.
 
 ---
 
@@ -140,7 +140,7 @@ All filters are **tenant-scoped** (RLS + `tenant_id`).
 | `asset.view` | search assets |
 | `movement.view` | search movements |
 | `audit.view` | search audit |
-| `search.global` | cross-resource global search |
+| `search.view` | cross-resource global search |
 | `search.save` | save/manage saved searches |
 
 Routed through `@RequirePermission` + `PermissionGuard`. Saved searches are **per-user** (user_id-scoped), not cross-user.
@@ -180,7 +180,7 @@ Routed through `@RequirePermission` + `PermissionGuard`. Saved searches are **pe
 | `/search/assets` | GET | asset.view | advanced asset search |
 | `/search/movements` | GET | movement.view | advanced movement search |
 | `/search/audit` | GET | audit.view | advanced audit search |
-| `/search/global` | GET | search.global | cross-resource search |
+| `/search/global` | GET | search.view | cross-resource search |
 | `/search/saved` | GET/POST | search.save | list/create saved searches |
 | `/search/saved/:id` | PATCH/DELETE | search.save | update/delete saved search |
 

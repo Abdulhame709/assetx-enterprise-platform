@@ -12,14 +12,15 @@ import { useCan } from '@/lib/auth/session-context';
 import { PERMISSIONS } from '@/lib/auth/permissions';
 import { humanError } from '@/lib/api/errors';
 import { useAsync } from '@/lib/use-async';
-import { ReportDesigner, ReportRowHeight, getReportDesigner, updateReportDesigner } from '@/features/settings/api';
+import {
+  ReportDesigner, getReportDesigner, rowHeightPoints, updateReportDesigner,
+} from '@/features/settings/api';
 
 const MIN_ROWS = 5;
 const MAX_ROWS = 100;
 const MIN_FONT = 7;
 const MAX_FONT = 16;
 const FONT_SIZES = Array.from({ length: MAX_FONT - MIN_FONT + 1 }, (_, i) => MIN_FONT + i);
-const HEIGHTS: ReportRowHeight[] = ['compact', 'normal', 'tall'];
 
 /** Report designer — columns, rows per page, totals and numbering for every report. */
 export function ReportDesignerCard() {
@@ -79,9 +80,9 @@ function DesignerForm({ initial }: { initial: ReportDesigner }) {
   const [numbers, setNumbers] = useState(initial.row_numbers);
   // widths typed per report, edited locally until saved
   const [widths, setWidths] = useState<WidthText>(() => widthText(initial));
-  // row height and font size per report ("" = the report's built-in value)
+  // row height (points) and font size per report ("" = the report's built-in value)
   const [heights, setHeights] = useState<Record<string, string>>(() =>
-    Object.fromEntries(resources.map((r) => [r, initial.row_heights[r] ?? ''])));
+    Object.fromEntries(resources.map((r) => [r, initial.row_heights[r] === undefined ? '' : String(rowHeightPoints(initial.row_heights[r]))])));
   const [sizes, setSizes] = useState<Record<string, string>>(() =>
     Object.fromEntries(resources.map((r) => [r, initial.font_sizes[r] === undefined ? '' : String(initial.font_sizes[r])])));
   const [busy, setBusy] = useState(false);
@@ -112,11 +113,12 @@ function DesignerForm({ initial }: { initial: ReportDesigner }) {
   };
 
   // Only the reports that changed are sent; null tells the server to go back to the built-in value.
-  const changedHeights = (): Record<string, ReportRowHeight | null> => {
-    const out: Record<string, ReportRowHeight | null> = {};
+  const changedHeights = (): Record<string, number | null> => {
+    const out: Record<string, number | null> = {};
     for (const r of resources) {
       const now = heights[r] ?? '';
-      if (now !== (saved.row_heights[r] ?? '')) out[r] = now === '' ? null : now as ReportRowHeight;
+      const savedText = saved.row_heights[r] === undefined ? '' : String(rowHeightPoints(saved.row_heights[r]));
+      if (now !== savedText) out[r] = now === '' ? null : Number(now);
     }
     return out;
   };
@@ -155,7 +157,7 @@ function DesignerForm({ initial }: { initial: ReportDesigner }) {
       setTotals(next.show_totals);
       setNumbers(next.row_numbers);
       setWidths(widthText(next));
-      setHeights(Object.fromEntries(resources.map((r) => [r, next.row_heights[r] ?? ''])));
+      setHeights(Object.fromEntries(resources.map((r) => [r, next.row_heights[r] === undefined ? '' : String(rowHeightPoints(next.row_heights[r]))])));
       setSizes(Object.fromEntries(resources.map((r) => [r, next.font_sizes[r] === undefined ? '' : String(next.font_sizes[r])])));
       toast.success(t('rd.saved'), t('rd.savedDesc'));
     } catch (err) {
@@ -191,18 +193,13 @@ function DesignerForm({ initial }: { initial: ReportDesigner }) {
 
         <div className="grid gap-4 md:grid-cols-2">
           <Field label={t('rd.rowHeight')} hint={t('rd.rowHeightHint')}>
-            <Select
+            <Input
+              inputMode="numeric"
               value={heights[resource] ?? ''}
+              placeholder={t('rd.heightAuto')}
               disabled={!canEdit || busy}
-              onChange={(e) => setHeights((all) => ({ ...all, [resource]: e.target.value }))}
-            >
-              <option value="">{t('rd.heightAuto')}</option>
-              {HEIGHTS.map((height) => (
-                <option key={height} value={height}>
-                  {t(`rd.height${height[0].toUpperCase()}${height.slice(1)}`)}
-                </option>
-              ))}
-            </Select>
+              onChange={(e) => setHeights((all) => ({ ...all, [resource]: e.target.value.replace(/[^0-9]/g, '').slice(0, 2) }))}
+            />
           </Field>
           <Field label={t('rd.fontSize')} hint={t('rd.fontSizeHint')}>
             <Select

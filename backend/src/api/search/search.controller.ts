@@ -45,7 +45,7 @@ export class SearchController {
   }
 
   @Get('global')
-  @RequirePermission('search.global')
+  @RequirePermission('search.view')
   global(@Query('q') q: string, @Query() query: Record<string, unknown>, @CurrentUser() u: RequestUser) {
     return this.search.global(u.tenant_id, q ?? '', query);
   }

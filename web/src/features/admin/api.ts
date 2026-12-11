@@ -19,6 +19,13 @@ export interface AdminUser {
   last_login: string | null;
   created_at: string;
   roles: Array<{ id: string; name: string }>;
+  /** Direct grants on top of the role permissions. */
+  extra_permissions: string[];
+}
+
+export interface AdminPermissionMatrix {
+  permissions: string[];
+  roles: Array<AdminRole & { permissions: string[] }>;
 }
 
 function asArray(raw: unknown): Record<string, unknown>[] {
@@ -39,6 +46,7 @@ function mapRole(raw: Record<string, unknown>): AdminRole {
 
 function mapUser(raw: Record<string, unknown>): AdminUser {
   const rawRoles = Array.isArray(raw.roles) ? raw.roles : [];
+  const rawExtras = Array.isArray(raw.extra_permissions) ? raw.extra_permissions : [];
   return {
     id: String(raw.id ?? ''),
     username: String(raw.username ?? ''),
@@ -56,6 +64,7 @@ function mapUser(raw: Record<string, unknown>): AdminUser {
         return { id: String(value.id ?? ''), name: String(value.name ?? '') };
       })
       .filter((role) => role.id !== ''),
+    extra_permissions: rawExtras.map(String).filter((key) => key !== ''),
   };
 }
 
@@ -67,6 +76,31 @@ export async function listAdminUsers(): Promise<AdminUser[]> {
 export async function listAdminRoles(): Promise<AdminRole[]> {
   const raw = await http.get<unknown>('/users/admin/roles');
   return asArray(raw).map(mapRole).filter((role) => role.id !== '');
+}
+
+function mapMatrix(raw: unknown): AdminPermissionMatrix {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  const permissions = Array.isArray(value.permissions) ? value.permissions.map(String).filter(Boolean) : [];
+  const roles = Array.isArray(value.roles)
+    ? value.roles.map((entry) => {
+      const role = mapRole((entry ?? {}) as Record<string, unknown>);
+      const rawPermissions = (entry as Record<string, unknown> | null)?.permissions;
+      return {
+        ...role,
+        permissions: Array.isArray(rawPermissions) ? rawPermissions.map(String).filter(Boolean) : [],
+      };
+    }).filter((role) => role.id !== '')
+    : [];
+  return { permissions, roles };
+}
+
+export async function listAdminPermissions(): Promise<AdminPermissionMatrix> {
+  return mapMatrix(await http.get<unknown>('/users/admin/permissions'));
+}
+
+/** Grant/revoke a role's permissions from the matrix; returns the refreshed matrix. */
+export async function replaceAdminRolePermissions(roleId: string, permissions: string[]): Promise<AdminPermissionMatrix> {
+  return mapMatrix(await http.patch<unknown>(`/users/admin/roles/${roleId}/permissions`, { permissions }));
 }
 
 export interface NewAdminUser {
@@ -104,4 +138,20 @@ export async function updateAdminUserStatus(id: string, isActive: boolean): Prom
 export async function replaceAdminUserRoles(id: string, roleIds: string[]): Promise<AdminUser[]> {
   const raw = await http.patch<unknown>(`/users/admin/users/${id}/roles`, { role_ids: roleIds });
   return asArray(raw).map(mapUser).filter((user) => user.id !== '');
+}
+
+export async function replaceAdminUserPermissions(id: string, permissions: string[]): Promise<AdminUser[]> {
+  const raw = await http.patch<unknown>(`/users/admin/users/${id}/permissions`, { permissions });
+  return asArray(raw).map(mapUser).filter((user) => user.id !== '');
+}
+
+export async function setAdminUserPassword(id: string, newPassword: string): Promise<void> {
+  await http.patch<unknown>(`/users/admin/users/${id}/password`, { new_password: newPassword });
+}
+
+export async function changeOwnPassword(currentPassword: string, newPassword: string): Promise<void> {
+  await http.patch<unknown>('/users/password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
 }

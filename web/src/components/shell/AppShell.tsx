@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, ReactNode } from 'react';
+import { useEffect, useRef, useState, ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useSession } from '@/lib/auth/session-context';
@@ -11,6 +11,8 @@ import { Spinner } from '@/components/ui/Button';
 import { SkipLink } from '@/components/ui/SkipLink';
 import { Drawer } from '@/components/ui/Drawer';
 import { useI18n } from '@/lib/i18n';
+import { NAV_SECTIONS } from '@/lib/navigation';
+import { pageTitleKey } from '@/lib/page-title';
 
 /** AppShell — authenticated application layout: sidebar + topbar + content. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -19,6 +21,52 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [mobileNav, setMobileNav] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(false);
+
+  useEffect(() => {
+    try { setNavCollapsed(localStorage.getItem('assetx.nav.collapsed') === '1'); } catch { /* private mode */ }
+  }, []);
+
+  const toggleNav = () => setNavCollapsed((current) => {
+    const next = !current;
+    try { localStorage.setItem('assetx.nav.collapsed', next ? '1' : '0'); } catch { /* private mode */ }
+    return next;
+  });
+
+  // Orientation for assistive tech: announce the new section and give the tab a
+  // real title (the app is client-rendered, so the document title otherwise
+  // never changes). The label comes from the sidebar config, which also covers
+  // detail pages such as /assets/<id>.
+  const titleKey = pageTitleKey(pathname, NAV_SECTIONS);
+  const routeTitle = titleKey ? t(titleKey) : null;
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPath = useRef(pathname);
+
+  // The document title drives Next's built-in route announcer (it reads
+  // document.title first, then the <h1>), so keeping it current is what makes
+  // client-side navigation speak the new section. Writing it once is not
+  // enough: React re-applies the static metadata title on route transitions,
+  // so keep the single <title> node in sync instead of creating a second one.
+  useEffect(() => {
+    if (!routeTitle) return;
+    const full = `${routeTitle} · AssetX`;
+    const apply = () => {
+      const title = document.head.querySelector('title');
+      if (title && title.textContent !== full) title.textContent = full;
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [routeTitle]);
+
+  // Moving focus to <main> after a route change puts the virtual cursor at the
+  // start of the new content instead of leaving it on <body>.
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    mainRef.current?.focus();
+  }, [pathname]);
 
   useEffect(() => {
     if (status === 'unauthenticated') router.replace('/login');
@@ -26,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (status === 'loading') {
     return (
-      <div className="flex h-screen items-center justify-center bg-surface" aria-label={t('session.loading')}>
+      <div className="flex h-screen items-center justify-center bg-surface" aria-label={t('session.loading')} role="status">
         <Spinner className="h-8 w-8 text-brand" />
       </div>
     );
@@ -52,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SkipLink />
       {/* Desktop sidebar */}
       <div className="print-hide hidden lg:block">
-        <Sidebar />
+        <Sidebar collapsed={navCollapsed} onToggleCollapsed={toggleNav} />
       </div>
       {/* Mobile sidebar */}
       <div className="lg:hidden">
@@ -63,7 +111,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setMobileNav(true)} />
-        <main id="main-content" key={pathname} tabIndex={0} className="ax-workspace flex-1 overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30 md:p-5 lg:p-6 xl:p-8">
+        <main ref={mainRef} id="main-content" key={pathname} tabIndex={0} className="ax-workspace flex-1 overflow-y-auto p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30 md:p-4 lg:p-5">
           {children}
         </main>
       </div>

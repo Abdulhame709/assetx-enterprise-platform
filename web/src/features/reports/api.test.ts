@@ -77,6 +77,22 @@ describe('report export API', () => {
     expect(decoded).toContain('"valueField":"purchase_price"');
   });
 
+  it('sends the live print layout with the file request', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('x', { status: 200 }));
+    await downloadReportExport({
+      resource: 'assets',
+      format: 'pdf',
+      fontSize: 7,
+      rowHeight: 22,
+      columnWidths: { name: 30, base_asset_code: 12 },
+    });
+    const [url] = vi.mocked(fetch).mock.calls[0] ?? [];
+    const params = new URL(String(url), 'http://x').searchParams;
+    expect(params.get('font_size')).toBe('7');
+    expect(params.get('row_height')).toBe('22');
+    expect(JSON.parse(params.get('widths') ?? '{}')).toEqual({ name: 30, base_asset_code: 12 });
+  });
+
   it('requests a tenant-scoped AI summary for the supported report resource', async () => {
     const summary = {
       source: 'deterministic' as const,

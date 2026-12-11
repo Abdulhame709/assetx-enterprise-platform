@@ -89,6 +89,7 @@ Offline First · Cloud Native · API First · Security by Design · **Audit by D
 | ADR-010 (db) | **Audit & Compliance Engine** (audit_events + catalog + interceptor + no duplicate events) | ✅ Accepted |
 | ADR-011 (db) | **جدول `saved_searches`** (Migration 003) | ✅ Accepted |
 | ADR-016 | **Frontend Auth Integration** (Adapter، JWT decode، localStorage — httpOnly مستقبلاً) | ✅ Accepted |
+| ADR-017 | **httpOnly refresh cookie + CSRF** (F-6: `__Host-ax_refresh`، access في الذاكرة، `AUTH_COOKIE_MODE`) | ✅ Accepted |
 | ADR-006…015 (AAB) | Observability، Backup، Integration، Governance، Monitoring، Event Bus، Cost، AI، Release، DR | ✅ Accepted (استراتيجيات — انظر AAB §11AC/11AD) |
 
 > ⚠️ **ملاحظة:** ترقيم ADR معاد استخدامه جزئياً (007/009/010/011 ظهرت مرتين في الفهرس) — بند تسوية موثّق في Decision Log ولا يُحل صامتاً.
@@ -109,7 +110,7 @@ bootstrap/      → db-init، seeds (permissions/notifications)
 ### Stack
 - **Backend:** NestJS 10 + TypeScript + PGlite (PostgreSQL WASM) + JWT + bcryptjs + exceljs/pdfkit + @nestjs/schedule.
 - **Web:** Next.js 14 (App Router) + React 18 + Tailwind (design tokens) + lucide-react + Vitest — لا مكتبة State خارجية (SessionProvider Context).
-- **DB:** PostgreSQL 13+ (RLS، LTREE، computed view `v_inventory_result`) — الإنتاج: Supabase.
+- **DB:** PostgreSQL 15+ (RLS، LTREE، computed view `v_inventory_result` مع `security_invoker`) — الإنتاج: Supabase.
 
 ---
 

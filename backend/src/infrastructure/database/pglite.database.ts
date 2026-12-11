@@ -59,6 +59,20 @@ export class PGliteDatabase implements DatabasePort {
     );
   }
 
+  /**
+   * PGlite runs a single embedded PostgreSQL session, so the advisory lock is
+   * held by that session and serializes every caller (session locks are
+   * re-entrant for the owning session, so nested queries are unaffected).
+   */
+  async withAdvisoryLock<T>(key: number, task: () => Promise<T>): Promise<T> {
+    await this.client.query('SELECT pg_advisory_lock($1)', [key]);
+    try {
+      return await task();
+    } finally {
+      await this.client.query('SELECT pg_advisory_unlock($1)', [key]).catch(() => undefined);
+    }
+  }
+
   async close(): Promise<void> {
     await this.client.close();
   }

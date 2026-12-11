@@ -2,6 +2,7 @@
 
 import { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { useI18n } from '@/lib/i18n';
 import { LoadingState, EmptyState, ErrorState } from './states';
 
 export interface Column<T> {
@@ -21,6 +22,8 @@ interface DataTableProps<T> {
   empty?: ReactNode;
   onRetry?: () => void;
   className?: string;
+  /** Accessible name announced before the table; defaults to a generic label. */
+  ariaLabel?: string;
 }
 
 export function DataTable<T>({
@@ -32,7 +35,9 @@ export function DataTable<T>({
   empty,
   onRetry,
   className,
+  ariaLabel,
 }: DataTableProps<T>) {
+  const { t } = useI18n();
   if (loading) return <LoadingState rows={5} />;
   if (error) return <ErrorState message={error} onRetry={onRetry} />;
   if (rows.length === 0) return empty ? <>{empty}</> : <EmptyState />;
@@ -42,11 +47,13 @@ export function DataTable<T>({
   return (
     <div className={cn('overflow-x-auto rounded-xl border border-line', className)}>
       <table className="w-full text-sm">
+        <caption className="sr-only">{ariaLabel ?? t('table.label')}</caption>
         <thead className="bg-surface-muted text-start text-xs font-semibold text-ink-muted">
           <tr>
             {columns.map((c) => (
               <th
                 key={c.key}
+                scope="col"
                 style={c.width ? { width: c.width } : undefined}
                 className={cn('px-3 py-2.5 font-semibold', alignCls[c.align ?? 'left'])}
               >

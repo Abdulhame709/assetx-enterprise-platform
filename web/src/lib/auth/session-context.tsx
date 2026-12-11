@@ -9,8 +9,9 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AuthResponse, AuthStatus, LoginInput, Session } from '@/types/auth';
-import { AUTH_MODE, realLogin, realLogout, restoreSessionFromStored } from './auth-service';
+import { AUTH_MODE, realLogin, realLogout, refreshSession, restoreSessionFromStored } from './auth-service';
 import { buildSessionFromPayload, decodeJwtPayload, isTokenExpired } from './auth-adapter';
+import { isCookieMode } from './cookie-mode';
 import { mockLogin } from './mock-session';
 import { hasPermission, PermissionKey } from './permissions';
 import { tokenStore } from './token-store';
@@ -47,6 +48,22 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
+        if (isCookieMode()) {
+          // ADR-017: the refresh token lives in an HttpOnly cookie now, so any
+          // legacy web-storage copy has to go. One refresh round-trip restores the
+          // session (and its permissions) from the cookie.
+          tokenStore.clear();
+          try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+          const restored = await refreshSession();
+          if (restored) {
+            setSession(restored);
+            setStatus('authenticated');
+          } else {
+            setStatus('unauthenticated');
+          }
+          return;
+        }
+
         const raw = localStorage.getItem(SESSION_KEY);
         if (!raw) { setStatus('unauthenticated'); return; }
 
@@ -108,6 +125,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setSession(s);
     setStatus('authenticated');
     if (s.accessToken) tokenStore.set(s.accessToken, s.refreshToken ?? null);
+    // Cookie mode keeps no session copy on disk: the token would be readable again.
+    if (isCookieMode()) return;
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify(s));
     } catch {

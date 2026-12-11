@@ -28,6 +28,28 @@
 
 هذا الفصل مقصود: مسؤول المنصة ينشئ الأدوار، وmigration job يطبق المخطط، وruntime role يخدم HTTP فقط. لا ينبغي منح backend صلاحية CREATEROLE أو استخدام مالك قاعدة البيانات في كل طلب.
 
+## بروفة النشر المعزولة على Docker (F-10) — 2026-12-09
+
+**النتيجة:** ناجحة مرتين متتاليتين. شُغّل `ops/production/rehearsal/run.sh` على GitHub
+Actions runner (`ubuntu-latest`، Docker Engine + Compose v2) من checkout نظيف:
+
+| التشغيل | Commit | المدة | النتيجة | الرابط |
+|---|---|---:|---:|---|
+| الأول | `1f7f8b0` | 3m38s | ناجح | https://github.com/Abdulhame709/assetx-enterprise-platform/actions/runs/48295589126 |
+| الثاني (بعد ترقية الـactions) | `c3b90b6` | 4m19s | ناجح | https://github.com/Abdulhame709/assetx-enterprise-platform/actions/runs/48298634284 |
+
+| البند | النتيجة | الدليل |
+|---|---:|---|
+| بناء صور الإنتاج من commit نظيف | ناجح | `Production images built from the clean release checkout` |
+| PostgreSQL TLS + migrations متكررة + RLS + أول مسؤول | ناجح | خرج السكربت النهائي |
+| HTTPS smoke + refresh/SSE + restart + backup/restore | ناجح | `Isolated release rehearsal passed: ... restart and recovery` |
+| تنظيف الموارد | ناجح | المشروع والصور والـvolumes أُزيلت تلقائيًا |
+| تنبيهات deprecation في Actions | 0 | GitHub annotations = 0 بعد ترقية `checkout`/`setup-node` إلى v7 و`gitleaks` إلى v3 |
+
+**الحدود:** هذه بروفة معزولة بشهادة داخلية وبيانات fixture، وليست نشرًا إنتاجيًا فعليًا؛
+لا تختبر DNS/ACME العام ولا مزود PostgreSQL مُدار ولا PITR/RPO/RTO. أُضيف
+`.github/workflows/production-rehearsal.yml` لإعادة التشغيل على runner متاح.
+
 ## القيود المتبقية قبل production
 
-لم يُنفذ rehearsal على Supabase أو PostgreSQL خارجي فعلي، ولم تُختبر استعادة نقطة زمنية PITR أو قياسات RPO/RTO. كذلك لم تُشغّل الجولة الكاملة لجميع suites على هذه البيئة بسبب ضغط الذاكرة في sandbox؛ نجحت الاختبارات المركزة الخاصة بالمصادقة والعزل، ويجب تشغيل المجموعة الكاملة على runner بذاكرة أعلى أو على دفعات.
+لم يُنفذ rehearsal على Supabase أو PostgreSQL خارجي فعلي، ولم تُختبر استعادة نقطة زمنية PITR أو قياسات RPO/RTO. كذلك لم تُشغّل الجولة الكاملة لجميع suites على هذه البيئة بسبب ضغط الذاكرة في sandbox؛ نجحت الاختبارات المركزة الخاصة بالمصادقة والعزل، ويجب تشغيل المجموعة الكاملة على runner بذاكرة أعلى أو على دفعات. لاحقًا شُغّلت كل اختبارات الخلفية الوحدوية (306/306) وe2e (78/78) محليًا بنجاح، إضافة إلى 160/160 لاختبارات الويب.

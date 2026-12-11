@@ -117,4 +117,20 @@ describe('Settings — integration', () => {
     await expect(settings.updateDesigner(h.tenantA, { font_sizes: { assets: 30 } })).rejects.toThrow('SETTING_VALUE_INVALID');
     await expect(settings.updateDesigner(h.tenantA, { font_sizes: { assets: 9.5 } })).rejects.toThrow('SETTING_VALUE_INVALID');
   });
+
+  it('accepts an explicit row height in points and passes the exact value to the report', async () => {
+    const view = await settings.updateDesigner(h.tenantA, {
+      row_heights: { movements: 40, audit: 'tall' },
+    });
+    expect(view.row_heights.movements).toBe(40);
+    expect(view.row_heights.audit).toBe('tall');
+
+    const movements = await meta.build({ tenantId: h.tenantA, userName: 'x', resource: 'movements', lang: 'en' } as never);
+    expect(movements.rowHeight).toBe(40);
+    const audit = await meta.build({ tenantId: h.tenantA, userName: 'x', resource: 'audit', lang: 'en' } as never);
+    expect(audit.rowHeight).toBe(34);
+
+    await expect(settings.updateDesigner(h.tenantA, { row_heights: { movements: 10 } })).rejects.toThrow('SETTING_VALUE_INVALID');
+    await expect(settings.updateDesigner(h.tenantA, { row_heights: { movements: 80 } })).rejects.toThrow('SETTING_VALUE_INVALID');
+  });
 });

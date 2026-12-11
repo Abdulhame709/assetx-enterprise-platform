@@ -8,8 +8,14 @@
  *   GET    /settings/report-designer   settings.view
  *   PUT    /settings/report-designer   settings.update
  */
-import { Body, Controller, Delete, Get, Patch, Put, UseGuards } from '@nestjs/common';
-import { SettingsService, OrganizationSettingsPatch, ReportDesignerPatch } from '../../application/settings.service';
+import { Body, Controller, Delete, Get, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import {
+  SettingsService,
+  OrganizationSettingsPatch,
+  ReportDesignerPatch,
+} from '../../application/settings.service';
+import { BackupSettingsPatch, BackupTarget } from '../../application/backup-settings';
+import { DomainError } from '../../common/http/domain-error';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -49,6 +55,19 @@ export class SettingsController {
     return this.settings.getDesignerView(user.tenant_id);
   }
 
+  /** Signature strip labels per report (a report without saved labels uses the defaults). */
+  @Get('report-signatures')
+  @RequirePermission('settings.view')
+  getSignatureLabels(@CurrentUser() user: RequestUser) {
+    return this.settings.getSignatureLabels(user.tenant_id);
+  }
+
+  @Put('report-signatures')
+  @RequirePermission('settings.update')
+  updateSignatureLabels(@Body() body: { labels?: unknown }, @CurrentUser() user: RequestUser) {
+    return this.settings.updateSignatureLabels(user.tenant_id, body?.labels);
+  }
+
   @Put('report-designer')
   @RequirePermission('settings.update')
   updateDesigner(@Body() body: ReportDesignerPatch, @CurrentUser() user: RequestUser) {
@@ -61,6 +80,35 @@ export class SettingsController {
       row_heights: body?.row_heights,
       font_sizes: body?.font_sizes,
     });
+  }
+
+  @Get('backup')
+  @RequirePermission('settings.view')
+  getBackup(@CurrentUser() user: RequestUser) {
+    return this.settings.getBackup(user.tenant_id);
+  }
+
+  @Put('backup')
+  @RequirePermission('settings.update')
+  updateBackup(@Body() body: BackupSettingsPatch, @CurrentUser() user: RequestUser) {
+    return this.settings.updateBackup(user.tenant_id, {
+      local_enabled: body?.local_enabled,
+      local_folder: body?.local_folder,
+      local_keep: body?.local_keep,
+      local_schedule: body?.local_schedule,
+      cloud_enabled: body?.cloud_enabled,
+      cloud_folder: body?.cloud_folder,
+      cloud_keep: body?.cloud_keep,
+    });
+  }
+
+  /** Manual backup; only the self-hosted backend has pg_dump and a folder to write. */
+  @Post('backup/run')
+  @RequirePermission('settings.update')
+  runBackup(@Body() body: { target?: unknown }, @CurrentUser() user: RequestUser) {
+    const target: BackupTarget | null = body?.target === 'local' ? 'local' : body?.target === 'cloud' ? 'cloud' : null;
+    if (!target) throw new DomainError('BACKUP_TARGET_INVALID', { values: 'local|cloud' });
+    return this.settings.runBackup(user.tenant_id, target);
   }
 
   @Put('logo')

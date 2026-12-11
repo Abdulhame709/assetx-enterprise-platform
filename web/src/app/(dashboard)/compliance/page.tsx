@@ -34,7 +34,7 @@ function ScoreRing({ score, text }: { score: number; text: (key: string) => stri
   const tone = score >= 80 ? 'var(--ax-success, #16a34a)' : score >= 50 ? 'var(--ax-warning, #d97706)' : 'var(--ax-danger, #dc2626)';
   return (
     <div className="flex items-center gap-5">
-      <svg viewBox="0 0 110 110" className="h-28 w-28">
+      <svg viewBox="0 0 110 110" className="h-28 w-28" role="img" aria-label={`${text('compliance.integrityScore')}: ${score}%`}>
         <circle cx="55" cy="55" r={r} fill="none" stroke="var(--ax-line, #e5e7eb)" strokeWidth="12" />
         <circle
           cx="55" cy="55" r={r} fill="none"

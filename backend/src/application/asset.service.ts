@@ -279,10 +279,15 @@ export class AssetService {
     // Light validation on update
     if (input.quantity !== undefined && input.quantity <= 0) throw new Error('QUANTITY_INVALID');
     if (input.purchase_price !== undefined && input.purchase_price < 0) throw new Error('PRICE_INVALID');
+    if (input.depreciation_rate !== undefined && input.depreciation_rate !== null &&
+      (input.depreciation_rate < 0 || input.depreciation_rate > 100)) {
+      throw new Error('DEPRECIATION_RATE_INVALID');
+    }
     await this.db.setTenant(tenantId);
     const existing = await this.assets.findById(id, tenantId);
     if (!existing) throw new Error('ASSET_NOT_FOUND');
     if (input.name !== undefined && input.name.trim().length < 2) throw new Error('ASSET_NAME_INVALID');
+    if (input.status_id !== undefined && !input.status_id) throw new Error('STATUS_REQUIRED');
     if (this.hasProtectedChanges(input) && await this.hasReferences(id, tenantId)) {
       throw new Error('ASSET_HAS_REFERENCES');
     }
@@ -292,6 +297,20 @@ export class AssetService {
       action: AUDIT_EVENTS.ASSET_UPDATED, entity: 'asset', entityId: id,
       metadata: { fields: Object.keys(input) },
     }).catch(() => undefined);
+    // A status change made through the edit form is still a lifecycle event.
+    if (input.status_id !== undefined && input.status_id !== existing.status_id) {
+      await this.audit.log({
+        tenant_id: tenantId, userId: actorId,
+        action: AUDIT_EVENTS.ASSET_STATUS_CHANGED, entity: 'asset', entityId: id,
+        metadata: { from_status_id: existing.status_id, to_status_id: input.status_id },
+      }).catch(() => undefined);
+      this.bus.publish({
+        event: DOMAIN_EVENTS.ASSET_STATUS_CHANGED,
+        tenant_id: tenantId,
+        entityId: id,
+        payload: { asset_name: existing.name, asset_code: existing.base_asset_code, to_status_id: input.status_id },
+      });
+    }
     return updated;
   }
 

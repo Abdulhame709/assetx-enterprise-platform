@@ -39,7 +39,7 @@ export class CsvGenerator implements FileGenerator {
         if (index < data.length) {
           const row = data[index++];
           // A location band is a line of its own: the name (and count) in the first cell.
-          this.push(self.row(isGroupRow(row) ? [bandText(row), ...headerKeys.slice(1).map(() => '')] : self.valuesOf(row, headerKeys)));
+          this.push(self.row(isGroupRow(row) ? [bandText(row, options?.meta?.lang), ...headerKeys.slice(1).map(() => '')] : self.valuesOf(row, headerKeys)));
         } else {
           this.push(null);
         }

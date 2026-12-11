@@ -97,8 +97,8 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', clo
       >
         <div className="mb-4 flex shrink-0 items-center justify-between">
           <h2 id={titleId} className="text-base font-semibold text-ink">{title}</h2>
-          <button className="rounded-lg p-1 text-ink-faint hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40" onClick={onClose} aria-label={closeText} title={closeText}>
-            <X className="h-5 w-5" />
+          <button type="button" className="rounded-lg p-1 text-ink-faint hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40" onClick={onClose} aria-label={closeText} title={closeText}>
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto pe-1 text-sm text-ink">{children}</div>

@@ -16,7 +16,9 @@ describe('Field inventory plans — integration', () => {
 
   beforeAll(async () => {
     h = await createHarness();
-    plans = new FieldInventoryPlanService(new FieldInventoryPlanRepository(h.db), h.db, h.audit);
+    plans = new FieldInventoryPlanService(
+      new FieldInventoryPlanRepository(h.db), h.cycleRepo, h.recordRepo, h.db, h.audit,
+    );
     const user = await h.auth.register({ tenantId: h.tenantA, username: 'fieldplanner', password: 'Pass123456' });
     userId = user.user.id;
   }, 180000);
@@ -350,5 +352,92 @@ describe('Field inventory plans — integration', () => {
     const landscape = await pageBox('landscape');
     expect(portrait.height).toBeGreaterThan(portrait.width);
     expect(landscape.width).toBeGreaterThan(landscape.height);
+  }, 120000);
+
+  it('keeps the order in which the locations were picked', async () => {
+    const routeB = await h.locations.create({
+      tenant_id: h.tenantA, name: 'Route B', parent_id: h.refA.location, location_type: 'building',
+    });
+    const routeA = await h.locations.create({
+      tenant_id: h.tenantA, name: 'Route A', parent_id: h.refA.location, location_type: 'building',
+    });
+
+    // Picked B first even though A sorts first by path.
+    const plan = await plans.create(h.tenantA, userId, {
+      title: 'Walking route',
+      planned_date: '2027-01-05',
+      location_ids: [routeB.id, routeA.id],
+    });
+    expect(plan.locations?.map((location) => location.location_id)).toEqual([routeB.id, routeA.id]);
+    expect(plan.locations?.map((location) => location.sort_order)).toEqual([0, 1]);
+
+    const reloaded = await plans.getById(h.tenantA, plan.id);
+    expect(reloaded.locations?.map((location) => location.location_id)).toEqual([routeB.id, routeA.id]);
+
+    const reordered = await plans.update(h.tenantA, userId, plan.id, {
+      location_ids: [routeA.id, routeB.id],
+    });
+    expect(reordered.locations?.map((location) => location.location_id)).toEqual([routeA.id, routeB.id]);
+    expect(reordered.locations?.map((location) => location.sort_order)).toEqual([0, 1]);
+  });
+
+  it('approves plans into one annual cycle and does not duplicate overlapping assets', async () => {
+    const north = await h.locations.create({
+      tenant_id: h.tenantA, name: 'Approval North', parent_id: h.refA.location, location_type: 'building',
+    });
+    const south = await h.locations.create({
+      tenant_id: h.tenantA, name: 'Approval South', parent_id: h.refA.location, location_type: 'building',
+    });
+    await h.assets.create({
+      tenant_id: h.tenantA, name: 'Approve North asset', category_id: h.refA.category,
+      location_id: north.id, status_id: h.refA.status, quantity: 1,
+    });
+    await h.assets.create({
+      tenant_id: h.tenantA, name: 'Approve South asset', category_id: h.refA.category,
+      location_id: south.id, status_id: h.refA.status, quantity: 1,
+    });
+
+    const firstPlan = await plans.create(h.tenantA, userId, {
+      title: 'North visit',
+      planned_date: '2027-03-01',
+      location_ids: [north.id],
+    });
+    const first = await plans.approve(h.tenantA, userId, firstPlan.id);
+    expect(first.cycle.year).toBe(2027);
+    expect(first.plan.status).toBe('approved');
+    expect(first.added_assets).toBe(1);
+    expect(first.plan.cycle_id).toBe(first.cycle.id);
+    expect(first.plan.approved_at).not.toBeNull();
+
+    // A second plan for the same year reuses the cycle; the shared location is
+    // already snapshotted, so only the new asset row is added.
+    const secondPlan = await plans.create(h.tenantA, userId, {
+      title: 'North and South visit',
+      planned_date: '2027-05-01',
+      location_ids: [north.id, south.id],
+    });
+    const second = await plans.approve(h.tenantA, userId, secondPlan.id);
+    expect(second.cycle.id).toBe(first.cycle.id);
+    expect(second.added_assets).toBe(1);
+
+    const records = await h.db.query<{ c: string }>(
+      `SELECT count(*) AS c FROM inventory_records WHERE tenant_id = $1 AND cycle_id = $2`,
+      [h.tenantA, first.cycle.id],
+    );
+    expect(Number(records.rows[0].c)).toBe(2);
+
+    const merged = await plans.listByCycle(h.tenantA, first.cycle.id);
+    expect(merged.map((plan) => plan.id)).toEqual([firstPlan.id, secondPlan.id]);
+
+    // Retry is idempotent and adds nothing.
+    const again = await plans.approve(h.tenantA, userId, firstPlan.id);
+    expect(again.already_approved).toBe(true);
+    expect(again.added_assets).toBe(0);
+
+    // An approved plan keeps the evidence intact: its scope cannot be rewritten.
+    await expect(plans.update(h.tenantA, userId, firstPlan.id, { location_ids: [south.id] }))
+      .rejects.toThrow('FIELD_INVENTORY_PLAN_APPROVED_IMMUTABLE');
+    await expect(plans.update(h.tenantA, userId, firstPlan.id, { include_sub_locations: true }))
+      .rejects.toThrow('FIELD_INVENTORY_PLAN_APPROVED_IMMUTABLE');
   }, 120000);
 });

@@ -1,0 +1,61 @@
+# Isolated production-release rehearsal (F-10).
+#
+# The script refuses non-Linux hosts, remote Docker engines, dirty checkouts and
+# missing tooling, then builds the real production images and exercises TLS,
+# PostgreSQL roles/RLS, migrations, first-admin provisioning, HTTPS smoke,
+# restart and backup/restore. It generates all fixture secrets itself.
+name: production-rehearsal
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ci/production-rehearsal
+      - feat/reports-workspace
+    paths:
+      - .github/workflows/production-rehearsal.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-rehearsal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      # The hosted image carries large language/SDK toolchains that this job does
+      # not use; the two Node image builds need the disk space more.
+      - name: Reclaim runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h /
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+
+      # Fail before the long build if the checkout or the runner is unsuitable.
+      - name: Verify the rehearsal prerequisites
+        run: |
+          test -z "$(git status --porcelain --untracked-files=all --ignored=matching)"
+          docker compose version
+          openssl version
+          node --version
+          git rev-parse HEAD | grep -Eq '^[0-9a-f]{40}$'
+
+      - name: Run the isolated production rehearsal
+        env:
+          ALLOW_ISOLATED_REHEARSAL: "true"
+        run: bash ops/production/rehearsal/run.sh

@@ -95,22 +95,22 @@ export function MetricCard({
     <>
       <div className="flex items-start justify-between gap-3">
         <span
-          className={`grid h-10 w-10 place-items-center rounded-lg ${styles.iconBg} transition-transform ${
+          className={`grid h-9 w-9 place-items-center rounded-lg ${styles.iconBg} transition-transform ${
             isClickable ? 'group-hover:scale-110' : ''
           }`}
         >
-          <Icon className="h-5 w-5" strokeWidth={2.5} />
+          <Icon className="h-[18px] w-[18px]" strokeWidth={2.5} />
         </span>
         <div className="flex-1 text-end rtl:text-start">
-          <p className={`text-3xl font-bold tabular-nums ${styles.text} leading-none`}>
+          <p className={`text-2xl font-bold tabular-nums ${styles.text} leading-none`}>
             {typeof value === 'number' ? value.toLocaleString(intlLocale(locale)) : value}
           </p>
           {subtitle && <p className="mt-1 text-xs text-ink-muted">{subtitle}</p>}
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-2">
-        <p className="text-sm font-medium text-ink-muted">{label}</p>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <p className="text-[13px] font-medium text-ink-muted">{label}</p>
         {trend && (
           <div
             className={`flex items-center gap-1 text-xs font-semibold ${

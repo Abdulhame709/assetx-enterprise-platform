@@ -26,6 +26,7 @@ import { AssetBulkEditModal } from '@/features/assets/components/AssetBulkEditMo
 import { formatCurrency, intlLocale } from '@/lib/format';
 import { humanError } from '@/lib/api/errors';
 import { useI18n } from '@/lib/i18n';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 export default function AssetsPage() {
   const [q, setQ] = useState('');
@@ -49,8 +50,10 @@ export default function AssetsPage() {
   const [disposing, setDisposing] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [deleting, setDeleting] = useState(false);
+  // Debounce the free-text query so each keystroke does not fire a request.
+  const debouncedQ = useDebouncedValue(q, 300);
   const { data, status, error, reload } = useAssetList({
-    q,
+    q: debouncedQ,
     category_id: category ?? undefined,
     location_id: location ?? undefined,
     status_id: statusId ?? undefined,

@@ -31,6 +31,14 @@ This document describes the **software architecture** of the AssetX Enterprise P
 
 Covers the Web Administration Portal, Public REST APIs (NestJS), Mobile Field Application (Flutter), PostgreSQL/Supabase data layer, Redis cache, notifications, AI layer, and the operational/integration fabric — per the approved architecture and technology stack.
 
+> **Implementation status (authoritative for the code in this repository).** The approved baseline above is the target architecture. The shipped implementation differs in these ways and this document must not be read as a description of current code without them:
+> - **Backend:** NestJS 11 + TypeScript, first-party JWT authentication (no Supabase Auth), SQL migrations in `db/migrations/` applied by the app (no Prisma ORM).
+> - **Database:** PGlite (embedded PostgreSQL) for local dev/tests; a plain PostgreSQL connection via `pg` when `DATABASE_URL` is set. Supabase is only an optional managed-Postgres host, not an SDK dependency.
+> - **Web:** Next.js 16 App Router + React 19 + Tailwind CSS.
+> - **Mobile:** Expo / React Native (`Mobile/AssetXMobile`), **not** Flutter.
+> - **Cache / async jobs:** in-process EventBus only; Redis/BullMQ are deferred (see `docs/Technical-Debt-Register.md`).
+> See `PROJECT_CONTEXT.md` for the verified component inventory.
+
 ---
 
 ## 2. Architectural Goals & Principles

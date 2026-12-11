@@ -181,6 +181,47 @@ describe('Inventory Core — integration (real PostgreSQL + RLS)', () => {
     expect(results.find((item) => item.asset_id === assetsInCycle[0])?.result).toBe('transferred');
   });
 
+  it('Attach — links an asset outside the snapshot as an expected-0 addition (idempotent)', async () => {
+    const { cycle } = await h.cycles.create(h.tenantA, 2050, { all: true });
+    await h.cycles.start(cycle.id, h.tenantA);
+    // The asset is created after the snapshot, like an asset found on site.
+    const extra = await h.assets.create({
+      tenant_id: h.tenantA, name: 'Found on site', category_id: h.refA.category,
+      location_id: h.refA.location, status_id: h.refA.status, quantity: 1,
+    });
+
+    const { record, created } = await h.records.attach(cycle.id, h.tenantA, { asset_id: extra.id }, userId);
+    expect(created).toBe(true);
+    expect(record.expected_quantity).toBe(0);
+    expect(record.added_during_cycle).toBe(true);
+    expect(record.actual_quantity).toBe(1);
+
+    const results = await h.inventoryResult.getResults(cycle.id, h.tenantA);
+    const added = results.find((item) => item.asset_id === extra.id);
+    expect(added?.result).toBe('surplus');
+    expect(added?.added_during_cycle).toBe(true);
+
+    // Retrying the same link returns the existing record instead of duplicating it.
+    const again = await h.records.attach(cycle.id, h.tenantA, { asset_id: extra.id }, userId);
+    expect(again.created).toBe(false);
+    expect(again.record.id).toBe(record.id);
+  });
+
+  it('Attach — rejects a closed cycle and an asset from another tenant', async () => {
+    const { cycle } = await h.cycles.create(h.tenantA, 2051, { all: true });
+    await h.cycles.start(cycle.id, h.tenantA);
+    await h.cycles.close(cycle.id, h.tenantA);
+    await expect(
+      h.records.attach(cycle.id, h.tenantA, { asset_id: assetsInCycle[0] }, userId),
+    ).rejects.toThrow('CYCLE_CLOSED');
+
+    const open = await h.cycles.create(h.tenantA, 2052, { all: true });
+    await h.cycles.start(open.cycle.id, h.tenantA);
+    await expect(
+      h.records.attach(open.cycle.id, h.tenantA, { asset_id: '00000000-0000-4000-8000-000000000000' }, userId),
+    ).rejects.toThrow('ASSET_NOT_FOUND');
+  });
+
   it('Tenant isolation — cycle in A not visible from B', async () => {
     const { cycle } = await h.cycles.create(h.tenantA, 2040, { all: true });
     const fromB = await h.cycles.getById(cycle.id, h.tenantB);

@@ -1,22 +1,70 @@
 'use client';
 
-import { LogOut, User as UserIcon } from 'lucide-react';
+import { KeyRound, LogOut, User as UserIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { useSession } from '@/lib/auth/session-context';
-import { Avatar } from '@/components/ui/Avatar';
+import { Avatar, initialsOf } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
+import { Field, Input } from '@/components/ui/form';
+import { useToast } from '@/components/ui/Toast';
 import { useMenu } from '@/components/ui/useMenu';
+import { humanError } from '@/lib/api/errors';
+import { changeOwnPassword } from '@/features/admin/api';
 import { useI18n } from '@/lib/i18n';
 
-/** UserMenu — profile menu (roles + logout). */
+/** UserMenu — profile menu (password change, roles + logout). */
 export function UserMenu() {
   const { session, logout } = useSession();
   const router = useRouter();
-  const { t, label } = useI18n();
+  const { t, label, locale } = useI18n();
+  const toast = useToast();
   const { open, setOpen, close, rootRef, triggerRef, menuRef, onTriggerKeyDown, onMenuKeyDown } = useMenu();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSaving, setPasswordSaving] = useState(false);
 
   const handleLogout = async () => {
     await logout();
     router.push('/login');
+  };
+
+  const openPassword = () => {
+    close();
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordError(null);
+    setPasswordOpen(true);
+  };
+
+  const submitPassword = async () => {
+    if (newPassword.length < 10 || !/\p{L}/u.test(newPassword) || !/\d/.test(newPassword)) {
+      setPasswordError(t('module.accountPasswordHint'));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError(t('module.accountPasswordMismatch'));
+      return;
+    }
+    setPasswordSaving(true);
+    setPasswordError(null);
+    try {
+      await changeOwnPassword(currentPassword, newPassword);
+      setPasswordOpen(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success(t('module.accountPasswordChanged'));
+    } catch (error) {
+      setPasswordError(humanError(error, t('module.accountPasswordChangeFailed'), locale));
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   return (
@@ -30,7 +78,7 @@ export function UserMenu() {
         onKeyDown={onTriggerKeyDown}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={session?.user.displayName ?? t('common.profile')}
+        aria-label={session?.user.displayName ? `${initialsOf(session.user.displayName)} — ${session.user.displayName}` : t('common.profile')}
       >
         <Avatar name={session?.user.displayName} size="md" />
       </button>
@@ -59,6 +107,14 @@ export function UserMenu() {
           <button
             type="button"
             role="menuitem"
+            className="flex w-full items-center gap-2 px-4 py-2 text-sm text-ink transition-colors hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
+            onClick={openPassword}
+          >
+            <KeyRound className="h-4 w-4" /> {t('module.accountChangePassword')}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
             className="flex w-full items-center gap-2 px-4 py-2 text-sm text-danger transition-colors hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
             onClick={handleLogout}
           >
@@ -66,6 +122,32 @@ export function UserMenu() {
           </button>
         </div>
       )}
+      <Modal
+        open={passwordOpen}
+        onClose={() => { if (!passwordSaving) setPasswordOpen(false); }}
+        title={t('module.accountChangePasswordTitle')}
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setPasswordOpen(false)} disabled={passwordSaving}>{t('common.cancel')}</Button>
+            <Button variant="primary" size="sm" loading={passwordSaving} onClick={() => void submitPassword()}>{t('common.save')}</Button>
+          </>
+        }
+      >
+        <form className="space-y-3" autoComplete="off" onSubmit={(event) => { event.preventDefault(); void submitPassword(); }}>
+          <p className="text-sm text-ink-muted">{t('module.accountChangePasswordDesc')}</p>
+          <Field label={t('module.accountCurrentPassword')}>
+            <Input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} aria-label={t('module.accountCurrentPassword')} dir="ltr" autoComplete="current-password" maxLength={128} />
+          </Field>
+          <Field label={t('module.accountNewPassword')} hint={t('module.accountPasswordHint')}>
+            <Input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} aria-label={t('module.accountNewPassword')} dir="ltr" autoComplete="new-password" maxLength={128} />
+          </Field>
+          <Field label={t('module.accountConfirmPassword')}>
+            <Input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} aria-label={t('module.accountConfirmPassword')} dir="ltr" autoComplete="new-password" maxLength={128} />
+          </Field>
+          {passwordError && <p role="alert" className="text-sm text-danger">{passwordError}</p>}
+          <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+        </form>
+      </Modal>
     </div>
   );
 }

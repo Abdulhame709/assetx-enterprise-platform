@@ -21,9 +21,23 @@ interface SearchableSelectProps {
   placeholder?: string;
   clearable?: boolean;
   disabled?: boolean;
+  /** Linked by <Field>: the trigger is a labelable button, so htmlFor names it. */
+  id?: string;
+  'aria-describedby'?: string;
+  /** Accepted for Field compatibility; a button does not support aria-invalid, the linked error text carries it. */
+  'aria-invalid'?: boolean;
 }
 
-export function SearchableSelect({ options, value, onChange, placeholder, clearable = true, disabled = false }: SearchableSelectProps) {
+export function SearchableSelect({
+  options,
+  value,
+  onChange,
+  placeholder,
+  clearable = true,
+  disabled = false,
+  id,
+  'aria-describedby': ariaDescribedBy,
+}: SearchableSelectProps) {
   const { t } = useI18n();
   const resolvedPlaceholder = placeholder ?? t('select.search');
   const [open, setOpen] = useState(false);
@@ -87,8 +101,11 @@ export function SearchableSelect({ options, value, onChange, placeholder, cleara
     <div ref={ref} className="relative">
       <button
         type="button"
+        id={id}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-describedby={ariaDescribedBy}
         onClick={() => { if (!disabled) { setOpen((v) => !v); setHighlight(0); } }}
         disabled={disabled}
         className={cn('ax-input flex items-center justify-between text-start', disabled && 'cursor-not-allowed opacity-60')}
@@ -113,7 +130,7 @@ export function SearchableSelect({ options, value, onChange, placeholder, cleara
               aria-activedescendant={`${listId}-option-${highlight}`}
             />
           </div>
-          <ul id={listId} role="listbox" className="max-h-48 overflow-y-auto py-1">
+          <ul id={listId} role="listbox" aria-label={t('select.options')} className="max-h-48 overflow-y-auto py-1">
             {clearable && (
               <li
                 id={`${listId}-option-0`}

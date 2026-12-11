@@ -66,6 +66,8 @@ export interface ETableProps<T> {
   defaultHiddenColumns?: string[];
   empty?: ReactNode;
   className?: string;
+  /** Accessible name announced before the table; defaults to a generic label. */
+  ariaLabel?: string;
 }
 
 export function EnterpriseTable<T>({
@@ -75,7 +77,7 @@ export function EnterpriseTable<T>({
   selectable, selectedKeys, onSelectionChange,
   searchable, searchValue, onSearch, searchPlaceholder,
   exportable, onExport, toolbarActions,
-  defaultHiddenColumns = [], empty, className,
+  defaultHiddenColumns = [], empty, className, ariaLabel,
 }: ETableProps<T>) {
   const { t, locale } = useI18n();
   const resolvedSearchPlaceholder = searchPlaceholder ?? t('table.search');
@@ -180,10 +182,11 @@ export function EnterpriseTable<T>({
       ) : (
         <div className="max-h-[75vh] overflow-auto">
           <table className="w-full text-sm">
+            <caption className="sr-only">{ariaLabel ?? t('table.label')}</caption>
             <thead className="sticky top-0 z-10 bg-surface-muted text-xs text-ink-muted shadow-[0_1px_0_rgb(var(--ax-line))]">
               <tr>
                 {selectable && onSelectionChange && selectedKeys && (
-                  <th className="w-10 px-3 py-2.5">
+                  <th scope="col" className="w-10 px-3 py-2.5">
                     <input type="checkbox" aria-label={t('table.selectAll')} checked={allSelected} onChange={toggleAll} />
                   </th>
                 )}
@@ -193,6 +196,7 @@ export function EnterpriseTable<T>({
                   return (
                     <th
                       key={c.key}
+                      scope="col"
                       style={c.width ? { width: c.width } : undefined}
                       aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
                       className={cn('px-3 py-2.5 font-semibold', alignCls[c.align ?? 'left'])}

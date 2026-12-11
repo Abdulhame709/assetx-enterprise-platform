@@ -24,9 +24,9 @@ jobs:
         working-directory: backend
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -43,7 +43,7 @@ jobs:
       - name: End-to-end tests
         run: npm run test:e2e -- --runInBand
       - name: Production dependency audit
-        run: npm audit --omit=dev --audit-level=high
+        run: node scripts/audit-gate.mjs
 
   web:
     name: Web build and tests
@@ -54,9 +54,9 @@ jobs:
         working-directory: web
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -69,6 +69,8 @@ jobs:
         run: npm run build
       - name: Unit tests
         run: npm test -- --run
+      - name: Accessibility token contrast (WCAG AA)
+        run: npm run a11y:contrast
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
 
@@ -78,14 +80,14 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Checkout a clean disposable release
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Check operational shell syntax
+      - name: Check operational script syntax
         run: |
-          sh -n web/scripts/prepare-standalone.sh
+          node --check web/scripts/prepare-standalone.mjs
           bash -n ops/staging/backup-restore-smoke.sh
           bash -n ops/production/release-smoke.sh
           bash -n ops/production/rehearsal/run.sh
@@ -107,13 +109,13 @@ jobs:
         working-directory: Mobile/AssetXMobile
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 9
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -131,11 +133,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout (full history)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # Fails the build if a password, API key or token was committed.
       - name: Scan for committed secrets
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AssetX — لا يوجد اتصال</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #0f1220;
+        color: #e8e9f2;
+        font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 440px;
+        background: #171a2b;
+        border: 1px solid #2a2f47;
+        border-radius: 16px;
+        padding: 28px;
+        text-align: center;
+      }
+      .badge {
+        width: 56px; height: 56px; margin: 0 auto 18px;
+        display: grid; place-items: center;
+        border-radius: 50%; background: #2a2140; color: #b9a7ff;
+        font-size: 26px;
+      }
+      h1 { margin: 0 0 10px; font-size: 20px; }
+      p { margin: 0 0 22px; color: #a6abc4; font-size: 14px; line-height: 1.8; }
+      .en { direction: ltr; text-align: center; font-size: 12px; color: #7d8299; }
+      button {
+        width: 100%; min-height: 44px; border: 0; border-radius: 10px; cursor: pointer;
+        background: #6d5efc; color: #fff; font-size: 15px; font-weight: 700; font-family: inherit;
+      }
+      button:hover { background: #5a4ce0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="badge" aria-hidden="true">⚠</div>
+      <h1>لا يوجد اتصال بالشبكة</h1>
+      <p>
+        أنت غير متصل الآن، ولا يمكن تحميل هذه الصفحة. تحقّق من الشبكة ثم أعد المحاولة.
+        الأعمال المحفوظة في تطبيق الجوال تبقى آمنة وتُرسل عند عودة الاتصال.
+      </p>
+      <button type="button" onclick="location.reload()">إعادة المحاولة</button>
+      <p class="en">You are offline. Check your connection and try again.</p>
+    </main>
+  </body>
+</html>

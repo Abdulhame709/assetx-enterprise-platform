@@ -70,6 +70,10 @@ services:
       TRUST_PROXY_HOPS: "1"
       DB_POOL_MAX: ${DB_POOL_MAX:-20}
       DB_MIGRATOR_ROLE: ${DB_MIGRATOR_ROLE:-assetx_migrator}
+      AUTH_COOKIE_MODE: ${AUTH_COOKIE_MODE:-off}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      AUTH_ALLOW_BODY_REFRESH: ${AUTH_ALLOW_BODY_REFRESH:-true}
+      AUTH_REFRESH_REUSE_GRACE_SECONDS: ${AUTH_REFRESH_REUSE_GRACE_SECONDS:-30}
     volumes:
       - type: bind
         source: ${POSTGRES_CA_FILE:?POSTGRES_CA_FILE must name the database CA file}
@@ -95,6 +99,7 @@ services:
       dockerfile: web/Dockerfile
       args:
         API_PROXY_TARGET: http://backend:3001
+        NEXT_PUBLIC_AUTH_COOKIE_MODE: ${NEXT_PUBLIC_AUTH_COOKIE_MODE:-off}
     restart: unless-stopped
     init: true
     environment:

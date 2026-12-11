@@ -17,7 +17,7 @@ const MAX_PER_USER = 100;
 const MAX_PAYLOAD_BYTES = 64 * 1024;
 const MAX_NAME_LENGTH = 120;
 const MAX_DESCRIPTION_LENGTH = 500;
-const RESOURCES: ExportResource[] = ['assets', 'movements', 'inventory', 'audit', 'dashboard', 'inventory-form'];
+const RESOURCES: ExportResource[] = ['assets', 'movements', 'inventory', 'audit', 'dashboard', 'inventory-form', 'employee-custody'];
 const FORMATS: ExportFormat[] = ['csv', 'xlsx', 'pdf'];
 
 @Injectable()

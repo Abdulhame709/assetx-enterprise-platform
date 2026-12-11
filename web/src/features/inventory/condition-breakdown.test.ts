@@ -19,6 +19,14 @@ describe('condition breakdown (shared notes format with the mobile app)', () => 
     expect(buildConditionNotes(parseConditionNotes(line).counts)).toBe(line);
   });
 
+  it('normalises the Arabic condition names written by the newer mobile build', () => {
+    const parsed = parseConditionNotes('تفصيل الحالة: جديد:4 | يحتاج صيانة:2 | تالف:1');
+    expect(parsed.counts).toEqual([
+      { name: 'New', quantity: 4 }, { name: 'Needs Maintenance', quantity: 2 }, { name: 'Damaged', quantity: 1 },
+    ]);
+    expect(conditionLabelKey(parsed.counts[0].name)).toBe('condition.New');
+  });
+
   it('returns no counts for plain notes or empty values', () => {
     expect(parseConditionNotes('just a note')).toEqual({ counts: [], restNotes: 'just a note' });
     expect(parseConditionNotes(null)).toEqual({ counts: [], restNotes: '' });

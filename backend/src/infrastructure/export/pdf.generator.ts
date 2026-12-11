@@ -21,7 +21,7 @@ import * as path from 'path';
 import PDFKit = require('pdfkit');
 import { ExportFormat, ExportMeta, ExportOptions } from '../../core/entities/export.entity';
 import { ColorPalette } from '../../core/entities/report-template.entity';
-import { MONEY_KEYS, REPORT_TEXT } from '../../core/constants/export-labels';
+import { MONEY_KEYS, REPORT_TEXT, defaultSignatureLabels } from '../../core/constants/export-labels';
 import { FileGenerator } from './file-generator.interface';
 import { resolveColumnPlan } from './column-plan';
 import { GroupRow, bandText, isGroupRow } from '../../core/constants/report-groups';
@@ -481,7 +481,7 @@ export class PdfGenerator implements FileGenerator {
       const top = y;
       doc.save().rect(left, top, contentWidth, bandH).fill(band.__level === 0 ? PALETTE.bandMain : PALETTE.bandSub).restore();
       const indent = band.__level * 14;
-      painter.draw(bandText({ ...band, __level: 0 }), {
+      painter.draw(bandText({ ...band, __level: 0 }, meta?.lang), {
         x: rtl ? left + padX : left + padX + indent,
         width: contentWidth - padX * 2 - indent,
         side: start, bold: true, size: tableSize, color: pal.primary,
@@ -552,9 +552,11 @@ export class PdfGenerator implements FileGenerator {
     rule(y, 0.9, pal.primary);
     y += 10;
 
-    /** Compact signature row drawn at the bottom of every page: 4 members + committee chair. */
+    /** Compact signature row at the bottom of every page (organization labels, else 4 members + chair). */
     const drawSignatureStrip = (top: number): void => {
-      const slots = [`${ui.member} 1`, `${ui.member} 2`, `${ui.member} 3`, `${ui.member} 4`, ui.committeeChair];
+      const slots = meta?.signatureLabels && meta.signatureLabels.length > 0
+        ? meta.signatureLabels
+        : defaultSignatureLabels(meta?.resource, lang);
       const slotW = contentWidth / slots.length;
       // The strip has a fixed height, so its two sizes are capped even for a large table font.
       const labelSize = Math.min(scaled(7.5), 9);

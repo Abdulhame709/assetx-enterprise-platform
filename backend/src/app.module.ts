@@ -37,6 +37,8 @@ import { DatabasePort } from './core/ports/database.port';
 import { AssetService } from './application/asset.service';
 import { AssetRepository } from './infrastructure/repositories/asset.repository';
 import { AssetController } from './api/assets/asset.controller';
+import { AssetIntegrityController } from './api/assets/asset-integrity.controller';
+import { AssetIntegrityService } from './application/asset-integrity.service';
 import { AssetImportController } from './api/assets/asset-import.controller';
 import { AssetImportService } from './application/asset-import.service';
 import { MasterDataImportController } from './api/imports/master-data-import.controller';
@@ -107,6 +109,7 @@ import { AssetLocationsExportProvider } from './application/export/providers/ass
 import { AssetTypesExportProvider } from './application/export/providers/asset-types-export.provider';
 import { DuplicatesExportProvider } from './application/export/providers/duplicates-export.provider';
 import { InventoryFormExportProvider } from './application/export/providers/inventory-form-export.provider';
+import { EmployeeCustodyExportProvider } from './application/export/providers/employee-custody-export.provider';
 import { DataQualityExportProvider } from './application/export/providers/data-quality-export.provider';
 import { DQ_RESOURCES, DataQualityService } from './application/export/data-quality.service';
 import { ExportService } from './application/export.service';
@@ -115,6 +118,7 @@ import { ExportPipelineService } from './application/export/export-pipeline.serv
 import { ExportProfileRegistry } from './application/export/export-profile.registry';
 import { ExportMetricsService } from './application/export/export-metrics.service';
 import { SettingsService } from './application/settings.service';
+import { BackupRunnerService } from './application/backup-runner.service';
 import { SettingsController } from './api/settings/settings.controller';
 import { ReportMetaService } from './application/export/report-meta.service';
 import { CsvExportStrategy } from './infrastructure/export/strategies/csv-export.strategy';
@@ -231,6 +235,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
       useClass: AssetRepository,
     },
     AssetService,
+    AssetIntegrityService,
     AssetImportService,
     MasterDataImportService,
     { provide: LOCATION_PORT, useClass: LocationRepository },
@@ -276,6 +281,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     AssetTypesExportProvider,
     DuplicatesExportProvider,
     InventoryFormExportProvider,
+    EmployeeCustodyExportProvider,
     DataQualityService,
     {
       provide: EXPORT_PROVIDERS,
@@ -287,7 +293,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
       inject: [
         AssetsExportProvider, MovementsExportProvider, InventoryExportProvider, AuditExportProvider, DashboardExportProvider,
         AssetLocationsExportProvider, AssetTypesExportProvider, DuplicatesExportProvider, InventoryFormExportProvider,
-        DataQualityService,
+        EmployeeCustodyExportProvider, DataQualityService,
       ],
     },
     CsvExportStrategy,
@@ -302,6 +308,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     ExportProfileRegistry,
     ExportMetricsService,
     SettingsService,
+    BackupRunnerService,
     ReportMetaService,
     ExportPipelineService,
     ExportService,
@@ -361,7 +368,7 @@ function resolveJwtSecrets(): { access: string; refresh: string } {
     },
   ],
   controllers: [
-    HealthController, AuthController, UsersController, TenantController, AssetController, AssetImportController, AssetAnalyticsController, LifecycleController,
+    HealthController, AuthController, UsersController, TenantController, AssetController, AssetIntegrityController, AssetImportController, AssetAnalyticsController, LifecycleController,
     LocationController, LocationTypeController, CategoryController, ModelController, EmployeeController,
     StatusController, MasterDataImportController,
     InventoryController, MovementController, MaintenanceController, DashboardController, AuditController, ComplianceController,

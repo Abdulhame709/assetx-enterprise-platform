@@ -8,7 +8,7 @@
 import 'reflect-metadata';
 import { Body, BadRequestException } from '@nestjs/common';
 import {
-  applyPlanPresentation, FieldInventoryPlanController, planOrientation,
+  applyPlanPresentation, FieldInventoryPlanController, planBlankRowsByPath, planOrientation,
   planPresentationColumns, savedPlanOrientation,
 } from '../src/api/field-inventory/field-inventory-plan.controller';
 import { EMPTY_FIELD_INVENTORY_PRESENTATION, FieldInventoryPlan } from '../src/core/entities/field-inventory-plan.entity';
@@ -46,6 +46,7 @@ describe('FieldInventoryPlanController — saved Phase 3 layout', () => {
   const planWith = (presentation: Partial<FieldInventoryPlan['presentation']> = {}): FieldInventoryPlan => ({
     id: 'p1', tenant_id: 't1', title: 'Plan', planned_date: '2026-12-03',
     include_sub_locations: false, hidden_columns: [], status: 'ready', notes: null,
+    cycle_id: null, approved_at: null, approved_by: null, approved_assets: 0,
     created_by: null, created_at: new Date(), updated_at: new Date(),
     presentation: { ...EMPTY_FIELD_INVENTORY_PRESENTATION, ...presentation },
   });
@@ -81,5 +82,41 @@ describe('FieldInventoryPlanController — saved Phase 3 layout', () => {
     const meta = { fontSize: 12, rowHeight: 34 };
     applyPlanPresentation(meta, planWith({ row_height: 'compact', rows_per_page: 0, show_totals: false }));
     expect(meta).toEqual({ fontSize: 12, rowHeight: 22, showTotals: false });
+  });
+
+  it('applies saved font size, exact row height and column widths', () => {
+    const meta = {};
+    applyPlanPresentation(meta, planWith({
+      font_size: 11,
+      row_height_points: 30,
+      column_widths: { name: 40, notes: 20 },
+    }));
+    expect(meta).toEqual({
+      rowHeight: 30,
+      showTotals: false,
+      fontSize: 11,
+      columnWidths: { name: 40, notes: 20 },
+    });
+  });
+
+  it('leaves the designer defaults alone when the plan stored 0 (legacy plans)', () => {
+    const meta = { fontSize: 12, rowHeight: 34 };
+    applyPlanPresentation(meta, planWith({
+      font_size: 0,
+      row_height_points: 0,
+      row_height: 'compact',
+      column_widths: {},
+    }));
+    expect(meta).toEqual({ fontSize: 12, rowHeight: 22, showTotals: false });
+  });
+
+  it('maps per-location blank line counts by full path', () => {
+    const plan = planWith({ blank_rows: { l1: 3, l2: 0, l3: 5 } });
+    plan.locations = [
+      { location_id: 'l1', path_snapshot: null, sort_order: 0, name: 'A', full_path: 'A', current_path: 'A', is_active: true, moved: false },
+      { location_id: 'l2', path_snapshot: null, sort_order: 1, name: 'B', full_path: 'B', current_path: 'B', is_active: true, moved: false },
+      { location_id: 'l3', path_snapshot: null, sort_order: 2, name: 'C', full_path: 'C', current_path: 'C', is_active: true, moved: false },
+    ];
+    expect(planBlankRowsByPath(plan)).toEqual({ A: 3, C: 5 });
   });
 });

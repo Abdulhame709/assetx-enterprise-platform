@@ -8,6 +8,7 @@
 import { http } from '@/lib/api/client';
 import { getStatuses, getEmployees, ReferenceEmployee, ReferenceStatus } from '@/features/reference/api';
 import { getLocations } from '@/features/locations/api';
+import { getCategories } from '@/features/assets/api';
 
 // ---------------------------------------------------------------------------
 // Types (mirror backend entities; names resolved at mapper level, never in pages)
@@ -23,6 +24,11 @@ export interface InventoryCycle {
   start_date: string | null;
   end_date: string | null;
   created_at: string;
+  /** Persisted snapshot scope; used to pre-select the count station location. */
+  scope_location_id?: string | null;
+  scope_category_id?: string | null;
+  scope_all?: boolean;
+  include_descendants?: boolean;
 }
 
 export interface CycleSummary {
@@ -165,17 +171,27 @@ export interface InventoryRecordRow {
   is_verified: boolean;
   notes: string | null;
   result: InventoryResult;
+  /** Linked after the snapshot (new asset found on site). */
+  added_during_cycle?: boolean;
   updated_at?: string | null;
   sync_state?: 'synced' | 'pending' | 'conflict';
   // resolved display fields (mapper enrichment)
   _assetName?: string;
   _assetCode?: string;
+  _categoryId?: string | null;
+  _categoryName?: string | null;
+  _subTypeId?: string | null;
+  _subTypeName?: string | null;
   _expectedLocation?: string | null;
   _expectedStatus?: string | null;
   _expectedEmployee?: string | null;
   _actualLocation?: string | null;
   _actualStatus?: string | null;
   _actualEmployee?: string | null;
+  /** Extra searchable identifiers from the asset master. */
+  _serialNumber?: string | null;
+  _barcode?: string | null;
+  _referenceNumber?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,6 +220,10 @@ export function mapCycle(raw: unknown): InventoryCycle | null {
     start_date: r.start_date != null ? String(r.start_date) : null,
     end_date: r.end_date != null ? String(r.end_date) : null,
     created_at: String(r.created_at ?? ''),
+    scope_location_id: r.scope_location_id != null ? String(r.scope_location_id) : null,
+    scope_category_id: r.scope_category_id != null ? String(r.scope_category_id) : null,
+    scope_all: r.scope_all === true,
+    include_descendants: r.include_descendants !== false,
   };
 }
 
@@ -245,6 +265,7 @@ export function mapRecord(raw: unknown): InventoryRecordRow | null {
     is_verified: r.is_verified === true,
     notes: r.notes != null ? String(r.notes) : null,
     result: String(r.result ?? 'not_inventoried') as InventoryResult,
+    added_during_cycle: r.added_during_cycle === true,
     updated_at: r.updated_at != null ? String(r.updated_at) : undefined,
   };
 }
@@ -534,6 +555,48 @@ export async function updateRecord(recordId: string, input: RecordCountInput): P
   await http.patch<unknown>(`/inventory/records/${recordId}`, input);
 }
 
+export interface AttachInventoryAssetInput {
+  actual_quantity?: number | null;
+  actual_location_id?: string | null;
+  actual_status_id?: string | null;
+  actual_employee_id?: string | null;
+  notes?: string | null;
+}
+
+/**
+ * Link an active asset that is not in the cycle snapshot. The backend stores it
+ * as an expected-0, added-during-cycle record and defaults the actual values
+ * from the asset when they are omitted.
+ */
+export async function attachInventoryAsset(
+  cycleId: string,
+  assetId: string,
+  input: AttachInventoryAssetInput = {},
+): Promise<{ record: InventoryRecordRow; created: boolean }> {
+  const raw = await http.post<unknown>(`/inventory/cycles/${cycleId}/records/attach`, {
+    asset_id: assetId,
+    ...input,
+  });
+  const payload = (raw ?? {}) as { record?: unknown; created?: unknown };
+  const record = mapRecord(payload.record);
+  if (!record) throw new Error('ATTACH_RESPONSE_INVALID');
+  // The insert response is the raw record row (no computed view column). Mirror
+  // v_inventory_result so the new row shows the right badge before the reload.
+  if (record.actual_quantity != null) {
+    const expected = record.expected_quantity ?? 0;
+    record.result = record.actual_quantity === 0
+      ? 'missing'
+      : record.actual_quantity < expected
+        ? 'deficit'
+        : record.actual_quantity > expected
+          ? 'surplus'
+          : record.actual_location_id !== record.expected_location_id
+            ? 'transferred'
+            : 'matched';
+  }
+  return { record, created: payload.created === true };
+}
+
 /** Verify or unverify a record (BR-INV-003: uncounted records cannot be verified). */
 export async function verifyRecord(recordId: string, verified: boolean): Promise<void> {
   await http.patch<unknown>(`/inventory/records/${recordId}/verify`, { verified });
@@ -593,9 +656,22 @@ export async function syncInventoryMutations(
 // Reference lookups for display resolution
 // ---------------------------------------------------------------------------
 
+export interface InventoryAssetMeta {
+  name: string;
+  code: string;
+  categoryId: string | null;
+  subTypeId: string | null;
+  serial: string | null;
+  barcode: string | null;
+  reference: string | null;
+}
+
 export interface InventoryLookups {
-  assets: Map<string, { name: string; code: string }>;
+  assets: Map<string, InventoryAssetMeta>;
+  categories: Map<string, string>;
   locations: Map<string, string>;
+  /** Materialized path per location, for client-side subtree filtering. */
+  locationPaths: Map<string, string>;
   statuses: Map<string, ReferenceStatus>;
   employees: Map<string, ReferenceEmployee>;
 }
@@ -616,19 +692,31 @@ async function getAllAssetRows(): Promise<Record<string, unknown>[]> {
 }
 
 export async function getInventoryLookups(): Promise<InventoryLookups> {
-  const [assetRows, locations, statuses, employees] = await Promise.all([
+  const [assetRows, locations, statuses, employees, categories] = await Promise.all([
     getAllAssetRows(),
     getLocations(),
     getStatuses(),
     getEmployees(),
+    // Categories are optional for display; a failure must not hide the cycle.
+    getCategories().catch(() => []),
   ]);
-  const assets = new Map<string, { name: string; code: string }>();
+  const assets = new Map<string, InventoryAssetMeta>();
   for (const a of assetRows) {
-    assets.set(String(a.id), { name: String(a.name ?? ''), code: String(a.base_asset_code ?? '') });
+    assets.set(String(a.id), {
+      name: String(a.name ?? ''),
+      code: String(a.base_asset_code ?? ''),
+      categoryId: a.category_id != null ? String(a.category_id) : null,
+      subTypeId: a.sub_type_id != null ? String(a.sub_type_id) : null,
+      serial: a.serial_number != null ? String(a.serial_number) : null,
+      barcode: a.barcode != null ? String(a.barcode) : null,
+      reference: a.reference_number != null ? String(a.reference_number) : null,
+    });
   }
   return {
     assets,
+    categories: new Map(categories.map((c) => [c.value, c.label])),
     locations: new Map(locations.map((l) => [l.id, l.full_path || l.name])),
+    locationPaths: new Map(locations.map((l) => [l.id, l.path])),
     statuses: new Map(statuses.map((s) => [s.id, s])),
     employees: new Map(employees.map((e) => [e.id, e])),
   };
@@ -639,15 +727,26 @@ export function enrichRecords(records: InventoryRecordRow[], lookups: InventoryL
   const st = (id: string | null) => (id ? lookups.statuses.get(id)?.name ?? null : null);
   const emp = (id: string | null) => (id ? lookups.employees.get(id)?.name ?? null : null);
   const loc = (id: string | null) => (id ? lookups.locations.get(id) ?? null : null);
-  return records.map((r) => ({
-    ...r,
-    _assetName: lookups.assets.get(r.asset_id)?.name ?? 'Unknown asset',
-    _assetCode: lookups.assets.get(r.asset_id)?.code ?? '',
-    _expectedLocation: loc(r.expected_location_id),
-    _expectedStatus: st(r.expected_status_id),
-    _expectedEmployee: emp(r.expected_employee_id),
-    _actualLocation: loc(r.actual_location_id),
-    _actualStatus: st(r.actual_status_id),
-    _actualEmployee: emp(r.actual_employee_id),
-  }));
+  const cat = (id: string | null | undefined) => (id ? lookups.categories.get(id) ?? null : null);
+  return records.map((r) => {
+    const meta = lookups.assets.get(r.asset_id);
+    return {
+      ...r,
+      _assetName: meta?.name ?? 'Unknown asset',
+      _assetCode: meta?.code ?? '',
+      _categoryId: meta?.categoryId ?? null,
+      _categoryName: cat(meta?.categoryId),
+      _subTypeId: meta?.subTypeId ?? null,
+      _subTypeName: cat(meta?.subTypeId),
+      _expectedLocation: loc(r.expected_location_id),
+      _expectedStatus: st(r.expected_status_id),
+      _expectedEmployee: emp(r.expected_employee_id),
+      _actualLocation: loc(r.actual_location_id),
+      _actualStatus: st(r.actual_status_id),
+      _actualEmployee: emp(r.actual_employee_id),
+      _serialNumber: meta?.serial ?? null,
+      _barcode: meta?.barcode ?? null,
+      _referenceNumber: meta?.reference ?? null,
+    };
+  });
 }
